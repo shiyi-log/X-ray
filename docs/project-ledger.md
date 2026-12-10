@@ -8763,3 +8763,10 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - 用 Node 26.13.1、npm 11.20.0 和 Git 归档的前端源码预检。新增组件断言修复前退出 1，缺少名为 Daily instance restart 的开关，修复后三个聚焦文件共 19 项通过，退出 0。`npm run lint`、`npm run format:check`、`npm run typecheck` 退出 0。策略仅更新上述九个文件的审查摘要及 `UPSTREAM.json` 中的策略哈希，固定上游、原始来源清单及 Go/npm 锁文件保持原值。`python3 scripts/check-baseline.py`、边界、锁文件差异及 `git diff --check` 退出 0。
 - 源码基线的全历史 `bash scripts/check-secrets.sh` 扫描 174 个既有提交后退出 1，报告 272 个历史命中，未分类这些旧命中。对本轮差异执行仅摘要脱敏的 Gitleaks 8.30.1 扫描，退出 0，无命中。两份结果独立记录，未修改扫描规则。该事件已通过局部验证，完整源代码 CI 待 GitHub 回读。回退使用本任务提交的反向提交；时间采用 Asia/Shanghai，无业务时间变更。
 - 同一候选的前端全量静态命令复跑退出 0，771 个格式检查文件通过。实际前端构建 `npm run build` 退出 0，并重新生成 191 个路径、202 个操作、13 个标签的 OpenAPI。
+
+## 2026-12-10T17:41:57+08:00 — 修正完整 Go 测试暴露的模拟数据与时序
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/003`，执行者为 Codex，类型为测试和修改。`4f8af7666a31dff4dec9b9497dca6c0f18681663` 已正常推送，本机与远端主分支对齐。[GitHub 运行 48515998060](https://github.com/shiyi-log/X-ray/actions/runs/48515998060) 已通过前端 lint、格式、类型、Chromium、完整前端套件、嵌入式前端构建和 Go 模块核验。
+- 在无对外端口映射、`--network none` 的 Go 1.27.3 Linux ARM64 容器中使用临时 SQLite 和嵌入占位文件独立复测。原提交 `045b8ed` 的路由契约测试退出 1，恰好缺少四条 Lightsail 文档项。更新后 `4f8af76` 的路由契约、控制器和 Lightsail 聚焦测试及八个 Lightsail 包通过。对同提交执行 `go test -json -shuffle=on -count=1 ./...` 退出 1，有 5665 个通过、67 个跳过、9 个失败的测试事件。失败分布在 Geo 数据测试、Discord 并发心跳测试和 Telegram 回调编辑测试。
+- Geo 数据模拟服务及来源断言改用程序现有的 `geo-latest`，保留异摘要拒绝、部分失败、304 和固定标签侧车校验。使用固定 Go 的 Geo 聚焦测试通过 13 个顶级用例和 9 个子用例，退出 0。Discord 模拟服务把 ACK 可用时间从 10 ms 调为 100 ms，保留一秒服务端请求流和独立无 ACK 用例。Telegram 两个无变化编辑测试用现有模拟服务器断言方法调用，并检查该方法的模拟错误未进 warning。使用原失败的随机种子 `1796895534471017206` 重跑 Telegram 整包，退出 0。
+- 本轮 Go 改动只在三个测试文件，来源清单保留上游摘要不变，补丁策略新增或更新对应测试摘要。Go 1.27.3 的 `gofmt -l` 无输出，基线与 `git diff --check` 退出 0，工作流和依赖锁无差异。生产运行不在范围。回退只需反向提交本轮测试变更及其来源记录。时间采用 Asia/Shanghai 记录，无业务时间变更。

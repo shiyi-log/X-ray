@@ -18,11 +18,11 @@ import (
 func TestGeofileAllowlistUsesOwnRepositoryReleaseAssets(t *testing.T) {
 	const repo = "https://github.com/shiyi-log/X-ray"
 	want := map[string]string{
-		"geoip.dat": "geoip.dat",
-		"geosite.dat": "geosite.dat",
-		"geoip_IR.dat": "geoip_IR.dat",
+		"geoip.dat":      "geoip.dat",
+		"geosite.dat":    "geosite.dat",
+		"geoip_IR.dat":   "geoip_IR.dat",
 		"geosite_IR.dat": "geosite_IR.dat",
-		"geoip_RU.dat": "geoip_RU.dat",
+		"geoip_RU.dat":   "geoip_RU.dat",
 		"geosite_RU.dat": "geosite_RU.dat",
 	}
 	if len(geofileAllowlist) != len(want) {
@@ -139,16 +139,14 @@ func TestGeofileTagFromLocation(t *testing.T) {
 	}
 }
 
-// fakeUpstream serves one repo's release: a `latest` download redirecting to a
-// tagged asset, the asset itself, and its .sha256sum sidecar.
+// fakeUpstream 表示一个测试仓库在 geo-latest 标签下提供的地理数据和校验文件。
 type fakeUpstream struct {
 	repo    string
 	assets  map[string]string
 	corrupt map[string]bool
 }
 
-// geofileServer mounts every upstream on one test server, mimicking GitHub's
-// `releases/latest/download` -> `releases/download/<tag>` redirect.
+// geofileServer 按仓库隔离下载路径，使测试能同时覆盖成功和失败的来源。
 func geofileServer(t *testing.T, ups []fakeUpstream) (*httptest.Server, *sync.Map) {
 	t.Helper()
 
@@ -156,12 +154,8 @@ func geofileServer(t *testing.T, ups []fakeUpstream) (*httptest.Server, *sync.Ma
 	mux := http.NewServeMux()
 	for _, up := range ups {
 		for asset, body := range up.assets {
-			tagged := "/" + up.repo + "/releases/download/v1/" + asset
+			tagged := "/" + up.repo + "/releases/download/geo-latest/" + asset
 
-			mux.HandleFunc("/"+up.repo+"/releases/latest/download/"+asset, func(w http.ResponseWriter, r *http.Request) {
-				hits.Store("latest:"+up.repo, true)
-				http.Redirect(w, r, tagged, http.StatusFound)
-			})
 			mux.HandleFunc(tagged, func(w http.ResponseWriter, r *http.Request) {
 				hits.Store("body:"+up.repo+"/"+asset, true)
 				_, _ = w.Write([]byte(body))
@@ -340,27 +334,21 @@ func TestUpdateGeofileKeepsGoodUpstreamWhenAnotherFails(t *testing.T) {
 	}
 }
 
-// The upstreams publish several times a day. Once `latest` is resolved, the
-// asset and its digest must both come from that release, not from a newer one.
-func TestUpdateGeofileSurvivesReleaseRotation(t *testing.T) {
-	const oldBody = "release one payload"
-	oldSum := sha256.Sum256([]byte(oldBody))
-	newSum := sha256.Sum256([]byte("release two payload"))
+func TestUpdateGeofileUsesFixedTagForAssetAndChecksum(t *testing.T) {
+	const assetPath = "/a/releases/download/geo-latest/geoip.dat"
+	const body = "geofile release payload"
+	sum := sha256.Sum256([]byte(body))
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/a/releases/latest/download/geoip.dat", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/a/releases/download/v1/geoip.dat", http.StatusFound)
+	mux.HandleFunc("/a/releases/latest/download/", func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request to generic latest release: %s", r.URL.Path)
+		http.NotFound(w, r)
 	})
-	mux.HandleFunc("/a/releases/download/v1/geoip.dat", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(oldBody))
+	mux.HandleFunc(assetPath, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
 	})
-	mux.HandleFunc("/a/releases/download/v1/geoip.dat.sha256sum", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(fmt.Appendf(nil, "%s  geoip.dat\n", hex.EncodeToString(oldSum[:])))
-	})
-	// "latest" has already moved on to v2. Anything still resolving it gets a
-	// digest for bytes we never downloaded.
-	mux.HandleFunc("/a/releases/latest/download/geoip.dat.sha256sum", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(fmt.Appendf(nil, "%s  geoip.dat\n", hex.EncodeToString(newSum[:])))
+	mux.HandleFunc(assetPath+".sha256sum", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(fmt.Appendf(nil, "%s  geoip.dat\n", hex.EncodeToString(sum[:])))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -373,25 +361,23 @@ func TestUpdateGeofileSurvivesReleaseRotation(t *testing.T) {
 	restartStub(t, &restarted)
 
 	if err := (&ServerService{}).UpdateGeofile(""); err != nil {
-		t.Fatalf("a release landing mid-batch must not look like tampering: %v", err)
+		t.Fatalf("update from geo-latest: %v", err)
 	}
-	if got, err := os.ReadFile(filepath.Join(binFolder, "geoip.dat")); err != nil || string(got) != oldBody {
-		t.Fatalf("installed = %q (err %v), want the pinned release's bytes", got, err)
+	if got, err := os.ReadFile(filepath.Join(binFolder, "geoip.dat")); err != nil || string(got) != body {
+		t.Fatalf("installed = %q (err %v), want the bytes from geo-latest", got, err)
 	}
 }
 
 func TestUpdateGeofileSkipsRestartWhenNotModified(t *testing.T) {
+	const assetPath = "/a/releases/download/geo-latest/geoip.dat"
 	mux := http.NewServeMux()
-	mux.HandleFunc("/a/releases/latest/download/geoip.dat", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/a/releases/download/v1/geoip.dat", http.StatusFound)
-	})
-	mux.HandleFunc("/a/releases/download/v1/geoip.dat", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(assetPath, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("If-Modified-Since") == "" {
 			t.Errorf("expected a conditional GET carrying If-Modified-Since")
 		}
 		w.WriteHeader(http.StatusNotModified)
 	})
-	mux.HandleFunc("/a/releases/download/v1/geoip.dat.sha256sum", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(assetPath+".sha256sum", func(w http.ResponseWriter, r *http.Request) {
 		t.Error("the sidecar must not be fetched when the asset is unchanged")
 	})
 	srv := httptest.NewServer(mux)
@@ -440,13 +426,14 @@ func TestUpdateGeofileRejectsNameOutsideAllowlist(t *testing.T) {
 }
 
 func TestStandardGeodataSources(t *testing.T) {
+	const release = "https://github.com/shiyi-log/X-ray/releases/download/geo-latest/"
 	want := []GeodataSource{
-		{URL: "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", File: "geoip.dat"},
-		{URL: "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat", File: "geoip_IR.dat"},
-		{URL: "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat", File: "geoip_RU.dat"},
-		{URL: "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat", File: "geosite.dat"},
-		{URL: "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat", File: "geosite_IR.dat"},
-		{URL: "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat", File: "geosite_RU.dat"},
+		{URL: release + "geoip.dat", File: "geoip.dat"},
+		{URL: release + "geoip_IR.dat", File: "geoip_IR.dat"},
+		{URL: release + "geoip_RU.dat", File: "geoip_RU.dat"},
+		{URL: release + "geosite.dat", File: "geosite.dat"},
+		{URL: release + "geosite_IR.dat", File: "geosite_IR.dat"},
+		{URL: release + "geosite_RU.dat", File: "geosite_RU.dat"},
 	}
 
 	got := StandardGeodataSources()

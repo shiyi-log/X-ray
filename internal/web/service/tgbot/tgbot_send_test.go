@@ -1,16 +1,12 @@
 package tgbot
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 
-	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 )
 
@@ -41,70 +37,39 @@ func TestIsTelegramNotModifiedError(t *testing.T) {
 var testBotToken = "123456:" + strings.Repeat("a", 35)
 
 func TestEditMessageTgBotSkipsNotModified(t *testing.T) {
-	// Mock Telegram API that always returns "message is not modified".
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
-			"ok":          false,
-			"error_code":  400,
-			"description": "Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message.",
-		})
-	}))
-	defer mock.Close()
-
-	// Point the package-level bot at the mock.
-	origBot := liveBot()
-	t.Cleanup(func() { setTestBot(origBot) })
-	var err error
-	bot, err = telego.NewBot(testBotToken, telego.WithAPIServer(mock.URL))
-	if err != nil {
-		t.Fatalf("NewBot: %v", err)
-	}
-
-	// Snapshot warning count before the edit call.
-	before := logger.GetLogs(100, "warning")
-
-	tb := &Tgbot{}
-	tb.editMessageTgBot(123, 456, "<b>hello</b>")
-
-	after := logger.GetLogs(100, "warning")
-	if len(after) > len(before) {
-		t.Errorf("editMessageTgBot logged %d new warnings, want 0; new entries: %v",
-			len(after)-len(before), after[len(before):])
-	}
+	assertTelegramNoOpEdit(t, "editMessageText", func(tb *Tgbot) {
+		tb.editMessageTgBot(123, 456, "<b>hello</b>")
+	})
 }
 
 func TestEditMessageCallbackTgBotSkipsNotModified(t *testing.T) {
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
-			"ok":          false,
-			"error_code":  400,
-			"description": "Bad Request: message is not modified",
-		})
-	}))
-	defer mock.Close()
+	assertTelegramNoOpEdit(t, "editMessageReplyMarkup", func(tb *Tgbot) {
+		kb := tu.InlineKeyboard(tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("btn").WithCallbackData("test"),
+		))
+		tb.editMessageCallbackTgBot(123, 456, kb)
+	})
+}
 
-	origBot := liveBot()
-	t.Cleanup(func() { setTestBot(origBot) })
-	var err error
-	bot, err = telego.NewBot(testBotToken, telego.WithAPIServer(mock.URL))
-	if err != nil {
-		t.Fatalf("NewBot: %v", err)
+func assertTelegramNoOpEdit(t *testing.T, method string, edit func(*Tgbot)) {
+	t.Helper()
+	description := "Bad Request: message is not modified: " + method
+	mock, calls := staleButtonServer(t, map[string]any{
+		method: map[string]any{"ok": false, "error_code": 400, "description": description},
+	})
+	t.Cleanup(mock.Close)
+	swapTestBot(t, mock.URL)
+
+	edit(&Tgbot{})
+
+	if got := calls(method); got != 1 {
+		t.Fatalf("Telegram API %s called %d times, want 1", method, got)
 	}
-
-	before := logger.GetLogs(100, "warning")
-
-	tb := &Tgbot{}
-	kb := tu.InlineKeyboard(tu.InlineKeyboardRow(
-		tu.InlineKeyboardButton("btn").WithCallbackData("test"),
-	))
-	tb.editMessageCallbackTgBot(123, 456, kb)
-
-	after := logger.GetLogs(100, "warning")
-	if len(after) > len(before) {
-		t.Errorf("editMessageCallbackTgBot logged %d new warnings, want 0; new entries: %v",
-			len(after)-len(before), after[len(before):])
+	// 日志缓冲区由整个进程共享，只核对本次模拟调用返回的错误。
+	for _, entry := range logger.GetLogs(100, "warning") {
+		if strings.Contains(entry, description) {
+			t.Errorf("Telegram API %s logged the no-op edit as a warning", method)
+		}
 	}
 }
 

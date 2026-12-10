@@ -238,6 +238,12 @@
       "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes."
     },
     {
+      "path": "internal/web/service/discord/gateway_test.go",
+      "upstream_sha256": "4bf07dc88aaa2e22ab0b02565cc3947e377a91b829165934e054acf445611eba",
+      "local_sha256": "7793f7b03e22989b94a1a2a687c81522f3a658ae5ec5b32292281c193adc87af",
+      "reason": "2026-12-10（xray-ci-20261210）增加测试 ACK 超时余量，保留定时与请求心跳并发覆盖。"
+    },
+    {
       "path": "internal/web/service/node_netmetrics_test.go",
       "upstream_sha256": "0e8bf2f23a307a754a254fba0b725058d2fadb727b6a568e9822c1fa742f98c7",
       "local_sha256": "5257ef7b0785048ad64ce59abf73e8a510344fd64f54848060d61240c998b4d8",
@@ -276,14 +282,20 @@
     {
       "path": "internal/web/service/server_geofile_test.go",
       "upstream_sha256": "62219b3c80315242c6e85b71667398dd09a6cb94e4fae1e799dcdd0bc729c9a2",
-      "local_sha256": "f1843435869fe13fb48d44b672b1e31fd8bc8e68f3a7fe488293c78234a00873",
-      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes."
+      "local_sha256": "6d9a66458272189ca0dbff320e3aad7543b1e93dfef03bd81d44b1f6f8862855",
+      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes. 2026-12-10（xray-ci-20261210）对齐固定 geo-latest 标签和来源，仅调整测试模拟与断言。"
     },
     {
       "path": "internal/web/service/setting.go",
       "upstream_sha256": "8a5ec834e6f168e0b31192968a92522c0cbb62f6eecd4437161b6ab15190a664",
       "local_sha256": "006bb17c4567fa8ae41f0c002ba82904b2de8a94ffaff7d6758c3232f04f7b7c",
       "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+    },
+    {
+      "path": "internal/web/service/tgbot/tgbot_send_test.go",
+      "upstream_sha256": "8c1a7f8687842138d70fc4282806673b2f8cb599e0a3289eafcdbeaca6d35666",
+      "local_sha256": "9a0adc7e6f3d20a67bf774911f0738c71f3811256862946aa479c65ffb39ab2b",
+      "reason": "2026-12-10（xray-ci-20261210）使用指定方法的模拟回执，检查该回执未升级为 warning。"
     },
     {
       "path": "internal/web/translation/ar-EG.json",
