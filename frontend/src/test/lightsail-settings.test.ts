@@ -8,6 +8,7 @@ describe('Lightsail settings', () => {
     const setting = new AllSetting();
 
     expect(setting.lightsailScaleEnabled).toBe(false);
+    expect(setting.lightsailAccountId).toBe('');
     expect(setting.lightsailDailyRestartEnabled).toBe(false);
     expect(setting.lightsailRestartTime).toBe('04:00');
     expect(setting.lightsailTimeZone).toBe('Asia/Shanghai');
@@ -17,6 +18,7 @@ describe('Lightsail settings', () => {
   it('accepts profile, region targets, and a valid restart time', () => {
     const result = AllSettingSchema.safeParse({
       lightsailProfileName: 'production-panel',
+      lightsailAccountId: '123456789012',
       lightsailRegionTargets:
         '[{"region":"ap-southeast-1","bundleId":"small_3_0","blueprintId":"ubuntu_24_04","targetCount":2}]',
       lightsailScaleEnabled: true,
@@ -26,6 +28,11 @@ describe('Lightsail settings', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it('accepts legacy unbound settings and rejects malformed account IDs', () => {
+    expect(AllSettingSchema.safeParse({ lightsailAccountId: '' }).success).toBe(true);
+    expect(AllSettingSchema.safeParse({ lightsailAccountId: '12345678901x' }).success).toBe(false);
   });
 
   it('rejects invalid restart time strings', () => {

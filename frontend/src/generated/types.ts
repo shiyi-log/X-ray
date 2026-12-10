@@ -48,6 +48,7 @@ export interface AllSetting {
   ldapUserAttr: string;
   ldapUserFilter: string;
   ldapVlessField: string;
+  lightsailAccountId: string;
   lightsailDailyRestartEnabled: boolean;
   lightsailProfileName: string;
   lightsailRegionTargets: string;
@@ -245,6 +246,7 @@ export interface AllSettingView {
   ldapUserAttr: string;
   ldapUserFilter: string;
   ldapVlessField: string;
+  lightsailAccountId: string;
   lightsailDailyRestartEnabled: boolean;
   lightsailProfileName: string;
   lightsailRegionTargets: string;
@@ -809,6 +811,42 @@ export interface InboundTrafficSummary {
   id: number;
   total: number;
   up: number;
+}
+
+export interface LightsailPreview {
+  accountId: string;
+  profileName: string;
+  regions: LightsailPreviewRegion[];
+}
+
+export interface LightsailPreviewDeletion {
+  affectedClients: number;
+  name: string;
+  nodeId: number;
+  sharedClients: number;
+}
+
+export interface LightsailPreviewInstance {
+  classification: string;
+  name: string;
+  nodeId?: number;
+  state: string;
+}
+
+export interface LightsailPreviewRegion {
+  blockReasons: string[];
+  createCount: number;
+  deleteCandidates: LightsailPreviewDeletion[];
+  instances: LightsailPreviewInstance[];
+  missing: number;
+  pending: number;
+  ready: number;
+  region: string;
+  targetCount?: number | null;
+  total: number;
+  unavailable: number;
+  unmanaged: number;
+  unverified: number;
 }
 
 export interface LogEntry {

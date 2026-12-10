@@ -404,3 +404,9 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 | 2026-12-10 | Go 测试修复 | 对齐 Geo 固定标签，稳定 Discord 心跳测试，隔离 Telegram 无变化编辑断言 | `732e732` | Go 1.27.3 Linux ARM64 隔离容器，`go test -json -shuffle=on -count=1 ./...` | 0 | 与提交一致的 Go 输入，临时 SQLite，无对外端口映射，网络模式为 none，使用嵌入占位文件。5,674 项通过、67 项跳过（含子用例），60 个包通过、4 个包无测试。Discord 旧夹具复跑 12 次中 1 次断线，修复后并发和无 ACK 用例各通过 12 次。 | passed（隔离 Go 套件） | 反向提交 `732e732` |
 | 2026-12-10 | 远端构建失败定位 | 确认纯测试包被传入显式 Go 编译命令 | `732e732` | GitHub Actions `3x-ui source baseline` | 1 | [运行 48517288940](https://github.com/shiyi-log/X-ray/actions/runs/48517288940) 全部前端门禁和 Go 测试通过。编译步骤报告 `internal/nodee2e: no non-test Go files`，OpenAPI 一致性检查被跳过。 | passed（前端及 Go 测试），failed（远端编译） | 保留三项 Go 测试修复 |
 | 2026-12-10 | 完整 CI 通过 | 测试及 vet 保留全部 64 个包，构建编译 63 个含 Go/CGO 文件的包 | `4cea6c0ddd59d32164e4e6df2b50b67d4953019f` | GitHub Actions `3x-ui source baseline` | 0 | [运行 48519236084](https://github.com/shiyi-log/X-ray/actions/runs/48519236084) 作业 `149057296108` 于 18:04:52 +08:00 成功。11 个源码步骤通过，前端 216 个文件和 2030 项通过，真实前端嵌入、Go 测试/vet/编译、生成的 TypeScript 与两份 OpenAPI 一致性全部通过。 | passed（完整源码 CI），not-run（真实服务及生产验收） | 反向提交 `4cea6c0`、`732e732` 或 `4f8af76` 对应的范围 |
+
+## 2026-12-10 Lightsail 区域库存与只读预演
+
+| date | phase | task | commit | command | exit_code | evidence | status | rollback_ref |
+| --- | --- | --- | --- | --- | ---: | --- | --- | --- |
+| 2026-12-10 | Lightsail 只读容量预演 | 面板绑定已验证账号，读取分页库存和本地登记，展示区域目标、状态、建议和候选影响 | 基于 `d39f122` 的本次变更 | Fake AWS 与临时 SQLite 的 HTTP 和服务测试，Go 1.27.3 全量测试/vet/构建，Node 26.13.1 前端全量测试与构建，来源与 OpenAPI 比对 | 0 | Go 5696 项通过、67 项跳过，包含真实前端嵌入构建。前端 216 个文件、2040 项通过，本地复跑使用 30 秒超时。14 个语言目录键集合与生成的 OpenAPI 均一致。详细红绿回执见 [台账](project-ledger.md)。 | passed（隔离测试及构建），not-run（真实 AWS 读取和生产验收） | 反向提交本次变更 |

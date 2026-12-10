@@ -230,11 +230,17 @@ export default function SettingsPage() {
       case 'subscription-balancers':
         return <SubscriptionBalancersTab allSetting={allSetting} updateSetting={updateSetting} />;
       case 'lightsail':
-        return <LightsailSettingsTab allSetting={allSetting} updateSetting={updateSetting} />;
+        return (
+          <LightsailSettingsTab
+            allSetting={allSetting}
+            updateSetting={updateSetting}
+            canPreview={saveDisabled && !spinning}
+          />
+        );
       default:
         return <GeneralTab allSetting={allSetting} updateSetting={updateSetting} />;
     }
-  }, [activeSlug, allSetting, updateSetting, savePayload]);
+  }, [activeSlug, allSetting, updateSetting, savePayload, saveDisabled, spinning]);
 
   return (
     <ConfigProvider theme={antdThemeConfig}>

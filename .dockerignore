@@ -2683,7 +2683,9 @@ winres/**
 !x-ui.sh
 !frontend/src/lib/lightsail/
 !frontend/src/lib/lightsail/targets.ts
+!frontend/src/lib/lightsail/preview.ts
 !frontend/src/pages/settings/LightsailSettingsTab.tsx
+!frontend/src/pages/settings/LightsailInventoryPreview.tsx
 !frontend/src/test/lightsail-settings-tab.test.tsx
 !frontend/src/test/lightsail-settings.test.ts
 !frontend/src/test/lightsail-targets.test.ts
@@ -2710,3 +2712,5 @@ winres/**
 !internal/web/service/lightsail_settings_test.go
 !internal/web/service/node_dynamic_address.go
 !internal/web/service/node_dynamic_address_test.go
+!internal/web/service/lightsail_preview.go
+!internal/web/service/lightsail_preview_test.go

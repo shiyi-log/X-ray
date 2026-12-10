@@ -6,14 +6,14 @@
     {
       "path": "docs/public/openapi.json",
       "upstream_sha256": "e26231888ccd904831f1bc3440d6e6faecaf721c4550daaaa2eb24abac58625f",
-      "local_sha256": "4068e62e5736dca8eca733bf04d5591a98d5d471e444bc653f8d38decf2bbeeb",
-      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal. 2026-12-10（xray-ci-20261210）同步现有 Lightsail 只读接口的 OpenAPI。"
+      "local_sha256": "287d54bb0bfef10dd30d74290c17a3ad96082320653cb8fbca85dbb34c031ab5",
+      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal. 2026-12-10（xray-ci-20261210）同步现有 Lightsail 只读接口的 OpenAPI。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/public/openapi.json",
       "upstream_sha256": "e26231888ccd904831f1bc3440d6e6faecaf721c4550daaaa2eb24abac58625f",
-      "local_sha256": "4068e62e5736dca8eca733bf04d5591a98d5d471e444bc653f8d38decf2bbeeb",
-      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal. 2026-12-10（xray-ci-20261210）重新生成现有 Lightsail 只读接口的 OpenAPI。"
+      "local_sha256": "287d54bb0bfef10dd30d74290c17a3ad96082320653cb8fbca85dbb34c031ab5",
+      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal. 2026-12-10（xray-ci-20261210）重新生成现有 Lightsail 只读接口的 OpenAPI。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/api/queries/useAllSettings.ts",
@@ -66,26 +66,26 @@
     {
       "path": "frontend/src/generated/examples.ts",
       "upstream_sha256": "257692f830730eed4a41049734a9832ce573aa7ff6ac19208dc563109a420e22",
-      "local_sha256": "32532906e29a0e17a273699bedc88a4f1ea9d5bfc16f3553beb937fe6d784b87",
-      "reason": "Regenerate API examples from the current OpenAPI schema and remove obsolete Sponsor endpoints."
+      "local_sha256": "03c858aba37d85d8ff7a11311872e0a12a839803f4d2840975c0bc052058161b",
+      "reason": "Regenerate API examples from the current OpenAPI schema and remove obsolete Sponsor endpoints. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/generated/schemas.ts",
       "upstream_sha256": "238fc49814f4ea58f0315e0f3eff0b2e25136898b4bfae9a3b9487483b986b97",
-      "local_sha256": "53cbb070b860c3240766615e9a7d90841e32fcd7a0c7a4dcde88a882357ad0da",
-      "reason": "Regenerate API schemas from the current OpenAPI schema."
+      "local_sha256": "45bc04bb2b52cc0964a3d098e4c46343f771d7fe150563b8648a5648867ef9a8",
+      "reason": "Regenerate API schemas from the current OpenAPI schema. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/generated/types.ts",
       "upstream_sha256": "86ab9a29e999b175b5acbf89c91e6a6251f02fa6bcf1439013d167fbbc5b8d6a",
-      "local_sha256": "6008024af2c8eb1308d21488dcb0ceb4786a747317d4bed17997370dbfea4c5b",
-      "reason": "Regenerate TypeScript API types from the current OpenAPI schema."
+      "local_sha256": "523d1eef03c57ba4bad10cd64e2b390f43291be6043acc27c3ac58999fa6e4cf",
+      "reason": "Regenerate TypeScript API types from the current OpenAPI schema. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/generated/zod.ts",
       "upstream_sha256": "651c4ae7c6151f4e4630e78d89d0e86c293f36f75dff838bd9239e233b4025b8",
-      "local_sha256": "a459d7e8cdc9ebe6ee4614cde9a188ee5eaebc1602466525d0e30923442765c8",
-      "reason": "Regenerate Zod API schemas from the current OpenAPI schema."
+      "local_sha256": "b060489087e381934698d000df2b8d5a47ea2e6075fe12ee5abe1a8b1f427abe",
+      "reason": "Regenerate Zod API schemas from the current OpenAPI schema. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/layouts/AppSidebar.css",
@@ -108,14 +108,14 @@
     {
       "path": "frontend/src/models/setting.ts",
       "upstream_sha256": "378ee0bb00436e48bd02f70eae4a111de7898038c55f7a0acd77e9e824dbd6d2",
-      "local_sha256": "d88d4d9c4d71030d480e28423df1be6b536a4eed742be31fd07e534f7421f439",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "f45904e6ed246128d81b33148dc70f75ca6905d2a006216c3ed4c9169e9c38af",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/pages/api-docs/endpoints.ts",
       "upstream_sha256": "a054f10882f019d18e866a723d97cac5c95b7ee3869b564f2beded42127068a0",
-      "local_sha256": "50908312a9a1ec13f75498dba474df12b3b420c60b517508e6fda87228e5c41e",
-      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes. 2026-12-10（xray-ci-20261210）补齐已注册的 Lightsail 只读接口，恢复路由文档契约。"
+      "local_sha256": "ec0de86db000cdb62ad695ef3c6db0b698fe7a31b176182cba91ad6a74be910a",
+      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes. 2026-12-10（xray-ci-20261210）补齐已注册的 Lightsail 只读接口，恢复路由文档契约。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/pages/index/IndexPage.tsx",
@@ -138,8 +138,8 @@
     {
       "path": "frontend/src/pages/settings/SettingsPage.tsx",
       "upstream_sha256": "2b975e1606436f361001e9dfff4926fea7cae8307eb252b4b2db20d1cdd23b37",
-      "local_sha256": "90ba3e9ffad5acefb45c4a9a997619add4b85395b6e86c9d903bed4b46cddb38",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "e79d2d8a51641011536ef6ab5effb952ac85e4d8c2e3fe7485c23fa2aa184770",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/pages/settings/SubscriptionGeneralTab.tsx",
@@ -168,8 +168,8 @@
     {
       "path": "frontend/src/schemas/setting.ts",
       "upstream_sha256": "13074d2657eba7f74e32a1eeba9727b235ca1bd45a4b4500df82540ddd2fdf15",
-      "local_sha256": "ba349c61880a26935516d32d98b892ce37e3f7a3a096e2574740fd4faf57c3d9",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-ci-20261210）仅按锁定格式化工具整理设置校验。"
+      "local_sha256": "5df5d7d0cb86b0652f13c8e2abf9362c32bba8e11e1ddaf8ade29060e4e9c828",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-ci-20261210）仅按锁定格式化工具整理设置校验。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "frontend/src/test/navigation-contract.test.tsx",
@@ -222,14 +222,14 @@
     {
       "path": "internal/web/controller/setting.go",
       "upstream_sha256": "4ccd97025e6dd7b4aa9b6c39201c6ad4db552477ed7d29c5ad04d5d2de04fdfb",
-      "local_sha256": "5b110ff187712a5907d1744dc6985a64d7976104ef2e3a5d2bc1e708f5ebf248",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "bf8040cc6f8ab10c9ca0137ddd144497e09e9baa8052922d4d87e82a3abb4cf2",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/entity/entity.go",
       "upstream_sha256": "61a1f3268075a2b369ca440aef09d04df238856a95ca0da0812c689f0aa5f9d0",
-      "local_sha256": "8b0214aa0dd0533f85f7cf077f1bd6ad81b70177d7d3df1c9e824e80fd311bdf",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "7cfdd06c6f809069e1c891601fd6403051f689f94d709f0215c6b516ac6662b8",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/routes_contract_test.go",
@@ -288,8 +288,8 @@
     {
       "path": "internal/web/service/setting.go",
       "upstream_sha256": "8a5ec834e6f168e0b31192968a92522c0cbb62f6eecd4437161b6ab15190a664",
-      "local_sha256": "006bb17c4567fa8ae41f0c002ba82904b2de8a94ffaff7d6758c3232f04f7b7c",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "8d431229bec088ce14db163b3a884d97248664f01364c7fedc5f8ae0a36bc504",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/service/tgbot/tgbot_send_test.go",
@@ -300,86 +300,86 @@
     {
       "path": "internal/web/translation/ar-EG.json",
       "upstream_sha256": "10ea4a357c3a1e700e2c736977e72437299853b2e9af995b4eff1de003afa29d",
-      "local_sha256": "52f013e3a6987a81e311144a4748aeb962e11693ac9bf6f30929becdf0449da2",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "d55b180f430d5022cacd0edc6264bce4d8e0311ef72700c6922211812aec57c5",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/en-US.json",
       "upstream_sha256": "35aadb784152a551dc5aa26bd95048f6b810f602f087adbb9a71d5962971c00d",
-      "local_sha256": "10256dfd8718df7d348b1f16f30f8cc1d2c02aa587694bac204e14238066cb5c",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "bf2f443be57096db82a671beef1ed7b38c9df1f3b822786f6d111d36ab1f26c1",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/es-ES.json",
       "upstream_sha256": "3ea51509ca84c1519e10033af89b43bc6d341afc9651602187f40cdd40e7941b",
-      "local_sha256": "a7f8c2eba7ba543a995ee2809ee5bfed452203277e26723819cf133da5de9352",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "7eef249a298f0d1ed183a708f0fc7e1f5ba0d82bcb3297d6abebb5384be4b2d0",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/fa-IR.json",
       "upstream_sha256": "d495d7e86bbf99a125fc9ded66d2490013392959b934d2f12051c825ba3c8c2e",
-      "local_sha256": "40b8a1f2f2f994e7e0e1c05e9e737e1786f85367b7ebcf99c7943df7cfee0568",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "71cecb2c00825604a0be87683b062d9291dbfebe796d1c3fb9dccb1743f06147",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/id-ID.json",
       "upstream_sha256": "6b9f3325fd79b70dd71a235aa90dfc82936f7d8a661e5d1e4f918e8ab190484c",
-      "local_sha256": "d8e98722c0b7b5a8899cb69cc2bf83be8484a1322e05766bba5113088ae81643",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "863b1d5238046bc853bca1e67bcbd8e410d6b200f429b9971a6dd4b6cc54a22f",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/ja-JP.json",
       "upstream_sha256": "5fa28b3e9f04b9262ee682f3e88471f50a5b3011a90c902d010f66d16505ea8d",
-      "local_sha256": "c7c82872fa7f8600c84e67a91fc890d98e1185e2a9d8eba38a1d146a8adad2fe",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "6147c1d8a1f5df379575a482052565d454c9c8b1463c241a00f245a33cad2bd1",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/pt-BR.json",
       "upstream_sha256": "3b0a480c3fa39c83e4b5dbcfdec45ef200233689d5488d77af2aa892678268c7",
-      "local_sha256": "fa55593b7f06c22c9e1fd21acc9ce46349c9e0c8b878c74721b82c76196f946b",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "408dbf7880a6243865400bb65aa4b9aa4d3e4c51d35bd11b5372ab5b1e03d60e",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/ru-RU.json",
       "upstream_sha256": "629a15dc853a979b2b6bf183201526fa7a351d2b92c0317c4e4c642c805e12e3",
-      "local_sha256": "612cbe1ee8d7c22901b3a48df4365751aa6576bfc9a810c9fa2ede62ea565ea3",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "24216fcbfca722433f2167b67ca62d83b7864f2e836ab3bf8b83368203dd68c5",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/sk-SK.json",
       "upstream_sha256": "d693e7e9d40c5ea8e660138de34a16fe3c0f0d45158fc6f0e0a8f5f1a8016a10",
-      "local_sha256": "2abfdc3e2fa312d0b6e47761328506836b4809cd8658585e13218a6fc4ad5eb8",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "09ef7aeb9f077a73907b08dd505dfb22589c88c8dd7f2c8d765a2f52ffaafb51",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/tr-TR.json",
       "upstream_sha256": "384033aa97f13ef8597e4a691fe2388a07d1698215b77595ca5fcd484abf8816",
-      "local_sha256": "3c3c634bc6d74ecca49ffb26bd5c6c4c50a13d6b0107aa6693b08c2f77169858",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "33e470b13791e86dab329503541ff11f7a8106cc6debe1ee06f87985e22b3171",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/uk-UA.json",
       "upstream_sha256": "a26e7ac3b68ce23db4ab28304d751e7de2ab20cddd75896fe32469ca3dac4278",
-      "local_sha256": "4f7c58c104868a971a83dbc400256b612076516b4e8fcc846bdcf252bdb8973d",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "e9638ccd4d478595ce1b6ac159778ec7bf50e5f49e794b647756301b483d722f",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/vi-VN.json",
       "upstream_sha256": "5fd77d61227278b34527e55fb2e550fe99aabc1d406d564765944d2b4ab3b5a8",
-      "local_sha256": "e19adcf86eb9a1d60e3545f35acff2e79d758fdcfbf0e15a930169c94d243551",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "80b13349cfb338eb134f41fe06fb6bfb64bce3ae54367c50581a430e9ea04a63",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/zh-CN.json",
       "upstream_sha256": "a5a0d985873df2c573fb88cb9adabe8aef493078772f7f4b57e3ed2884e57625",
-      "local_sha256": "b6eb5b9a68f0970358387083663a2bf40dd57324a603d3a576a3ca2f742969cd",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "2a88eb75eaaf4b2e3797f8dbce6729606ce705da03b80aaea37248b67d4dcf79",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "internal/web/translation/zh-TW.json",
       "upstream_sha256": "e775f7695968c85098ab5b6443a7fa72a701c7523a608a294ba85d88766cd060",
-      "local_sha256": "81936915a76b0334d10ba4c39f8932662ec3fa8e8f11e5e688cbf9654723aaac",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "c9240e4928a856b671ba7bd237d64f1c55319e7ee9d28841beabc3b9d0ebb546",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "tools/openapigen/emit_types.go",
@@ -396,8 +396,8 @@
     {
       "path": "tools/openapigen/main.go",
       "upstream_sha256": "5bdedebcf84813a701f940400ed104dd1a2af6cddc46982f450651fe6ce50b63",
-      "local_sha256": "d79a41b7de78130c5652b267be4e02e0bc7504a7a8ba1829eed27a251a76f71d",
-      "reason": "Generate the reviewed public API without removed Sponsor schemas and paths."
+      "local_sha256": "4af3ff16c35e2f3858da33f88a315607791f48cfbf07abb9dd9eb0630dd8bc61",
+      "reason": "Generate the reviewed public API without removed Sponsor schemas and paths. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
       "path": "tools/openapigen/walker_test.go",
@@ -416,22 +416,22 @@
     },
     {
       "path": "frontend/src/pages/settings/LightsailSettingsTab.tsx",
-      "local_sha256": "4120999a0fba0863dc0fc9a72a2c6b79c9a21c4b7a82bc19ccd3b8a2555805a0",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）补齐禁用的每日重启开关的无障碍名称。",
+      "local_sha256": "0117ce420fa34e59f9de3cb7571719bd1babd4a68a8e78a16c7ea883c41ddd12",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）补齐禁用的每日重启开关的无障碍名称。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "frontend/src/test/lightsail-settings-tab.test.tsx",
-      "local_sha256": "c68bd7287b75d565a48862ffc122c9a9e3df6398b5b5b01f8ce2917d62f9d506",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）验证两个禁用开关的可访问名称，整理格式。",
+      "local_sha256": "0db4dcee8d832355177fc14910e8fe54586dac1a48a03b8cfaa1ba22b863835c",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）验证两个禁用开关的可访问名称，整理格式。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "frontend/src/test/lightsail-settings.test.ts",
-      "local_sha256": "0843e4a61d5a381fee1c6388f5bad5e0306e4f11c7bc8e5da8b00220f2130595",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）移除多余转义，分别验证畸形 JSON 和负数目标。",
+      "local_sha256": "aaea4ec42cbfa55b92660ebb93d2990d183dcce36e0473dafd1bddf025d0c916",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）移除多余转义，分别验证畸形 JSON 和负数目标。 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
@@ -458,15 +458,15 @@
     },
     {
       "path": "internal/lightsail/awsread/client.go",
-      "local_sha256": "6c9864ed08b8365798f61aceecbce42e726a5bff6098823045f335b78e042187",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "5004851ad81ba0c0b6b96a3c5a9c99066f2cf135320cb6a330540b985805352a",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "internal/lightsail/awsread/client_test.go",
-      "local_sha256": "6ed53aba4778a2678cf98324764e2c92262bdd2d5f84447e565f9bf44c62eec5",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "6a6c9b40b2de2642b70bce8698fb9bd4dccda84879c928683792f4955ba7377d",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
@@ -493,15 +493,15 @@
     },
     {
       "path": "internal/lightsail/config.go",
-      "local_sha256": "febe836669fac8c3f6889b820b0f5cdf343f5ee0c40d51b183db72607c5498e8",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "938a926a0584d201cf7c81bbe47b44340f77902db1c14add747b03aeb09e50e7",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "internal/lightsail/config_test.go",
-      "local_sha256": "000d8a30fe68be6b95fef04a192bbeb6fd6af8251c057710c2fb9e6ab51a8b07",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "77d5ae8b1f9bf7a28b81486ec1e891761da9798ad5a2229f57ada9b969700b7e",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
@@ -584,22 +584,22 @@
     },
     {
       "path": "internal/web/controller/lightsail.go",
-      "local_sha256": "289daff37963e7d42754e7f4a63849d76b008a6580d00ce11a856b9f5b926d6e",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "52faa4c6eae92b4e53ec03122acaa82d3be277dc6fc3d28ed99a377d5938e726",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "internal/web/controller/lightsail_test.go",
-      "local_sha256": "89361a8f70071c901b46dbfbe3b682f8221bd998eddb1ff116cfc9526ee92ac4",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "aa55497d36b117bbf3fecba015ac05c33a025b1358aefdc6a3edeb183acf01bd",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "internal/web/service/lightsail_settings_test.go",
-      "local_sha256": "24e991d28f0052e7672df178c2f3dfec950842e26f1555bbf42148f5f4ebf884",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "ad8288d6f473bbb1b2f2aa50876c98bf3de2c89215e6f81f6dbf5b3593f373bc",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
       "build_context": true,
       "source_export": true
     },
@@ -664,6 +664,34 @@
       "path": "scripts/vendor/skill-quick-validate.py",
       "local_sha256": "c8f43d81f70950c74e4e9af9e403389d33a0677a0a0d5411426615e18caf1abf",
       "reason": "Previously approved project-local source, provenance verifier, or customization-process support."
+    },
+    {
+      "path": "frontend/src/lib/lightsail/preview.ts",
+      "local_sha256": "8f362467d3985cee7bd425af656bc4e68c75ea166cbe1fbdb48995d300a16251",
+      "reason": "2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "frontend/src/pages/settings/LightsailInventoryPreview.tsx",
+      "local_sha256": "1ece981a72e74f18f98823eaa2f51e24266bd3f35d5391547d0908354abd51dc",
+      "reason": "2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/web/service/lightsail_preview.go",
+      "local_sha256": "b4f5f1e7026093313799b6e92a896072c4a08a23e63065d312ed3a3a6c34c687",
+      "reason": "2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/web/service/lightsail_preview_test.go",
+      "local_sha256": "7a2dac52b0235a5947470daf5666f227be89d224772e89c856a4a401e0971b6e",
+      "reason": "2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
+      "build_context": true,
+      "source_export": true
     }
   ]
 }

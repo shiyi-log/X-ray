@@ -2,14 +2,25 @@ package awsread
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	lightsailtypes "github.com/aws/aws-sdk-go-v2/service/lightsail/types"
+	lightsailconfig "github.com/mhsanaei/3x-ui/v3/internal/lightsail"
 )
+
+type instancePage struct {
+	instances []Instance
+	next      string
+	err       error
+}
 
 type fakeAPI struct {
 	accountID  string
@@ -19,6 +30,7 @@ type fakeAPI struct {
 	blueprints []Blueprint
 	err        error
 	calls      []string
+	pages      map[string]instancePage
 }
 
 func (f *fakeAPI) CallerIdentity(context.Context) (string, error) {
@@ -40,6 +52,12 @@ func (f *fakeAPI) Bundles(context.Context, string) ([]Bundle, error) {
 func (f *fakeAPI) Blueprints(context.Context, string) ([]Blueprint, error) {
 	f.calls = append(f.calls, "blueprints")
 	return f.blueprints, f.err
+}
+
+func (f *fakeAPI) ListInstances(_ context.Context, region, token string) ([]Instance, string, error) {
+	f.calls = append(f.calls, "inventory:"+region+":"+token)
+	page := f.pages[token]
+	return page.instances, page.next, page.err
 }
 
 func TestReadOnlyCatalogReturnsSafeIdentityAndRegionalChoices(t *testing.T) {
@@ -142,5 +160,159 @@ func TestAvailabilityZonesFailsClosedOnEmptyOrMalformedCatalog(t *testing.T) {
 				t.Fatalf("AvailabilityZones() = %v, want a catalog error", zones)
 			}
 		})
+	}
+}
+
+func TestListInstancesReadEveryPage(t *testing.T) {
+	created := time.Date(2026, time.December, 10, 8, 0, 0, 0, time.UTC)
+	first := Instance{Name: "xray-node-a", State: "running", CreatedAt: created}
+	second := Instance{
+		Name: "xray-node-b", State: "pending", CreatedAt: created.Add(time.Minute),
+		Tags: map[string]string{lightsailconfig.ManagedByTag: lightsailconfig.ManagedByValue},
+	}
+	fake := &fakeAPI{pages: map[string]instancePage{
+		"":       {instances: []Instance{first}, next: "page-2"},
+		"page-2": {instances: []Instance{second}},
+	}}
+
+	got, err := New(fake).ListInstances(context.Background(), "ap-southeast-1")
+	if err != nil || !reflect.DeepEqual(got, []Instance{first, second}) {
+		t.Fatalf("ListInstances() = %v, %v, want both pages", got, err)
+	}
+	wantCalls := []string{"inventory:ap-southeast-1:", "inventory:ap-southeast-1:page-2"}
+	if !reflect.DeepEqual(fake.calls, wantCalls) {
+		t.Fatalf("API calls = %v, want %v", fake.calls, wantCalls)
+	}
+}
+
+func TestListInstancesRejectsIncompleteOrInvalidInventory(t *testing.T) {
+	created := time.Date(2026, time.December, 10, 8, 0, 0, 0, time.UTC)
+	first := Instance{Name: "node-a", CreatedAt: created}
+	for _, tc := range []struct {
+		name string
+		page instancePage
+	}{
+		{name: "provider error", page: instancePage{err: errors.New("sensitive provider detail")}},
+		{name: "repeated token", page: instancePage{next: "page-2"}},
+		{name: "duplicate name", page: instancePage{instances: []Instance{first}}},
+		{name: "missing name", page: instancePage{instances: []Instance{{CreatedAt: created}}}},
+		{name: "missing creation time", page: instancePage{instances: []Instance{{Name: "node-b"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeAPI{pages: map[string]instancePage{
+				"":       {instances: []Instance{first}, next: "page-2"},
+				"page-2": tc.page,
+			}}
+
+			got, err := New(fake).ListInstances(context.Background(), "ap-southeast-1")
+			if err == nil || got != nil {
+				t.Fatalf("ListInstances() = %v, %v, want no partial inventory", got, err)
+			}
+			if strings.Contains(err.Error(), "sensitive provider detail") {
+				t.Fatalf("ListInstances leaked SDK detail: %v", err)
+			}
+			if len(fake.calls) != 2 {
+				t.Fatalf("ListInstances made %d calls, want 2", len(fake.calls))
+			}
+		})
+	}
+}
+
+func TestListInstancesHonorsCancellationAndRegion(t *testing.T) {
+	fake := &fakeAPI{}
+	client := New(fake)
+	if _, err := client.ListInstances(context.Background(), "invalid region"); err == nil {
+		t.Fatal("ListInstances accepted an invalid region")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := client.ListInstances(ctx, "ap-southeast-1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ListInstances error = %v, want context.Canceled", err)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("ListInstances called AWS despite invalid region or cancellation: %v", fake.calls)
+	}
+}
+
+func TestMapInventoryInstanceKeepsOnlyOwnershipTags(t *testing.T) {
+	created := time.Date(2026, time.December, 10, 8, 0, 0, 0, time.UTC)
+	value := lightsailtypes.Instance{
+		Name: aws.String("node-a"), CreatedAt: &created,
+		State:    &lightsailtypes.InstanceState{Name: aws.String("running")},
+		Location: &lightsailtypes.ResourceLocation{RegionName: "ap-southeast-1"},
+		Tags: []lightsailtypes.Tag{
+			{Key: aws.String(lightsailconfig.ManagedByTag), Value: aws.String(lightsailconfig.ManagedByValue)},
+			{Key: aws.String("custom-tag"), Value: aws.String("provider metadata")},
+		},
+	}
+	want := Instance{
+		Name: "node-a", State: "running", CreatedAt: created,
+		Tags: map[string]string{lightsailconfig.ManagedByTag: lightsailconfig.ManagedByValue},
+	}
+	got, err := mapInventoryInstance(value, "ap-southeast-1")
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("mapInventoryInstance() = %v, %v, want %v", got, err, want)
+	}
+	if _, err := mapInventoryInstance(value, "ap-southeast-2"); err == nil {
+		t.Fatal("mapInventoryInstance accepted an instance from another region")
+	}
+	value.Tags = append(value.Tags, value.Tags[0])
+	if _, err := mapInventoryInstance(value, "ap-southeast-1"); err == nil {
+		t.Fatal("mapInventoryInstance accepted ambiguous ownership tags")
+	}
+}
+
+type inventoryTransport func(*http.Request) (*http.Response, error)
+
+func (transport inventoryTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestSDKInventoryUsesRegionalGetInstancesAndFollowsNextToken(t *testing.T) {
+	var seenTokens []string
+	transport := inventoryTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Host != "lightsail.ap-southeast-1.amazonaws.com" ||
+			request.Header.Get("X-Amz-Target") != "Lightsail_20161128.GetInstances" {
+			t.Errorf("SDK sent request to %q with target %q", request.URL.Host, request.Header.Get("X-Amz-Target"))
+		}
+		var input struct {
+			PageToken string `json:"pageToken"`
+		}
+		if err := json.NewDecoder(request.Body).Decode(&input); err != nil {
+			return nil, err
+		}
+		seenTokens = append(seenTokens, input.PageToken)
+		var payload string
+		switch input.PageToken {
+		case "":
+			payload = `{"instances":[{"name":"manual_node","createdAt":1796889600,"state":{"name":"stopped"}}],"nextPageToken":"page-2"}`
+		case "page-2":
+			payload = `{"instances":[{"name":"managed-node","createdAt":1796889660,"location":{"regionName":"ap-southeast-1"},"state":{"name":"running"},"tags":[{"key":"xray-managed-by","value":"xray-node-pool"}]}]}`
+		default:
+			t.Errorf("SDK used unexpected page token %q", input.PageToken)
+			return nil, errors.New("unexpected test page")
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"application/x-amz-json-1.1"}},
+			Body:       io.NopCloser(strings.NewReader(payload)),
+		}, nil
+	})
+	client := New(&sdkAPI{config: aws.Config{
+		Region: "us-east-1", Credentials: aws.AnonymousCredentials{},
+		HTTPClient: &http.Client{Transport: transport},
+	}})
+
+	instances, err := client.ListInstances(context.Background(), "ap-southeast-1")
+	if err != nil {
+		t.Fatalf("ListInstances: %v", err)
+	}
+	if want := []string{"", "page-2"}; !reflect.DeepEqual(seenTokens, want) {
+		t.Fatalf("page tokens = %v, want %v", seenTokens, want)
+	}
+	if len(instances) != 2 || instances[0].Name != "manual_node" || instances[0].State != "stopped" ||
+		instances[1].Name != "managed-node" || instances[1].State != "running" ||
+		instances[1].Tags[lightsailconfig.ManagedByTag] != lightsailconfig.ManagedByValue {
+		t.Fatalf("ListInstances returned an unexpected inventory: %+v", instances)
 	}
 }

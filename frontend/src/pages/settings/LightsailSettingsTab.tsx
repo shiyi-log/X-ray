@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input, InputNumber, Select, Space, Switch, TimePicker } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
@@ -11,6 +11,7 @@ import {
 } from '@/lib/lightsail/targets';
 import { SettingListItem } from '@/components/ui';
 import { HttpUtil } from '@/utils';
+import LightsailInventoryPreview from './LightsailInventoryPreview';
 
 interface RegionInfo {
   name: string;
@@ -33,21 +34,40 @@ interface CatalogInfo {
   blueprints: BlueprintInfo[];
 }
 
+interface CatalogSnapshot {
+  profileName: string;
+  regions: RegionInfo[];
+  catalogs: Record<string, CatalogInfo>;
+  zones: Record<string, string[]>;
+}
+
+const emptyCatalog: CatalogSnapshot = { profileName: '', regions: [], catalogs: {}, zones: {} };
+
 interface LightsailSettingsTabProps {
   allSetting: AllSetting;
   updateSetting: (patch: Partial<AllSetting>) => void;
+  canPreview: boolean;
 }
 
 export default function LightsailSettingsTab({
   allSetting,
   updateSetting,
+  canPreview,
 }: LightsailSettingsTabProps) {
   const { t } = useTranslation();
-  const [regions, setRegions] = useState<RegionInfo[]>([]);
-  const [catalogs, setCatalogs] = useState<Record<string, CatalogInfo>>({});
-  const [zones, setZones] = useState<Record<string, string[]>>({});
-  const [accountId, setAccountId] = useState('');
-  const [checkingProfile, setCheckingProfile] = useState(false);
+  const profileName = allSetting.lightsailProfileName.trim();
+  const accountId = allSetting.lightsailAccountId;
+  const [catalog, setCatalog] = useState<CatalogSnapshot>(emptyCatalog);
+  const [checkingProfile, setCheckingProfile] = useState('');
+  const [failedProfile, setFailedProfile] = useState('');
+  const profileRequest = useRef<AbortController | null>(null);
+  const { regions, catalogs, zones } = catalog.profileName === profileName ? catalog : emptyCatalog;
+
+  useLayoutEffect(() => {
+    profileRequest.current = new AbortController();
+    return () => profileRequest.current?.abort();
+  }, [profileName]);
+
   const targets = useMemo(() => {
     try {
       return parseLightsailRegionTargets(allSetting.lightsailRegionTargets);
@@ -64,53 +84,85 @@ export default function LightsailSettingsTab({
   const regionChoices = regions.map((region) => region.name);
   const availableRegions = regionChoices.filter((region) => !usedRegions.has(region));
 
-  async function loadCatalog(profileName: string, region: string) {
+  function updateCatalog(update: (snapshot: CatalogSnapshot) => CatalogSnapshot) {
+    setCatalog((current) =>
+      update(current.profileName === profileName ? current : { ...emptyCatalog, profileName }),
+    );
+  }
+
+  async function loadCatalog(region: string, signal = profileRequest.current?.signal) {
     const msg = await HttpUtil.post<CatalogInfo>(
       '/panel/api/setting/lightsail/catalog',
       { profileName, region },
-      { silent: true },
+      { silent: true, signal },
     );
-    if (msg.success && msg.obj) setCatalogs((current) => ({ ...current, [region]: msg.obj! }));
+    const result = msg.obj;
+    if (!signal?.aborted && msg.success && result) {
+      updateCatalog((current) => ({
+        ...current,
+        catalogs: { ...current.catalogs, [region]: result },
+      }));
+    }
   }
 
-  async function loadZones(profileName: string, region: string): Promise<string[]> {
+  async function loadZones(
+    region: string,
+    signal = profileRequest.current?.signal,
+  ): Promise<string[]> {
     const msg = await HttpUtil.post<string[]>(
       '/panel/api/setting/lightsail/zones',
       { profileName, region },
-      { silent: true },
+      { silent: true, signal },
     );
+    if (signal?.aborted) return [];
     const loaded = msg.success && Array.isArray(msg.obj) ? msg.obj : [];
-    setZones((current) => ({ ...current, [region]: loaded }));
+    updateCatalog((current) => ({ ...current, zones: { ...current.zones, [region]: loaded } }));
     return loaded;
   }
 
   async function verifyProfile() {
-    const profileName = allSetting.lightsailProfileName.trim();
-    setCheckingProfile(true);
-    setAccountId('');
+    profileRequest.current?.abort();
+    const controller = new AbortController();
+    profileRequest.current = controller;
+    const { signal } = controller;
+    setCheckingProfile(profileName);
+    setFailedProfile('');
+    setCatalog(emptyCatalog);
     try {
       const verified = await HttpUtil.post<{ accountId: string }>(
         '/panel/api/setting/lightsail/verifyProfile',
         { profileName },
-        { silent: true },
+        { silent: true, signal },
       );
-      if (!verified.success || !verified.obj?.accountId) return;
+      if (signal.aborted) return;
+      const verifiedAccountId = verified.obj?.accountId;
+      if (!verified.success || !verifiedAccountId || !/^[0-9]{12}$/.test(verifiedAccountId)) {
+        setFailedProfile(profileName);
+        return;
+      }
+      if (verifiedAccountId !== accountId) updateSetting({ lightsailAccountId: verifiedAccountId });
       const regionResult = await HttpUtil.post<RegionInfo[]>(
         '/panel/api/setting/lightsail/regions',
         { profileName },
-        { silent: true },
+        { silent: true, signal },
       );
-      if (!regionResult.success || !Array.isArray(regionResult.obj)) return;
-      setAccountId(verified.obj.accountId);
-      setRegions(regionResult.obj);
+      if (signal.aborted) return;
+      const loadedRegions = regionResult.obj;
+      if (!regionResult.success || !Array.isArray(loadedRegions)) {
+        setFailedProfile(profileName);
+        return;
+      }
+      updateCatalog((current) => ({ ...current, regions: loadedRegions }));
       await Promise.all(
         targets.flatMap((target) => [
-          loadCatalog(profileName, target.region),
-          loadZones(profileName, target.region),
+          loadCatalog(target.region, signal),
+          loadZones(target.region, signal),
         ]),
       );
+    } catch {
+      if (!signal.aborted) setFailedProfile(profileName);
     } finally {
-      setCheckingProfile(false);
+      if (!signal.aborted) setCheckingProfile('');
     }
   }
 
@@ -122,18 +174,34 @@ export default function LightsailSettingsTab({
         description={t('pages.settings.lightsail.profileHint')}
       >
         <Input
+          aria-label={t('pages.settings.lightsail.profile')}
           autoComplete="off"
           maxLength={64}
           value={allSetting.lightsailProfileName}
           placeholder="default"
-          onChange={(event) => updateSetting({ lightsailProfileName: event.target.value.trim() })}
+          onChange={(event) => {
+            const nextProfileName = event.target.value.trim();
+            if (nextProfileName === profileName) return;
+            profileRequest.current?.abort();
+            setCatalog(emptyCatalog);
+            setCheckingProfile('');
+            setFailedProfile('');
+            updateSetting({ lightsailProfileName: nextProfileName, lightsailAccountId: '' });
+          }}
         />
         <Space style={{ marginTop: 8 }}>
-          <Button loading={checkingProfile} onClick={() => void verifyProfile()}>
-            Verify AWS profile
+          <Button
+            disabled={!profileName}
+            loading={Boolean(profileName && checkingProfile === profileName)}
+            onClick={() => void verifyProfile()}
+          >
+            {t('pages.settings.lightsail.verifyProfile')}
           </Button>
-          {accountId && <span>Account: {accountId}</span>}
+          {accountId && <span>{t('pages.settings.lightsail.verifiedAccount', { accountId })}</span>}
         </Space>
+        {profileName && failedProfile === profileName && (
+          <Alert type="error" showIcon title={t('pages.settings.lightsail.verifyFailed')} />
+        )}
       </SettingListItem>
 
       <SettingListItem
@@ -179,9 +247,9 @@ export default function LightsailSettingsTab({
                   const next = [...targets];
                   next[index] = { ...target, region, availabilityZone: '' };
                   updateTargets(next);
-                  if (allSetting.lightsailProfileName.trim()) {
-                    void loadCatalog(allSetting.lightsailProfileName.trim(), region);
-                    void loadZones(allSetting.lightsailProfileName.trim(), region);
+                  if (profileName) {
+                    void loadCatalog(region);
+                    void loadZones(region);
                   }
                 }}
               />
@@ -267,7 +335,6 @@ export default function LightsailSettingsTab({
             disabled={regions.length === 0 || availableRegions.length === 0}
             onClick={() => {
               const region = availableRegions[0];
-              const profileName = allSetting.lightsailProfileName.trim();
               const existingZones = zones[region] || [];
               const addTarget = (availabilityZone: string) => {
                 if (!availabilityZone) return;
@@ -285,15 +352,27 @@ export default function LightsailSettingsTab({
               if (existingZones.length) {
                 addTarget(existingZones[0]);
               } else if (profileName) {
-                void loadZones(profileName, region).then((loaded) => addTarget(loaded[0] || ''));
+                void loadZones(region).then((loaded) => addTarget(loaded[0] || ''));
               }
-              if (profileName) void loadCatalog(profileName, region);
+              if (profileName) void loadCatalog(region);
             }}
           >
             {t('pages.settings.lightsail.addRegion')}
           </Button>
         </Space>
       </SettingListItem>
+
+      <LightsailInventoryPreview
+        key={JSON.stringify([
+          profileName,
+          accountId,
+          allSetting.lightsailRegionTargets,
+          canPreview,
+        ])}
+        profileName={profileName}
+        accountId={accountId}
+        canPreview={canPreview}
+      />
 
       <SettingListItem
         paddings="small"

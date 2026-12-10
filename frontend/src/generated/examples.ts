@@ -39,6 +39,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "ldapUserAttr": "",
     "ldapUserFilter": "",
     "ldapVlessField": "",
+    "lightsailAccountId": "",
     "lightsailDailyRestartEnabled": false,
     "lightsailProfileName": "",
     "lightsailRegionTargets": "",
@@ -235,6 +236,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "ldapUserAttr": "",
     "ldapUserFilter": "",
     "ldapVlessField": "",
+    "lightsailAccountId": "",
     "lightsailDailyRestartEnabled": false,
     "lightsailProfileName": "",
     "lightsailRegionTargets": "",
@@ -904,6 +906,86 @@ export const EXAMPLES: Record<string, unknown> = {
     "id": 1,
     "total": 10737418240,
     "up": 1048576
+  },
+  "LightsailPreview": {
+    "accountId": "",
+    "profileName": "",
+    "regions": [
+      {
+        "blockReasons": [
+          ""
+        ],
+        "createCount": 0,
+        "deleteCandidates": [
+          {
+            "affectedClients": 0,
+            "name": "",
+            "nodeId": 0,
+            "sharedClients": 0
+          }
+        ],
+        "instances": [
+          {
+            "classification": "",
+            "name": "",
+            "nodeId": 0,
+            "state": ""
+          }
+        ],
+        "missing": 0,
+        "pending": 0,
+        "ready": 0,
+        "region": "",
+        "targetCount": null,
+        "total": 0,
+        "unavailable": 0,
+        "unmanaged": 0,
+        "unverified": 0
+      }
+    ]
+  },
+  "LightsailPreviewDeletion": {
+    "affectedClients": 0,
+    "name": "",
+    "nodeId": 0,
+    "sharedClients": 0
+  },
+  "LightsailPreviewInstance": {
+    "classification": "",
+    "name": "",
+    "nodeId": 0,
+    "state": ""
+  },
+  "LightsailPreviewRegion": {
+    "blockReasons": [
+      ""
+    ],
+    "createCount": 0,
+    "deleteCandidates": [
+      {
+        "affectedClients": 0,
+        "name": "",
+        "nodeId": 0,
+        "sharedClients": 0
+      }
+    ],
+    "instances": [
+      {
+        "classification": "",
+        "name": "",
+        "nodeId": 0,
+        "state": ""
+      }
+    ],
+    "missing": 0,
+    "pending": 0,
+    "ready": 0,
+    "region": "",
+    "targetCount": null,
+    "total": 0,
+    "unavailable": 0,
+    "unmanaged": 0,
+    "unverified": 0
   },
   "LogEntry": {
     "DateTime": "2025-01-01T12:00:00Z",

@@ -2038,6 +2038,14 @@ export const sections: readonly Section[] = [
         },
       },
       {
+        method: 'GET',
+        path: '/panel/api/setting/lightsail/preview',
+        summary: 'Preview Lightsail regional inventory and capacity changes.',
+        description:
+          'Uses the saved named profile, verified account ID, and region targets. Reads Lightsail inventory and local node registrations without changing instances or panel settings. A null target count means that the region has no saved target.',
+        responseSchema: 'LightsailPreview',
+      },
+      {
         method: 'POST',
         path: '/panel/api/setting/updateUser',
         summary:

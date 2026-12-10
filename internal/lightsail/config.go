@@ -77,6 +77,7 @@ func ParseRegionTargets(value string) ([]RegionTarget, error) {
 		if target.TargetCount < 0 || target.TargetCount > 1000 {
 			return nil, fmt.Errorf("AWS region target %d count must be between 0 and 1000", index+1)
 		}
+		targets[index] = target
 	}
 	return targets, nil
 }

@@ -77,6 +77,7 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/lightsail/regions", a.listLightsailRegions)
 	g.POST("/lightsail/zones", a.listLightsailZones)
 	g.POST("/lightsail/catalog", a.getLightsailCatalog)
+	g.GET("/lightsail/preview", a.previewLightsail)
 	g.POST("/updateUser", a.updateUser)
 	g.POST("/restartPanel", a.restartPanel)
 	g.GET("/getDefaultJsonConfig", a.getDefaultXrayConfig)
