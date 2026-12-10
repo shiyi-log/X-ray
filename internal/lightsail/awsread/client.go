@@ -1,4 +1,4 @@
-// Package awsread exposes a small read-only view of the AWS Lightsail catalog.
+// Package awsread 提供 AWS Lightsail 目录和实例库存的只读访问。
 package awsread
 
 import (
@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsprofile "github.com/aws/aws-sdk-go-v2/config"
@@ -19,15 +20,16 @@ import (
 )
 
 var regionNamePattern = regexp.MustCompile(`^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$`)
+var instanceNamePattern = regexp.MustCompile(`^\w[\w-]*\w$`)
 
-// API deliberately contains read operations only. Lifecycle writes live in a
-// separate package and are not available through this client.
+// API 只声明只读操作，生命周期写操作由另一个包管理。
 type API interface {
 	CallerIdentity(context.Context) (string, error)
 	Regions(context.Context) ([]Region, error)
 	AvailabilityZones(context.Context, string) ([]string, error)
 	Bundles(context.Context, string) ([]Bundle, error)
 	Blueprints(context.Context, string) ([]Blueprint, error)
+	ListInstances(context.Context, string, string) ([]Instance, string, error)
 }
 
 type Client struct {
@@ -62,6 +64,13 @@ type Blueprint struct {
 	Type         string `json:"type"`
 	MinimumPower int32  `json:"minimumPower"`
 	Active       bool   `json:"active"`
+}
+
+type Instance struct {
+	Name      string
+	State     string
+	CreatedAt time.Time
+	Tags      map[string]string `json:"-"`
 }
 
 func New(api API) *Client {
@@ -197,6 +206,50 @@ func (c *Client) Blueprints(ctx context.Context, region string) ([]Blueprint, er
 	return blueprints, nil
 }
 
+// ListInstances 读取指定区域的完整库存，遇到错误时不会返回部分库存。
+func (c *Client) ListInstances(ctx context.Context, region string) ([]Instance, error) {
+	if c == nil || c.api == nil {
+		return nil, errors.New("AWS read client is unavailable")
+	}
+	if !regionNamePattern.MatchString(region) {
+		return nil, errors.New("Lightsail region is invalid")
+	}
+	instances := make([]Instance, 0)
+	seenNames := make(map[string]struct{})
+	seenTokens := make(map[string]struct{})
+	token := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		page, next, err := c.api.ListInstances(ctx, region, token)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err != nil {
+			return nil, errors.New("Lightsail instance inventory could not be read")
+		}
+		for _, instance := range page {
+			if !instanceNamePattern.MatchString(instance.Name) || instance.CreatedAt.IsZero() {
+				return nil, errors.New("Lightsail instance inventory contained an invalid resource")
+			}
+			if _, exists := seenNames[instance.Name]; exists {
+				return nil, errors.New("Lightsail instance inventory contained a duplicate instance")
+			}
+			seenNames[instance.Name] = struct{}{}
+			instances = append(instances, instance)
+		}
+		if next == "" {
+			return instances, nil
+		}
+		if _, exists := seenTokens[next]; exists {
+			return nil, errors.New("Lightsail instance inventory pagination was invalid")
+		}
+		seenTokens[next] = struct{}{}
+		token = next
+	}
+}
+
 type sdkAPI struct {
 	config aws.Config
 }
@@ -294,6 +347,50 @@ func (s *sdkAPI) Blueprints(ctx context.Context, region string) ([]Blueprint, er
 		token = output.NextPageToken
 	}
 	return result, nil
+}
+
+func (s *sdkAPI) ListInstances(ctx context.Context, region, token string) ([]Instance, string, error) {
+	input := &lightsail.GetInstancesInput{}
+	if token != "" {
+		input.PageToken = aws.String(token)
+	}
+	output, err := lightsail.NewFromConfig(s.regionalConfig(region)).GetInstances(ctx, input)
+	if err != nil || output == nil {
+		return nil, "", errors.New("instance inventory request failed")
+	}
+	instances := make([]Instance, 0, len(output.Instances))
+	for _, value := range output.Instances {
+		instance, err := mapInventoryInstance(value, region)
+		if err != nil {
+			return nil, "", err
+		}
+		instances = append(instances, instance)
+	}
+	return instances, stringValue(output.NextPageToken), nil
+}
+
+func mapInventoryInstance(value lightsailtypes.Instance, region string) (Instance, error) {
+	if value.Location != nil && value.Location.RegionName != "" && string(value.Location.RegionName) != region {
+		return Instance{}, errors.New("instance inventory returned an instance from another region")
+	}
+	instance := Instance{Name: stringValue(value.Name), Tags: make(map[string]string)}
+	if value.CreatedAt != nil {
+		instance.CreatedAt = *value.CreatedAt
+	}
+	if value.State != nil {
+		instance.State = stringValue(value.State.Name)
+	}
+	for _, tag := range value.Tags {
+		key := stringValue(tag.Key)
+		switch key {
+		case lightsailconfig.ManagedByTag, lightsailconfig.ProjectTag, lightsailconfig.AccountIDTag, lightsailconfig.ProfileNameTag:
+			if _, exists := instance.Tags[key]; exists {
+				return Instance{}, errors.New("instance inventory contained duplicate ownership tags")
+			}
+			instance.Tags[key] = stringValue(tag.Value)
+		}
+	}
+	return instance, nil
 }
 
 func (s *sdkAPI) regionalConfig(region string) aws.Config {

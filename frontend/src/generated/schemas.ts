@@ -126,6 +126,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "ldapVlessField": {
         "type": "string"
       },
+      "lightsailAccountId": {
+        "type": "string"
+      },
       "lightsailDailyRestartEnabled": {
         "type": "boolean"
       },
@@ -640,6 +643,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "ldapUserAttr",
       "ldapUserFilter",
       "ldapVlessField",
+      "lightsailAccountId",
       "lightsailDailyRestartEnabled",
       "lightsailProfileName",
       "lightsailRegionTargets",
@@ -939,6 +943,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "ldapVlessField": {
+        "type": "string"
+      },
+      "lightsailAccountId": {
         "type": "string"
       },
       "lightsailDailyRestartEnabled": {
@@ -1463,6 +1470,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "ldapUserAttr",
       "ldapUserFilter",
       "ldapVlessField",
+      "lightsailAccountId",
       "lightsailDailyRestartEnabled",
       "lightsailProfileName",
       "lightsailRegionTargets",
@@ -3533,6 +3541,141 @@ export const SCHEMAS: Record<string, unknown> = {
       "id",
       "total",
       "up"
+    ],
+    "type": "object"
+  },
+  "LightsailPreview": {
+    "properties": {
+      "accountId": {
+        "type": "string"
+      },
+      "profileName": {
+        "type": "string"
+      },
+      "regions": {
+        "items": {
+          "$ref": "#/components/schemas/LightsailPreviewRegion"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "accountId",
+      "profileName",
+      "regions"
+    ],
+    "type": "object"
+  },
+  "LightsailPreviewDeletion": {
+    "properties": {
+      "affectedClients": {
+        "type": "integer"
+      },
+      "name": {
+        "type": "string"
+      },
+      "nodeId": {
+        "type": "integer"
+      },
+      "sharedClients": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "affectedClients",
+      "name",
+      "nodeId",
+      "sharedClients"
+    ],
+    "type": "object"
+  },
+  "LightsailPreviewInstance": {
+    "properties": {
+      "classification": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "nodeId": {
+        "type": "integer"
+      },
+      "state": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "classification",
+      "name",
+      "state"
+    ],
+    "type": "object"
+  },
+  "LightsailPreviewRegion": {
+    "properties": {
+      "blockReasons": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "createCount": {
+        "type": "integer"
+      },
+      "deleteCandidates": {
+        "items": {
+          "$ref": "#/components/schemas/LightsailPreviewDeletion"
+        },
+        "type": "array"
+      },
+      "instances": {
+        "items": {
+          "$ref": "#/components/schemas/LightsailPreviewInstance"
+        },
+        "type": "array"
+      },
+      "missing": {
+        "type": "integer"
+      },
+      "pending": {
+        "type": "integer"
+      },
+      "ready": {
+        "type": "integer"
+      },
+      "region": {
+        "type": "string"
+      },
+      "targetCount": {
+        "nullable": true,
+        "type": "integer"
+      },
+      "total": {
+        "type": "integer"
+      },
+      "unavailable": {
+        "type": "integer"
+      },
+      "unmanaged": {
+        "type": "integer"
+      },
+      "unverified": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "blockReasons",
+      "createCount",
+      "deleteCandidates",
+      "instances",
+      "missing",
+      "pending",
+      "ready",
+      "region",
+      "total",
+      "unavailable",
+      "unmanaged",
+      "unverified"
     ],
     "type": "object"
   },

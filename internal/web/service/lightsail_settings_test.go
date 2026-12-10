@@ -39,10 +39,37 @@ func TestLightsailSettingsRequireNamedProfileAndValidRegions(t *testing.T) {
 	}
 }
 
+func TestLightsailSettingsValidateBoundAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		profile   string
+		accountID string
+		valid     bool
+	}{
+		{name: "legacy unbound settings", profile: "xray-prod", valid: true},
+		{name: "bound account", profile: "xray-prod", accountID: "012345678901", valid: true},
+		{name: "invalid account", profile: "xray-prod", accountID: "1234567890AB"},
+		{name: "account without profile", accountID: "012345678901"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := &entity.AllSetting{
+				LightsailProfileName: tc.profile,
+				LightsailAccountID:   tc.accountID,
+			}
+			if err := applyLightsailDefaults(settings); err != nil {
+				t.Fatal(err)
+			}
+			if got := validateLightsailSettings(settings) == nil; got != tc.valid {
+				t.Fatalf("settings valid = %t, want %t", got, tc.valid)
+			}
+		})
+	}
+}
+
 func TestLightsailSettingsPreparationDisablesUnwiredAutomation(t *testing.T) {
 	targets := `[{"region":"us-east-1","bundleId":"small_3_0","blueprintId":"ubuntu_24_04","targetCount":1}]`
 	tests := []struct {
-		name string
+		name     string
 		settings entity.AllSetting
 	}{
 		{name: "hourly reconciliation", settings: entity.AllSetting{LightsailProfileName: "xray-prod", LightsailRegionTargets: targets, LightsailScaleEnabled: true, LightsailRestartTime: "04:00", LightsailTimeZone: "Asia/Shanghai"}},

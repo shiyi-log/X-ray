@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -242,6 +243,7 @@ var defaultValueMap = map[string]string{
 
 	"nodeDownThreshold":            "1",
 	"lightsailProfileName":         "",
+	"lightsailAccountId":           "",
 	"lightsailRegionTargets":       "[]",
 	"lightsailScaleEnabled":        "false",
 	"lightsailDailyRestartEnabled": "false",
@@ -275,6 +277,33 @@ var defaultValueMap = map[string]string{
 // SettingService provides business logic for application settings management.
 // It handles configuration storage, retrieval, and validation for all system settings.
 type SettingService struct{}
+
+type LightsailPreviewSettings struct {
+	ProfileName   string
+	AccountID     string
+	RegionTargets string
+}
+
+func (s *SettingService) GetLightsailPreviewSettings(ctx context.Context) (LightsailPreviewSettings, error) {
+	var rows []model.Setting
+	keys := []string{"lightsailProfileName", "lightsailAccountId", "lightsailRegionTargets"}
+	err := database.GetDB().WithContext(ctx).Select("key", "value").Where("key IN ?", keys).Find(&rows).Error
+	if err != nil {
+		return LightsailPreviewSettings{}, err
+	}
+	var settings LightsailPreviewSettings
+	for _, row := range rows {
+		switch row.Key {
+		case "lightsailProfileName":
+			settings.ProfileName = row.Value
+		case "lightsailAccountId":
+			settings.AccountID = row.Value
+		case "lightsailRegionTargets":
+			settings.RegionTargets = row.Value
+		}
+	}
+	return settings, nil
+}
 
 func (s *SettingService) GetAllSetting() (*entity.AllSetting, error) {
 	db := database.GetDB()
@@ -1767,6 +1796,11 @@ func applyLightsailDefaults(settings *entity.AllSetting) error {
 }
 
 func validateLightsailSettings(settings *entity.AllSetting) error {
+	settings.LightsailProfileName = strings.TrimSpace(settings.LightsailProfileName)
+	settings.LightsailAccountID = strings.TrimSpace(settings.LightsailAccountID)
+	if settings.LightsailAccountID != "" && !validLightsailAccountID(settings.LightsailAccountID) {
+		return errors.New("Lightsail AWS account ID must contain 12 digits")
+	}
 	targets, err := lightsail.ParseRegionTargets(settings.LightsailRegionTargets)
 	if err != nil {
 		return err
@@ -1775,7 +1809,7 @@ func validateLightsailSettings(settings *entity.AllSetting) error {
 	if err != nil {
 		return err
 	}
-	if len(targets) > 0 {
+	if len(targets) > 0 || settings.LightsailAccountID != "" {
 		if err := lightsail.ValidateProfileName(settings.LightsailProfileName); err != nil {
 			return err
 		}
@@ -1790,6 +1824,18 @@ func validateLightsailSettings(settings *entity.AllSetting) error {
 		return errors.New("Lightsail restart time zone is invalid")
 	}
 	return nil
+}
+
+func validLightsailAccountID(value string) bool {
+	if len(value) != 12 {
+		return false
+	}
+	for _, digit := range value {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func validateSubUserAgentRegexes(allSetting *entity.AllSetting) error {

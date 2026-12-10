@@ -65,6 +65,10 @@ const AllSettingObjectSchema = z
       .max(64)
       .regex(/^[A-Za-z0-9_+=,.@-]*$/)
       .optional(),
+    lightsailAccountId: z
+      .string()
+      .regex(/^(?:[0-9]{12})?$/)
+      .optional(),
     lightsailRegionTargets: LightsailRegionTargetsSchema.optional(),
     lightsailDailyRestartEnabled: z.boolean().optional(),
     lightsailRestartTime: z

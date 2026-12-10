@@ -66,6 +66,7 @@ export const AllSettingSchema = z.object({
   ldapUserAttr: z.string(),
   ldapUserFilter: z.string(),
   ldapVlessField: z.string(),
+  lightsailAccountId: z.string(),
   lightsailDailyRestartEnabled: z.boolean(),
   lightsailProfileName: z.string(),
   lightsailRegionTargets: z.string(),
@@ -264,6 +265,7 @@ export const AllSettingViewSchema = z.object({
   ldapUserAttr: z.string(),
   ldapUserFilter: z.string(),
   ldapVlessField: z.string(),
+  lightsailAccountId: z.string(),
   lightsailDailyRestartEnabled: z.boolean(),
   lightsailProfileName: z.string(),
   lightsailRegionTargets: z.string(),
@@ -861,6 +863,46 @@ export const InboundTrafficSummarySchema = z.object({
   up: z.number().int(),
 });
 export type InboundTrafficSummary = z.infer<typeof InboundTrafficSummarySchema>;
+
+export const LightsailPreviewSchema = z.object({
+  accountId: z.string(),
+  profileName: z.string(),
+  regions: z.array(z.lazy(() => LightsailPreviewRegionSchema)),
+});
+export type LightsailPreview = z.infer<typeof LightsailPreviewSchema>;
+
+export const LightsailPreviewDeletionSchema = z.object({
+  affectedClients: z.number().int(),
+  name: z.string(),
+  nodeId: z.number().int(),
+  sharedClients: z.number().int(),
+});
+export type LightsailPreviewDeletion = z.infer<typeof LightsailPreviewDeletionSchema>;
+
+export const LightsailPreviewInstanceSchema = z.object({
+  classification: z.string(),
+  name: z.string(),
+  nodeId: z.number().int().optional(),
+  state: z.string(),
+});
+export type LightsailPreviewInstance = z.infer<typeof LightsailPreviewInstanceSchema>;
+
+export const LightsailPreviewRegionSchema = z.object({
+  blockReasons: z.array(z.string()),
+  createCount: z.number().int(),
+  deleteCandidates: z.array(z.lazy(() => LightsailPreviewDeletionSchema)),
+  instances: z.array(z.lazy(() => LightsailPreviewInstanceSchema)),
+  missing: z.number().int(),
+  pending: z.number().int(),
+  ready: z.number().int(),
+  region: z.string(),
+  targetCount: z.number().int().nullable().optional(),
+  total: z.number().int(),
+  unavailable: z.number().int(),
+  unmanaged: z.number().int(),
+  unverified: z.number().int(),
+});
+export type LightsailPreviewRegion = z.infer<typeof LightsailPreviewRegionSchema>;
 
 export const LogEntrySchema = z.object({
   DateTime: z.string(),

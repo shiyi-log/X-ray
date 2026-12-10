@@ -37,6 +37,16 @@ func TestRegionTargetsPreserveOptionalAvailabilityZone(t *testing.T) {
 	}
 }
 
+func TestCanonicalRegionTargetsTrimsFieldsUsedByInventory(t *testing.T) {
+	const input = "[{\"region\":\" us-east-1 \",\"availabilityZone\":\" us-east-1b \",\"bundleId\":\" small_3_0 \",\"blueprintId\":\" ubuntu_24_04 \",\"targetCount\":0}]"
+	const want = "[{\"region\":\"us-east-1\",\"availabilityZone\":\"us-east-1b\",\"bundleId\":\"small_3_0\",\"blueprintId\":\"ubuntu_24_04\",\"targetCount\":0}]"
+
+	got, err := CanonicalRegionTargets(input)
+	if err != nil || got != want {
+		t.Fatalf("canonical targets = %q, %v; want %s", got, err, want)
+	}
+}
+
 func TestZeroTargetDoesNotRequireAvailabilityZone(t *testing.T) {
 	targets, err := ParseRegionTargets(`[{"region":"us-east-1","availabilityZone":"","bundleId":"small_3_0","blueprintId":"ubuntu_24_04","targetCount":0}]`)
 	if err != nil || len(targets) != 1 {

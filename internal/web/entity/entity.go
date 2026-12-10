@@ -84,6 +84,7 @@ type AllSetting struct {
 	NodeDownThreshold     int `json:"nodeDownThreshold" form:"nodeDownThreshold" validate:"gte=1,lte=100"`
 
 	LightsailProfileName         string `json:"lightsailProfileName" form:"lightsailProfileName"`
+	LightsailAccountID           string `json:"lightsailAccountId" form:"lightsailAccountId"`
 	LightsailRegionTargets       string `json:"lightsailRegionTargets" form:"lightsailRegionTargets"`
 	LightsailScaleEnabled        bool   `json:"lightsailScaleEnabled" form:"lightsailScaleEnabled"`
 	LightsailDailyRestartEnabled bool   `json:"lightsailDailyRestartEnabled" form:"lightsailDailyRestartEnabled"`

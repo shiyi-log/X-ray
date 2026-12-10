@@ -178,6 +178,7 @@ export class AllSetting {
   nodeDownThreshold = 1;
   lightsailScaleEnabled = false;
   lightsailProfileName = '';
+  lightsailAccountId = '';
   lightsailRegionTargets = '[]';
   lightsailDailyRestartEnabled = false;
   lightsailRestartTime = '04:00';

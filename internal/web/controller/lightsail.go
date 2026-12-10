@@ -2,16 +2,19 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/mhsanaei/3x-ui/v3/internal/lightsail"
 	"github.com/mhsanaei/3x-ui/v3/internal/lightsail/awsread"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
 type lightsailReader interface {
-	Identity(context.Context) (awsread.Identity, error)
+	service.LightsailPreviewReader
 	Regions(context.Context) ([]awsread.Region, error)
 	AvailabilityZones(context.Context, string) ([]string, error)
 	Bundles(context.Context, string) ([]awsread.Bundle, error)
@@ -24,10 +27,18 @@ type lightsailProfileForm struct {
 }
 
 func (a *SettingController) lightsailReader(c *gin.Context, profile string) (lightsailReader, bool) {
+	reader, err := a.newLightsailReader(c.Request.Context(), profile)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return nil, false
+	}
+	return reader, true
+}
+
+func (a *SettingController) newLightsailReader(ctx context.Context, profile string) (lightsailReader, error) {
 	profile = strings.TrimSpace(profile)
 	if err := lightsail.ValidateProfileName(profile); err != nil {
-		pureJsonMsg(c, http.StatusOK, false, "A valid saved AWS named profile is required")
-		return nil, false
+		return nil, errors.New("A valid saved AWS named profile is required")
 	}
 	factory := a.lightsailReaderFactory
 	if factory == nil {
@@ -35,12 +46,11 @@ func (a *SettingController) lightsailReader(c *gin.Context, profile string) (lig
 			return awsread.NewFromProfile(ctx, profile)
 		}
 	}
-	reader, err := factory(c.Request.Context(), profile)
+	reader, err := factory(ctx, profile)
 	if err != nil || reader == nil {
-		pureJsonMsg(c, http.StatusOK, false, "AWS named profile could not be loaded")
-		return nil, false
+		return nil, errors.New("AWS named profile could not be loaded")
 	}
-	return reader, true
+	return reader, nil
 }
 
 func (a *SettingController) verifyLightsailProfile(c *gin.Context) {
@@ -134,4 +144,31 @@ func (a *SettingController) getLightsailCatalog(c *gin.Context) {
 		return
 	}
 	jsonObj(c, gin.H{"bundles": bundles, "blueprints": blueprints}, nil)
+}
+
+func (a *SettingController) previewLightsail(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+
+	settings, err := a.settingService.GetLightsailPreviewSettings(ctx)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, "Saved Lightsail settings could not be read")
+		return
+	}
+	if settings.AccountID == "" {
+		pureJsonMsg(c, http.StatusOK, false, "Verify and save the AWS account before requesting a Lightsail preview")
+		return
+	}
+	reader, err := a.newLightsailReader(ctx, settings.ProfileName)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	preview, err := service.PreviewLightsail(ctx, settings.ProfileName, settings.AccountID, settings.RegionTargets, reader)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonObj(c, preview, nil)
 }
