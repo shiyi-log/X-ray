@@ -8747,3 +8747,19 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - 本轮收尾范围为IP显示交付与失败如实记录：授权N2重启问题仍待用户回复，未绕过窗口；完整所有节点可用目标尚未达成。原始失败/未审阅zip图与旧构建证据保留本地，提交只含相干脱敏最终回执。当前acceptance/boundary/skill/cached-diff各0，staged Gitleaks285KB无泄漏0；history扫描仍运行，结果后记。
 
 - final verification before audit commit: history Gitleaks172commits/11.70MB无泄漏exit0；staged secrets0、acceptance0、boundary0、skill0、diff0。git statusmain与origin同步source34fff78，仅本次审计stage及保留原始未跟踪证据。后续正常审计commit/push不改v0.14.12标签/生产源码，源码CI成功不冒称审计提交CI已通过。当前全节点仍failed，N2续授权待回复。
+
+## 2026-12-10T17:30:19+08:00 — 3x-ui 前端 lint 与完整 CI 修复范围
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/001`，执行者为 Codex，类型为阅读与变更定义。起点 `main@045b8ed4684be77369279c922c6025ce3619df63`，本机与 GitHub 主分支一致，工作区干净。
+- 用户要求修复前端 lint、跑通当前 GitHub 源码 CI 并归档。范围为 Lightsail 前端及其测试、恢复已有 CI 所需的最小修复、受审查的补丁哈希、本文和进度。按主分支正常推送触发源码 CI。版本发布、生产、真实云及旧数据不在范围。
+- 已走读 `AGENTS.md`、`docs/project-conventions.md`、`docs/development.md`、`skills/xray-manager/SKILL.md`、当前台账和进度、GitHub 工作流、前端锁文件和工具链配置、Lightsail 设置与测试、来源校验和补丁清单。只读使用 `git status`、`git ls-remote`、`rg`、`sed` 和 `gh run view` 核对，读取成功。基准 [运行 44948741799](https://github.com/shiyi-log/X-ray/actions/runs/44948741799) 在前端 lint 退出 1，记录 14 个多余转义与 1 个缺失的开关名称，后续验证跳过。
+- 本机默认 Node 22.23.3、npm 10.9.9，无 Go 在 PATH。准备以 Node 26、npm 11 的临时源码副本做前端预检，GitHub 使用工作流锁定工具链。`scripts/export-source.py` 基线通过后在已批准移除的 Sponsor 文件处退出 1，预检改用干净 Git 跟踪源码的前端归档。首次使用全局 npm 缓存的工具链获取因 ENOTEMPTY 退出 190，重试使用任务独立缓存。
+- 风险是 lint 修复掩盖负值用例、禁用开关语义变化，或后续已有门禁继续失败。使用组件和输入校验回归，保留 CI 门禁并按失败证据修复。回退采用针对本任务提交的 `git revert`，保持上游版本、原始导入清单、依赖版本及历史证据。事件状态为 `passed`（范围定义和基线证据读取）；回退基线 `045b8ed`。时间取系统时钟按 Asia/Shanghai 记录，GitHub 回执保留原 UTC，无业务时间变更。
+
+## 2026-12-10T17:34:24+08:00 — 修复前端门禁与 Lightsail 路由文档契约
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/002`，执行者为 Codex，类型为修改、测试和验证。工作树基于 `045b8ed`。在 `LightsailSettingsTab.tsx` 加入与界面一致的每日重启开关名称，保留禁用状态；设置测试分别覆盖畸形 JSON 与负数目标，组件测试核对两个禁用开关的名称。使用锁定的 oxfmt 处理报告的格式差异，`IndexPage.tsx`、`schemas/setting.ts` 和 `navigation-contract.test.tsx` 只有格式变化。
+- 读取 `internal/web/routes_contract_test.go`、设置路由实现和 OpenAPI 生成器，确认原四条已注册的 Lightsail 只读路由均缺文档，补入 `endpoints.ts` 并用 `npm run gen:api` 生成两个同内容的 OpenAPI 文件。未改认证、路由实现或云操作。`cmp`、校验四条 JSON 请求必填字段及基线检查均为退出 0。开放文档仍沿用 Settings 的既有认证定义。
+- 用 Node 26.13.1、npm 11.20.0 和 Git 归档的前端源码预检。新增组件断言修复前退出 1，缺少名为 Daily instance restart 的开关，修复后三个聚焦文件共 19 项通过，退出 0。`npm run lint`、`npm run format:check`、`npm run typecheck` 退出 0。策略仅更新上述九个文件的审查摘要及 `UPSTREAM.json` 中的策略哈希，固定上游、原始来源清单及 Go/npm 锁文件保持原值。`python3 scripts/check-baseline.py`、边界、锁文件差异及 `git diff --check` 退出 0。
+- 源码基线的全历史 `bash scripts/check-secrets.sh` 扫描 174 个既有提交后退出 1，报告 272 个历史命中，未分类这些旧命中。对本轮差异执行仅摘要脱敏的 Gitleaks 8.30.1 扫描，退出 0，无命中。两份结果独立记录，未修改扫描规则。该事件已通过局部验证，完整源代码 CI 待 GitHub 回读。回退使用本任务提交的反向提交；时间采用 Asia/Shanghai，无业务时间变更。
+- 同一候选的前端全量静态命令复跑退出 0，771 个格式检查文件通过。实际前端构建 `npm run build` 退出 0，并重新生成 191 个路径、202 个操作、13 个标签的 OpenAPI。

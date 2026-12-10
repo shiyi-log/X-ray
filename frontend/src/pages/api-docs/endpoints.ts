@@ -69,6 +69,20 @@ export interface Section {
 const inboundBody =
   '{\n  "enable": true,\n  "remark": "VLESS-443",\n  "listen": "",\n  "port": 443,\n  "protocol": "vless",\n  "expiryTime": 0,\n  "total": 0,\n  "settings": {\n    "clients": [{ "id": "...", "email": "user1" }],\n    "decryption": "none",\n    "fallbacks": []\n  },\n  "streamSettings": {\n    "network": "tcp",\n    "security": "reality",\n    "realitySettings": { "show": false, "dest": "..." }\n  },\n  "sniffing": {\n    "enabled": true,\n    "destOverride": ["http", "tls"]\n  }\n}';
 
+const lightsailProfileParam: EndpointParam = {
+  name: 'profileName',
+  in: 'body (json)',
+  type: 'string',
+  desc: 'Name of an AWS profile configured on the panel host.',
+};
+
+const lightsailRegionParam: EndpointParam = {
+  name: 'region',
+  in: 'body (json)',
+  type: 'string',
+  desc: 'AWS region code, such as ap-southeast-1.',
+};
+
 const outboundSubscriptionBodyParams: EndpointParam[] = [
   {
     name: 'remark',
@@ -1982,6 +1996,46 @@ export const sections: readonly Section[] = [
           'Validate any regular expression with the backend Go RE2 compiler without saving it.',
         body: '{\n  "regex": "(?m)^general-purpose$"\n}',
         response: '{\n  "success": true,\n  "msg": ""\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/lightsail/verifyProfile',
+        summary: 'Verify the server-side AWS profile and return its account ID.',
+        params: [lightsailProfileParam],
+        responseObjectSchema: { type: 'object', properties: { accountId: { type: 'string' } } },
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/lightsail/regions',
+        summary: 'List Lightsail instance regions and their display names.',
+        params: [lightsailProfileParam],
+        responseObjectSchema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, displayName: { type: 'string' } },
+          },
+        },
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/lightsail/zones',
+        summary: 'List Lightsail availability zone names in the selected region.',
+        params: [lightsailProfileParam, lightsailRegionParam],
+        responseObjectSchema: { type: 'array', items: { type: 'string' } },
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/lightsail/catalog',
+        summary: 'List Lightsail bundles and blueprints in the selected region.',
+        params: [lightsailProfileParam, lightsailRegionParam],
+        responseObjectSchema: {
+          type: 'object',
+          properties: {
+            bundles: { type: 'array', items: { type: 'object' } },
+            blueprints: { type: 'array', items: { type: 'object' } },
+          },
+        },
       },
       {
         method: 'POST',

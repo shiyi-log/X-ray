@@ -9,7 +9,7 @@
   "local_release": null,
   "import_manifest_sha256": "135c3c61147218a7b587f5f0cb5461440e8a247f5b281879932a2cde282cbcce",
   "customization_policy": "artifacts/acceptance/3x-ui-rebase-20261117/customization-policy.json",
-  "customization_policy_sha256": "63b846e8ea750e4892ef35afa45d06525f314bf39729ffe50c3381646e39c3c0",
+  "customization_policy_sha256": "7ff87a13294a0ccb5ea881fd23ea7f93da46daf61b753f5f205a780e6741dfe1",
   "local_adaptations": [
     ".env.example: debug disabled, bootstrap caution and whitespace cleanup",
     ".github/workflows/ci.yml: verification only",

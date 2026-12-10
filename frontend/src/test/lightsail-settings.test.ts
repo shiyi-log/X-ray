@@ -45,12 +45,18 @@ describe('Lightsail settings', () => {
     expect(result.success).toBe(false);
   });
 
-  it('rejects malformed or destructive region targets before saving', () => {
-    expect(
-      AllSettingSchema.safeParse({
-        lightsailRegionTargets:
-          '[{\"region\":\"ap-southeast-1\",\"bundleId\":\"small_3_0\",\"blueprintId\":\"ubuntu_24_04\",\"targetCount\":-1}]',
-      }).success,
-    ).toBe(false);
+  it.each([
+    ['malformed JSON', '[{'],
+    [
+      'a negative target count',
+      '[{"region":"ap-southeast-1","bundleId":"small_3_0","blueprintId":"ubuntu_24_04","targetCount":-1}]',
+    ],
+  ])('rejects %s in region targets before saving', (_description, lightsailRegionTargets) => {
+    const result = AllSettingSchema.safeParse({
+      lightsailProfileName: 'panel-node-pool',
+      lightsailRegionTargets,
+    });
+
+    expect(result.success).toBe(false);
   });
 });

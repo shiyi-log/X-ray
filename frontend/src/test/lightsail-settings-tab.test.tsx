@@ -80,12 +80,15 @@ describe('Lightsail settings tab', () => {
 
     const switches = screen.getAllByRole('switch');
     expect(switches).toHaveLength(2);
-    for (const control of screen.getAllByRole('switch')) {
-      expect((control as HTMLButtonElement).disabled).toBe(true);
-    }
-    expect(
-      screen.getByText(/Automatic scaling, daily restart, node registration/),
-    ).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Hourly capacity reconciliation' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByRole('switch', { name: 'Daily instance restart' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByText(/Automatic scaling, daily restart, node registration/)).toBeTruthy();
   });
 
   it('offers all 19 current Lightsail instance regions', async () => {

@@ -13307,6 +13307,253 @@
         }
       }
     },
+    "/panel/api/setting/lightsail/verifyProfile": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Verify the server-side AWS profile and return its account ID.",
+        "operationId": "post_panel_api_setting_lightsail_verifyProfile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "profileName": {
+                    "type": "string",
+                    "description": "Name of an AWS profile configured on the panel host."
+                  }
+                },
+                "required": [
+                  "profileName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "object",
+                      "properties": {
+                        "accountId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/lightsail/regions": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "List Lightsail instance regions and their display names.",
+        "operationId": "post_panel_api_setting_lightsail_regions",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "profileName": {
+                    "type": "string",
+                    "description": "Name of an AWS profile configured on the panel host."
+                  }
+                },
+                "required": [
+                  "profileName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/lightsail/zones": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "List Lightsail availability zone names in the selected region.",
+        "operationId": "post_panel_api_setting_lightsail_zones",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "profileName": {
+                    "type": "string",
+                    "description": "Name of an AWS profile configured on the panel host."
+                  },
+                  "region": {
+                    "type": "string",
+                    "description": "AWS region code, such as ap-southeast-1."
+                  }
+                },
+                "required": [
+                  "profileName",
+                  "region"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/lightsail/catalog": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "List Lightsail bundles and blueprints in the selected region.",
+        "operationId": "post_panel_api_setting_lightsail_catalog",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "profileName": {
+                    "type": "string",
+                    "description": "Name of an AWS profile configured on the panel host."
+                  },
+                  "region": {
+                    "type": "string",
+                    "description": "AWS region code, such as ap-southeast-1."
+                  }
+                },
+                "required": [
+                  "profileName",
+                  "region"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "object",
+                      "properties": {
+                        "bundles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "blueprints": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/setting/updateUser": {
       "post": {
         "tags": [

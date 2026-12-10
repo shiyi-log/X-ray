@@ -6,14 +6,14 @@
     {
       "path": "docs/public/openapi.json",
       "upstream_sha256": "e26231888ccd904831f1bc3440d6e6faecaf721c4550daaaa2eb24abac58625f",
-      "local_sha256": "5f9f56b0933709f66b1cdabe999b1357f53038150f25c83aa9fb3fae02573874",
-      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal."
+      "local_sha256": "4068e62e5736dca8eca733bf04d5591a98d5d471e444bc653f8d38decf2bbeeb",
+      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal. 2026-12-10（xray-ci-20261210）同步现有 Lightsail 只读接口的 OpenAPI。"
     },
     {
       "path": "frontend/public/openapi.json",
       "upstream_sha256": "e26231888ccd904831f1bc3440d6e6faecaf721c4550daaaa2eb24abac58625f",
-      "local_sha256": "5f9f56b0933709f66b1cdabe999b1357f53038150f25c83aa9fb3fae02573874",
-      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal."
+      "local_sha256": "4068e62e5736dca8eca733bf04d5591a98d5d471e444bc653f8d38decf2bbeeb",
+      "reason": "Generated OpenAPI snapshot synchronized with reviewed Lightsail settings fields and Sponsor removal. 2026-12-10（xray-ci-20261210）重新生成现有 Lightsail 只读接口的 OpenAPI。"
     },
     {
       "path": "frontend/src/api/queries/useAllSettings.ts",
@@ -114,14 +114,14 @@
     {
       "path": "frontend/src/pages/api-docs/endpoints.ts",
       "upstream_sha256": "a054f10882f019d18e866a723d97cac5c95b7ee3869b564f2beded42127068a0",
-      "local_sha256": "70c88ea7fe97960b4587b2f4bde03f83144cb99f4f40d4f3efcc8a11f261890c",
-      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes."
+      "local_sha256": "50908312a9a1ec13f75498dba474df12b3b420c60b517508e6fda87228e5c41e",
+      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes. 2026-12-10（xray-ci-20261210）补齐已注册的 Lightsail 只读接口，恢复路由文档契约。"
     },
     {
       "path": "frontend/src/pages/index/IndexPage.tsx",
       "upstream_sha256": "0d0f081e5ee4442ec1f6837ad9550e8aa573b3bb54bd434bbf76a604978f2c5f",
-      "local_sha256": "2cc6fd5c71fa37b465623201bff9385c175015375d35155a0ca83af3fda09ee2",
-      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes."
+      "local_sha256": "073bed9a6b7b1ba0fae002007f79e9f4471604ca3930d790c27e47aa156ab5a3",
+      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes. 2026-12-10（xray-ci-20261210）仅按锁定格式化工具整理空行。"
     },
     {
       "path": "frontend/src/pages/login/LoginPage.css",
@@ -168,14 +168,14 @@
     {
       "path": "frontend/src/schemas/setting.ts",
       "upstream_sha256": "13074d2657eba7f74e32a1eeba9727b235ca1bd45a4b4500df82540ddd2fdf15",
-      "local_sha256": "8b99ca903bd82e5a92cc55d12b71f5e517348f716c0244e06b1e19b8c21dd2fc",
-      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance."
+      "local_sha256": "ba349c61880a26935516d32d98b892ce37e3f7a3a096e2574740fd4faf57c3d9",
+      "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-ci-20261210）仅按锁定格式化工具整理设置校验。"
     },
     {
       "path": "frontend/src/test/navigation-contract.test.tsx",
       "upstream_sha256": "2c91e697df7ebd331a346fd9bdb7f0bee0d8367abb390ac9ea2cdc64054a7ace",
-      "local_sha256": "d8bc4c658461946ecced141f4caf455b227cce575c6c52e8addd439467280826",
-      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes."
+      "local_sha256": "089579bad0b330d5a36845db44eaf0943de6da4b996dca23e0a3a05e9fd4db8d",
+      "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes. 2026-12-10（xray-ci-20261210）仅按锁定格式化工具整理导航测试。"
     },
     {
       "path": "frontend/src/test/sponsors.test.tsx",
@@ -404,22 +404,22 @@
     },
     {
       "path": "frontend/src/pages/settings/LightsailSettingsTab.tsx",
-      "local_sha256": "029ff6e5033ead0af807435421a88afc8c2d8a32f0507bbb26fddc16c8c8b04b",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "4120999a0fba0863dc0fc9a72a2c6b79c9a21c4b7a82bc19ccd3b8a2555805a0",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）补齐禁用的每日重启开关的无障碍名称。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "frontend/src/test/lightsail-settings-tab.test.tsx",
-      "local_sha256": "17493a99e8d9f13e401a00b6911ffe4365a21c95aa5905e4a15fdc5beda7edc9",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "c68bd7287b75d565a48862ffc122c9a9e3df6398b5b5b01f8ce2917d62f9d506",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）验证两个禁用开关的可访问名称，整理格式。",
       "build_context": true,
       "source_export": true
     },
     {
       "path": "frontend/src/test/lightsail-settings.test.ts",
-      "local_sha256": "7bd04e62f2fc17dfb44e9377c6f9d41ae2bd02d0fe9b9f26184b7a3281915970",
-      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired.",
+      "local_sha256": "0843e4a61d5a381fee1c6388f5bad5e0306e4f11c7bc8e5da8b00220f2130595",
+      "reason": "Approved Lightsail settings, read-only catalog, pure planning, or focused verification source; no production lifecycle writes are wired. 2026-12-10（xray-ci-20261210）移除多余转义，分别验证畸形 JSON 和负数目标。",
       "build_context": true,
       "source_export": true
     },

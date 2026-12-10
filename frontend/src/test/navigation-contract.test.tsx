@@ -38,9 +38,10 @@ describe('panel navigation', () => {
   it('removes sponsor API and donation copy from active translations', () => {
     const translationFiles = readdirSync(translationDir).filter((file) => file.endsWith('.json'));
     for (const file of translationFiles) {
-      const translation = JSON.parse(
-        readFileSync(join(translationDir, file), 'utf8'),
-      ) as Record<string, unknown>;
+      const translation = JSON.parse(readFileSync(join(translationDir, file), 'utf8')) as Record<
+        string,
+        unknown
+      >;
       const keys = flattenKeys(translation);
       expect(keys).not.toContain('menu.donate');
       expect(keys).not.toContain('menu.sponsors');

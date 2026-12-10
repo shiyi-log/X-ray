@@ -4,17 +4,20 @@ import { parseLightsailRegionTargets } from '@/lib/lightsail/targets';
 const port = z.number().int().min(1).max(65535);
 const nonNegativeInt = z.number().int().min(0);
 const absolutePath = z.string().regex(/^\//, 'pages.settings.validation.pathLeadingSlash');
-const LightsailRegionTargetsSchema = z.string().max(65536).superRefine((value, context) => {
-  try {
-    parseLightsailRegionTargets(value);
-  } catch {
-    context.addIssue({
-      code: 'custom',
-      path: [],
-      message: 'pages.settings.lightsail.regionsInvalid',
-    });
-  }
-});
+const LightsailRegionTargetsSchema = z
+  .string()
+  .max(65536)
+  .superRefine((value, context) => {
+    try {
+      parseLightsailRegionTargets(value);
+    } catch {
+      context.addIssue({
+        code: 'custom',
+        path: [],
+        message: 'pages.settings.lightsail.regionsInvalid',
+      });
+    }
+  });
 
 export const SubProfileModeSchema = z.enum(['none', 'builtin', 'custom']);
 export type SubProfileMode = z.infer<typeof SubProfileModeSchema>;
@@ -57,10 +60,17 @@ const AllSettingObjectSchema = z
     outboundDownThreshold: z.number().int().min(1).max(100).optional(),
     nodeDownThreshold: z.number().int().min(1).max(100).optional(),
     lightsailScaleEnabled: z.boolean().optional(),
-    lightsailProfileName: z.string().max(64).regex(/^[A-Za-z0-9_+=,.@-]*$/).optional(),
+    lightsailProfileName: z
+      .string()
+      .max(64)
+      .regex(/^[A-Za-z0-9_+=,.@-]*$/)
+      .optional(),
     lightsailRegionTargets: LightsailRegionTargetsSchema.optional(),
     lightsailDailyRestartEnabled: z.boolean().optional(),
-    lightsailRestartTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    lightsailRestartTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
     lightsailTimeZone: z.literal('Asia/Shanghai').optional(),
     tgLang: z.string().optional(),
     twoFactorEnable: z.boolean().optional(),
@@ -207,26 +217,26 @@ const AllSettingObjectSchema = z
   .loose();
 
 export const AllSettingSchema = AllSettingObjectSchema.superRefine((settings, context) => {
-    if (!settings.lightsailRegionTargets) return;
-    try {
-      const targets = parseLightsailRegionTargets(settings.lightsailRegionTargets);
-      if (targets.length > 0) {
-        const profile = settings.lightsailProfileName?.trim() ?? '';
-        if (
-          !/^[A-Za-z0-9_+=,.@-]{1,64}$/.test(profile) ||
-          profile.startsWith('AKIA') ||
-          profile.startsWith('ASIA')
-        ) {
-          context.addIssue({
-            code: 'custom',
-            path: ['lightsailProfileName'],
-            message: 'pages.settings.lightsail.profileRequired',
-          });
-        }
+  if (!settings.lightsailRegionTargets) return;
+  try {
+    const targets = parseLightsailRegionTargets(settings.lightsailRegionTargets);
+    if (targets.length > 0) {
+      const profile = settings.lightsailProfileName?.trim() ?? '';
+      if (
+        !/^[A-Za-z0-9_+=,.@-]{1,64}$/.test(profile) ||
+        profile.startsWith('AKIA') ||
+        profile.startsWith('ASIA')
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['lightsailProfileName'],
+          message: 'pages.settings.lightsail.profileRequired',
+        });
       }
-    } catch {
-      // The target schema reports a separate field error.
     }
+  } catch {
+    // The target schema reports a separate field error.
+  }
 });
 
 export type AllSettingInput = z.infer<typeof AllSettingSchema>;

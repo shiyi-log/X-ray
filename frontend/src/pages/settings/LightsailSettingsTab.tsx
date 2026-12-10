@@ -309,7 +309,11 @@ export default function LightsailSettingsTab({
         description={t('pages.settings.lightsail.dailyRestartHint')}
       >
         <Space wrap>
-          <Switch checked={false} disabled />
+          <Switch
+            aria-label={t('pages.settings.lightsail.dailyRestart')}
+            checked={false}
+            disabled
+          />
           <TimePicker
             aria-label={t('pages.settings.lightsail.restartTime')}
             format="HH:mm"
