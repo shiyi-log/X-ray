@@ -8781,3 +8781,15 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 
 - `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/005`，执行者为 Codex，类型为回读和工作流修改。远端 [48517288940](https://github.com/shiyi-log/X-ray/actions/runs/48517288940) 的前端完整门禁和 Go 测试均通过。`gh run watch --exit-status` 退出 1，`gh run view --log-failed` 回读退出 0，实际编译错误是 `internal/nodee2e: no non-test Go files`。包目录只含两个测试文件，OpenAPI 验证随编译失败被跳过。
 - 用 Go 1.27.3 从精确提交复现。原流程列出的全部 64 个包能逐个作为 `go vet` 的命令参数，但 `go build` 传入显式纯测试包时退出 1。改动仅在 `.github/workflows/ci.yml` 的编译命令。测试与 vet 仍覆盖原完整列表，编译使用由 Go 元数据筛出的 Go/CGO 包，最终二进制及 OpenAPI 校验保留。`actionlint`、`python3 scripts/check-baseline.py`、源码边界及 `git diff --check` 均退出 0。是否完整通过，以新提交的 GitHub 回读为准。回退使用工作流提交的反向提交，时间采用 Asia/Shanghai，无业务时间变更。
+
+## 2026-12-10T18:05:36+08:00 — 完整 GitHub CI 通过并归档
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/006`，执行者为 Codex，类型为 GitHub 回读和归档。`git push origin main` 退出 0。精确提交 `4cea6c0ddd59d32164e4e6df2b50b67d4953019f` 的 [GitHub Actions 运行 48519236084](https://github.com/shiyi-log/X-ray/actions/runs/48519236084)，作业 `149057296108`，起点 `2026-12-10T09:53:26Z`，作业完成 `2026-12-10T10:04:52Z`（Asia/Shanghai `18:04:52+08:00`）。`gh run watch --exit-status`、状态和日志回读均退出 0。
+- GitHub 的 Go 1.27.3 Linux amd64、Node 26.13.1、npm 11.20.0 下，11 个源码检查步骤全部成功。前端 lint、格式、类型、Chromium 安装、完整 Vitest/Storybook（216 个文件，2030 项全过）和真实页面构建已验证。Go 模块校验、固定时区文件、全包 Go 测试、vet、真实嵌入前端的 Go 二进制构建和生成一致性均通过。OpenAPI 生成 55 个 schema，两份 OpenAPI JSON 一致，191 个路径、202 个操作、13 个标签，生成源码和前端 JSON 在工作树无差异。
+- 隔离复核使用 Go 1.27.3，原显式编译清单退出 1。新清单仅在编译环节排除纯测试的 `internal/nodee2e`，63 个编译包退出 0。测试及 vet 清单保留 64 个包。用同一版本 Go 在临时目录生成 TypeScript，再生成 OpenAPI，比对两份 JSON，均退出 0。独立本地 Go 测试在嵌入占位文件环境为 5674 项通过、67 项跳过，涉及 PostgreSQL、Xray 数据面、节点子进程和规模测试等独立前置；远端日志不展开逐项跳过。
+- 使用文件差异、基线、边界、工作流解析及脱敏暂存差异扫描确认本轮归档仅追加本文和 `docs/progress.md`。先前已记录的源码导出器及仓库全历史扫描问题仍分别记入本轮 `/001`、`/002`。本次源码 CI 不执行发布、部署、真实云、真实浏览器业务验收或数据库迁移。回退使用对应修复提交的反向提交。事件时间采用系统时钟按 Asia/Shanghai 表示，无业务时间变更。
+
+## 2026-12-10T18:06:14+08:00 — 归档保留在本地提交
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/007`，执行者为 Codex，类型为提交回读。仅包含台账和进度的初次归档提交 `5d0dd380ce261b8d387caaa5d844e1145a4af674` 的正常推送退出 1。GitHub 返回 `GH013`，主分支需要 `PR Agent - Review`。`gh api repos/shiyi-log/X-ray/rules/branches/main` 退出 0，确认该检查是当前规则。`git ls-remote` 退出 0，远端 `main` 仍为已完整通过 CI 的 `4cea6c0ddd59d32164e4e6df2b50b67d4953019f`。
+- 将拒绝结果追加到同一个尚未推送的本地归档提交。归档文件更新状态为 `passed`，直接推送归档状态为 `blocked`。本地与远端的差异只含 `docs/progress.md`、`docs/project-ledger.md` 两份文档。回退对应本地文档提交即可；验证通过的源码提交在远端。时间采用 Asia/Shanghai，无业务时间变更。
