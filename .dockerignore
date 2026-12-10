@@ -2705,8 +2705,17 @@ winres/**
 !internal/lightsail/registry/
 !internal/lightsail/registry/registry_test.go
 !internal/lightsail/registry/store.go
+!internal/lightsail/scaleout/
+!internal/lightsail/scaleout/coordinator.go
+!internal/lightsail/scaleout/coordinator_test.go
+!internal/lightsail/scaleout/store.go
+!internal/lightsail/scaleout/store_test.go
+internal/lightsail/awswrite/
+internal/lightsail/reconcile/
+internal/lightsail/rolling/
 !internal/database/lightsail_models_test.go
 !internal/database/model/lightsail_managed_node.go
+!internal/database/model/lightsail_create_intent.go
 !internal/web/controller/lightsail.go
 !internal/web/controller/lightsail_test.go
 !internal/web/service/lightsail_settings_test.go

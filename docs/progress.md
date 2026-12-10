@@ -410,3 +410,9 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 | date | phase | task | commit | command | exit_code | evidence | status | rollback_ref |
 | --- | --- | --- | --- | --- | ---: | --- | --- | --- |
 | 2026-12-10 | Lightsail 只读容量预演 | 面板绑定已验证账号，读取分页库存和本地登记，展示区域目标、状态、建议和候选影响 | 基于 `d39f122` 的本次变更 | Fake AWS 与临时 SQLite 的 HTTP 和服务测试，Go 1.27.3 全量测试/vet/构建，Node 26.13.1 前端全量测试与构建，来源与 OpenAPI 比对 | 0 | Go 5696 项通过、67 项跳过，包含真实前端嵌入构建。前端 216 个文件、2040 项通过，本地复跑使用 30 秒超时。14 个语言目录键集合与生成的 OpenAPI 均一致。详细红绿回执见 [台账](project-ledger.md)。 | passed（隔离测试及构建），not-run（真实 AWS 读取和生产验收） | 反向提交本次变更 |
+
+## 2026-12-10 Lightsail 第 2 步可恢复扩容
+
+| date | phase | task | commit | command | exit_code | evidence | status | rollback_ref |
+| --- | --- | --- | --- | --- | ---: | --- | --- | --- |
+| 2026-12-10 | Lightsail 可恢复扩容 | 固定创建意图、幂等键和实例名，持久化 AWS 操作 ID 与状态，通过数据库租约去重和续跑 | 基于 `2090848` 的本地提交 | Fake AWS 与临时 SQLite，扩容包重复 20 次、竞态检测重复 10 次，Go 1.27.3 全量测试、vet 和构建 | 0 | 7 项协调器集成覆盖并发、响应丢失、云端受理后中断、重启回读等情形。全量 Go 5,718 项通过、67 项跳过。来源及 Docker 构建上下文核验通过，暂存差异无秘密命中，历史扫描状态见 [台账](project-ledger.md)。 | passed（隔离验证）；not-run（真实 AWS、生产、远端 CI） | 反向提交本次变更，保留数据库及操作证据 |
