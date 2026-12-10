@@ -204,14 +204,14 @@
     {
       "path": "internal/database/db.go",
       "upstream_sha256": "af4ced9dc21a388adf73c9e2d14742b8ee5d070b5288f96bfc65f0d8ed2d85d8",
-      "local_sha256": "c23c5fe2cfab2430cd4a55a9f85d08ba71bd41454f054e527235afc4fd6b4fb7",
-      "reason": "Register the reviewed Lightsail managed-node model in the existing database migration path."
+      "local_sha256": "7128aa6a0dc0090f9f1b291824263763062c8fcaab53e1baaf305c32ea77b4af",
+      "reason": "Register the reviewed Lightsail managed-node model in the existing database migration path. 2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。"
     },
     {
       "path": "internal/database/migrate_data.go",
       "upstream_sha256": "bde3ac604feffb358ecca28d0529f67f190b633aa8cb5d059b74ea893e3b1375",
-      "local_sha256": "c5666c978c8aed8ded0c044967bcc7ea4a01a01c76cc2b2af4b4b0ae1af69c4b",
-      "reason": "Register the reviewed Lightsail managed-node model in the existing database migration path."
+      "local_sha256": "c71006dd6a39858cb2aa4762dea0eb3b6ddc3756ff16f6f10893611b92764831",
+      "reason": "Register the reviewed Lightsail managed-node model in the existing database migration path. 2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。"
     },
     {
       "path": "internal/web/controller/index.go",
@@ -444,8 +444,8 @@
     },
     {
       "path": "internal/database/lightsail_models_test.go",
-      "local_sha256": "c72d34b226a14f279ced87978cffd3111f9d0e673526f5cb2ba1544d118b8d55",
-      "reason": "SQLite coverage for Lightsail managed-node, inbound-replica, and cleanup-intent models.",
+      "local_sha256": "9032ddba474cbb271525d1b943f688543e3c71e0d8bc2acbf8a5394af948cb40",
+      "reason": "SQLite coverage for Lightsail managed-node, inbound-replica, and cleanup-intent models. 2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
       "build_context": true,
       "source_export": true
     },
@@ -690,6 +690,41 @@
       "path": "internal/web/service/lightsail_preview_test.go",
       "local_sha256": "7a2dac52b0235a5947470daf5666f227be89d224772e89c856a4a401e0971b6e",
       "reason": "2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/database/model/lightsail_create_intent.go",
+      "local_sha256": "12b9ffed24ef3be06ee620c3b0d1e58941138be8ee2b6790d6f70dc8d4c876c0",
+      "reason": "2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/lightsail/scaleout/coordinator.go",
+      "local_sha256": "e723c44fc6cc2c45dfb76440af3299dd37831a356b48ed9e31ca3ff0e9e47ab7",
+      "reason": "2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/lightsail/scaleout/coordinator_test.go",
+      "local_sha256": "c0d073ccbc84dcbe8dfdc9b5f22823a684ef86262d34be8e3a4fc0f6590c7a27",
+      "reason": "2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/lightsail/scaleout/store.go",
+      "local_sha256": "11bded431de54215955bde8ab221dd8753b55590dab42087291c01c1fe86f1d4",
+      "reason": "2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
+      "build_context": true,
+      "source_export": true
+    },
+    {
+      "path": "internal/lightsail/scaleout/store_test.go",
+      "local_sha256": "673f9a48c3e4437adad69ac4f07819a0f196b9bc43398ffbd97b7c853d91ce25",
+      "reason": "2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
       "build_context": true,
       "source_export": true
     }

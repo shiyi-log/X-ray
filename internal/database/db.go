@@ -87,6 +87,7 @@ func allModels() []any {
 		&model.LightsailManagedNode{},
 		&model.LightsailInboundReplica{},
 		&model.LightsailCleanupIntent{},
+		&model.LightsailCreateIntent{},
 		&model.OutboundSubscription{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},

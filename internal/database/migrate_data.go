@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,6 +62,7 @@ func migrationModels() []any {
 		&model.LightsailManagedNode{},
 		&model.LightsailInboundReplica{},
 		&model.LightsailCleanupIntent{},
+		&model.LightsailCreateIntent{},
 		&model.OutboundSubscription{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},
@@ -225,6 +227,16 @@ func copyTable(src, dst *gorm.DB, mdl any) (int, error) {
 	order := strings.Join(stmt.Schema.PrimaryFieldDBNames, ", ")
 	table := stmt.Schema.Table
 	columns := stmt.Schema.DBNames
+	// 旧版 SQLite 可经命令行直接迁移，其来源库可能尚未创建扩容意图表。
+	if _, isCreateIntent := mdl.(*model.LightsailCreateIntent); isCreateIntent && src.Name() == DialectSQLite {
+		tables, err := src.Migrator().GetTables()
+		if err != nil {
+			return 0, err
+		}
+		if !slices.Contains(tables, table) {
+			return 0, nil
+		}
+	}
 
 	ctx := context.Background()
 	total := 0
