@@ -271,6 +271,16 @@ func TestMasterNodeContract(t *testing.T) {
 					_, err := master.FetchTrafficSnapshot(ctx)
 					return err
 				}, nil},
+				{"FetchFinalTrafficSnapshot reads a complete retirement snapshot", []string{"FetchFinalTrafficSnapshot"}, func() error {
+					snapshot, err := master.FetchFinalTrafficSnapshot(ctx)
+					if err != nil {
+						return err
+					}
+					if len(snapshot.Inbounds) != 1 || snapshot.Inbounds[0].Tag != contractTag || snapshot.OnlineEmails == nil {
+						t.Fatalf("final snapshot missing inbound or online data")
+					}
+					return nil
+				}, nil},
 				{"PushGlobalClientTraffics is accepted", []string{"PushGlobalClientTraffics"}, func() error {
 					return master.PushGlobalClientTraffics(ctx, "master-guid", []*xray.ClientTraffic{{Email: "c0", Up: 1, Down: 2}})
 				}, nil},

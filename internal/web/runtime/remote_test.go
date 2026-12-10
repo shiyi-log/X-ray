@@ -54,6 +54,73 @@ func TestRemoteDo_AcceptsNormalResponse(t *testing.T) {
 	}
 }
 
+func TestRemoteFinalTrafficRequiresCompleteInboundAndOnlineData(t *testing.T) {
+	const (
+		inbounds = `{"success":true,"obj":[{"id":42,"tag":"tail-inbound"}]}`
+		quiet    = `{"success":true,"obj":[]}`
+	)
+	for _, test := range []struct {
+		name, inbound, online, active string
+		wantOnline, wantActive        int
+		activeStatus                  int
+		wantErr                       bool
+	}{
+		{name: "complete", inbound: inbounds, online: quiet, active: `{"success":true,"obj":{}}`},
+		{name: "legacy quiet node", inbound: inbounds, online: `{"success":true,"obj":null}`},
+		{name: "online clients and active inbound", inbound: inbounds, online: `{"success":true,"obj":["active@test"]}`,
+			active: `{"success":true,"obj":{"node":["tail-inbound"]}}`, wantOnline: 1, wantActive: 1},
+		{name: "malformed flat array", inbound: inbounds, online: `{"success":true,"obj":[false,"active@test"]}`, wantErr: true},
+		{name: "missing online value", inbound: inbounds, online: `{"success":true}`, wantErr: true},
+		{name: "unavailable online result", inbound: inbounds, wantErr: true},
+		{name: "malformed inbounds", inbound: `{"success":true,"obj":{}}`, online: quiet, wantErr: true},
+		{name: "null inbounds", inbound: `{"success":true,"obj":null}`, online: quiet, wantErr: true},
+		{name: "missing inbound entry", inbound: `{"success":true,"obj":[null]}`, online: quiet, wantErr: true},
+		{name: "missing inbound tag", inbound: `{"success":true,"obj":[{}]}`, online: quiet, wantErr: true},
+		{name: "malformed active result", inbound: inbounds, online: quiet, active: `{"success":true,"obj":{"node":[false]}}`, wantErr: true},
+		{name: "missing active value", inbound: inbounds, online: quiet, active: `{"success":true}`, wantErr: true},
+		{name: "unavailable active result", inbound: inbounds, online: quiet, activeStatus: http.StatusServiceUnavailable, wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				var response string
+				switch req.URL.Path {
+				case "/panel/api/inbounds/list":
+					response = test.inbound
+				case "/panel/api/clients/onlines":
+					response = test.online
+				case "/panel/api/clients/onlinesByGuid":
+					response = `{"success":true,"obj":{}}`
+				case "/panel/api/clients/activeInbounds":
+					if test.activeStatus != 0 {
+						w.WriteHeader(test.activeStatus)
+						return
+					}
+					response = test.active
+				}
+				if response == "" {
+					http.NotFound(w, req)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(response))
+			}))
+			defer srv.Close()
+			r := NewRemote(nodeForPlainServer(t, srv, "verify", "tok"), nil)
+			snap, err := r.FetchFinalTrafficSnapshot(context.Background())
+			if test.wantErr {
+				if err == nil || snap != nil {
+					t.Fatalf("incomplete snapshot = %+v, error = %v", snap, err)
+				}
+				return
+			}
+			if err != nil || len(snap.Inbounds) != 1 || snap.Inbounds[0].Tag != "tail-inbound" || snap.OnlineEmails == nil ||
+				len(snap.OnlineEmails) != test.wantOnline || len(snap.ActiveInboundTree["node"]) != test.wantActive {
+				t.Fatalf("final snapshot = %+v, error = %v", snap, err)
+			}
+		})
+	}
+}
+
 func TestRemoteSetInboundSubSortIndexSendsOnlyNarrowField(t *testing.T) {
 	var posted url.Values
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

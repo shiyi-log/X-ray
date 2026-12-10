@@ -861,31 +861,37 @@ func (s *NodeService) Delete(id int) error {
 	// children (traffic baselines, IP attribution) before the parent node row so
 	// the ordering already matches a future ON DELETE constraint. Delete stays
 	// tolerant of a missing node row so it can still clean up orphaned baselines.
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("node_id = ?", id).Delete(&model.NodeClientTraffic{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("node_id = ?", id).Delete(&model.NodePendingReset{}).Error; err != nil {
-			return err
-		}
-		guids := []string{synthNodeGuid(id)}
-		if guid != "" {
-			guids = append(guids, guid)
-		}
-		if err := tx.Where("node_guid IN ?", guids).Delete(&model.NodeClientIp{}).Error; err != nil {
-			return err
-		}
-		return tx.Where("id = ?", id).Delete(&model.Node{}).Error
-	}); err != nil {
+	guids := []string{synthNodeGuid(id)}
+	if guid != "" {
+		guids = append(guids, guid)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error { return deleteNodeRecords(tx, id, guids) }); err != nil {
 		return err
 	}
+	invalidateDeletedNode(id)
+	return nil
+}
+
+func deleteNodeRecords(tx *gorm.DB, id int, guids []string) error {
+	if err := tx.Where("node_id = ?", id).Delete(&model.NodeClientTraffic{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("node_id = ?", id).Delete(&model.NodePendingReset{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("node_guid IN ?", guids).Delete(&model.NodeClientIp{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("id = ?", id).Delete(&model.Node{}).Error
+}
+
+func invalidateDeletedNode(id int) {
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
 	for _, metric := range NodeMetricKeys {
 		nodeMetrics.drop(nodeMetricKey(id, metric))
 	}
-	return nil
 }
 
 func (s *NodeService) SetEnable(id int, enable bool) error {

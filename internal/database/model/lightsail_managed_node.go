@@ -28,21 +28,27 @@ type LightsailInboundReplica struct {
 
 func (LightsailInboundReplica) TableName() string { return "lightsail_inbound_replicas" }
 
-// LightsailCleanupIntent freezes the panel IDs needed to resume a scale-down.
+// LightsailCleanupIntent 保存缩容所需的面板关系、云端标识和执行进度。
 type LightsailCleanupIntent struct {
-	Id             int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	IdempotencyKey string `json:"idempotencyKey" gorm:"column:idempotency_key;not null;uniqueIndex"`
-	ManagedNodeID  int    `json:"managedNodeId" gorm:"column:managed_node_id;not null;index"`
-	AccountID      string `json:"accountId" gorm:"column:account_id;not null"`
-	ProfileName    string `json:"profileName" gorm:"column:profile_name;not null"`
-	Region         string `json:"region" gorm:"not null"`
-	InstanceName   string `json:"instanceName" gorm:"column:instance_name;not null"`
-	NodeID         int    `json:"nodeId" gorm:"column:node_id;not null"`
-	InboundIDs     []int  `json:"inboundIds" gorm:"column:inbound_ids;serializer:json;not null"`
-	ClientIDs      []int  `json:"clientIds" gorm:"column:client_ids;serializer:json;not null"`
-	Phase          string `json:"phase" gorm:"not null;index"`
-	CreatedAt      int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt      int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	Id                int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	IdempotencyKey    string `json:"idempotencyKey" gorm:"column:idempotency_key;not null;uniqueIndex"`
+	ManagedNodeID     int    `json:"managedNodeId" gorm:"column:managed_node_id;not null;index"`
+	AccountID         string `json:"accountId" gorm:"column:account_id;not null"`
+	ProfileName       string `json:"profileName" gorm:"column:profile_name;not null"`
+	Region            string `json:"region" gorm:"not null"`
+	InstanceName      string `json:"instanceName" gorm:"column:instance_name;not null"`
+	NodeID            int    `json:"nodeId" gorm:"column:node_id;not null;index"`
+	InboundIDs        []int  `json:"inboundIds" gorm:"column:inbound_ids;serializer:json;not null"`
+	ClientIDs         []int  `json:"clientIds" gorm:"column:client_ids;serializer:json;not null"`
+	Phase             string `json:"phase" gorm:"not null;index"`
+	CloudResourceID   string `json:"cloudResourceId" gorm:"not null;default:''"`
+	DeleteOperationID string `json:"deleteOperationId" gorm:"not null;default:''"`
+	DrainUntil        int64  `json:"drainUntil" gorm:"not null;default:0"`
+	LeaseGeneration   int64  `json:"leaseGeneration" gorm:"not null;default:0"`
+	LeaseStartedAt    int64  `json:"leaseStartedAt" gorm:"not null;default:0"`
+	LeaseUntil        int64  `json:"leaseUntil" gorm:"not null;default:0"`
+	CreatedAt         int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt         int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (LightsailCleanupIntent) TableName() string { return "lightsail_cleanup_intents" }

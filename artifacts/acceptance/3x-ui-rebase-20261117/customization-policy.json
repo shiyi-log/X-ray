@@ -232,16 +232,52 @@
       "reason": "Approved Lightsail settings and read-only catalog integration; exact upstream/local hashes preserve provenance. 2026-12-10（xray-lightsail-preview-20261210）接入 Lightsail 只读库存与容量预演、文档或配套验证。"
     },
     {
+      "path": "internal/web/job/node_traffic_sync_job.go",
+      "upstream_sha256": "66f6c248921039091bd6e653aa85624004758d14041c55040778ffdf78d467ba",
+      "local_sha256": "acae27b854f0952e22295d5afc79f2353d0e5108bb3dce934423b9b22b602c74",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/node_contract_test.go",
+      "upstream_sha256": "adf64dd061a9618a4731dc96899e7ab28bd3ef8c67f3edaf8ccd5c44a21eded0",
+      "local_sha256": "d0d8c6b2faba838de9d622a6a3c4218c24fca0fd112f771362946c08b7b0ba9a",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
       "path": "internal/web/routes_contract_test.go",
       "upstream_sha256": "6e77b86400af37d31e3fd35405e84bb0267b5cff72db1c4138edce36866c18bd",
       "local_sha256": "19258b26ccaffe06c6dcd9d2d6d6491517b07909f3403fa56c2479d59845b405",
       "reason": "Previously approved 3x-ui fork customization recorded in the replacement worktree; retain the exact upstream and local hashes."
     },
     {
+      "path": "internal/web/runtime/remote.go",
+      "upstream_sha256": "10b9db277258c7360c0bde557956a2a080ad99ee0a4e2309b7985a7d96e8a0a1",
+      "local_sha256": "67fab664f2ec3119952a503dba156bd105ead815ca005d8a2f9fc8b727eb8a13",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/runtime/remote_test.go",
+      "upstream_sha256": "69208031cb506a5d603100c5ec9397f8e5ea517b4931547c7fcc084fecbf305f",
+      "local_sha256": "6d884f559b8f19c32a9a6055cbf6e1fd9056d80a81ba8c55ad2ff0138221ff74",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
       "path": "internal/web/service/discord/gateway_test.go",
       "upstream_sha256": "4bf07dc88aaa2e22ab0b02565cc3947e377a91b829165934e054acf445611eba",
       "local_sha256": "7793f7b03e22989b94a1a2a687c81522f3a658ae5ec5b32292281c193adc87af",
       "reason": "2026-12-10（xray-ci-20261210）增加测试 ACK 超时余量，保留定时与请求心跳并发覆盖。"
+    },
+    {
+      "path": "internal/web/service/inbound_node.go",
+      "upstream_sha256": "e5c93303ec6a2372dc7a6964587a588c9d42469c6b4fe3a402cdf6dfbe392c15",
+      "local_sha256": "6d4656035f68e4f6c5866ec761f121eb134c5503bce073183120fa30e1f55ccd",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/node.go",
+      "upstream_sha256": "2dc7ec2e03f9bfccb22573f4f7f7e55bad8eeeb09015a76d38b0850f23e0afc6",
+      "local_sha256": "6b19589422d680eef3405da655d080f50ea16960f279f982ef16f1fd5b244355",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
     },
     {
       "path": "internal/web/service/node_netmetrics_test.go",
@@ -451,8 +487,8 @@
     },
     {
       "path": "internal/database/model/lightsail_managed_node.go",
-      "local_sha256": "4473f54707318222005db50d407d00ddc27182143cedcb8eb065f075903918f8",
-      "reason": "Reviewed persistent ownership and cleanup-intent models for project-owned Lightsail nodes; no AWS writes are implemented here.",
+      "local_sha256": "d1237dd79b32f29bb1284471b65a2e224da16fe19d6760c0529f7cf2815c8ae3",
+      "reason": "Reviewed persistent ownership and cleanup-intent models for project-owned Lightsail nodes; no AWS writes are implemented here. 2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。",
       "build_context": true,
       "source_export": true
     },
@@ -542,8 +578,8 @@
     },
     {
       "path": "internal/lightsail/registry/store.go",
-      "local_sha256": "1ad843bd0639d73244d04cac462529741205e1761bd99697e08eb3b1278b6244",
-      "reason": "Local durable registry for reviewed Lightsail ownership snapshots; no provider calls or deletions.",
+      "local_sha256": "4c24b085b2d1fcfee34918b3b198719f5d50d68da2f325482eb2aaabaada18b1",
+      "reason": "Local durable registry for reviewed Lightsail ownership snapshots; no provider calls or deletions. 2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。",
       "build_context": true,
       "source_export": true
     },
@@ -727,6 +763,76 @@
       "reason": "2026-12-10（xray-lightsail-scaleout-20261210）接入 Lightsail 扩容意图持久化、操作对账及 Fake AWS 验证。",
       "build_context": true,
       "source_export": true
+    },
+    {
+      "path": "internal/lightsail/registry/scalein.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "ac873f6d78282dcd2a1fd3769c1eaf69d77ccee730010bd2e975f8cdc50016fe",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/lightsail/registry/scalein_test.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "c81e893320be1afa19eee87745652a1e1397b5e02b01a318d14b095e3f81daee",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/lightsail/scalein/coordinator.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "6b997c67921146e4aaefc338be9e04d4bd9c3a5e0b8b0d6585709aa7a2518e44",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/sub/lightsail_scalein_integration_test.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "6d85b8bd9e2c252c21dde4824e78b33908789e0beab5c85a33c9da096ccbcfca",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/lightsail_scalein.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "a11f17b3ec9e2ffbc4c54108df898ac429337bb38d08276c686d7688dc21f88c",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/lightsail_scalein_panel.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "b4823f99a6c1b3c8708bef7bcad5a3ed2d2c3a1599a6b114ae7c51b736eb2090",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/lightsail_scalein_panel_test.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "9984e03aaba63609b5cdb7525be721fe26c2bd460c7dec82b041f0d89bc4da38",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/lightsail_scalein_sync_test.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "c9b9cc900a20631395298254d8a17507780be43693f472b7fabbbd325637c13b",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/lightsail_scalein_traffic.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "fee52b48645b5afe95be518c9d30efea07bf13111ed858855588bd4f4957bd8f",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
+    },
+    {
+      "path": "internal/web/service/lightsail_scalein_traffic_test.go",
+      "build_context": true,
+      "source_export": true,
+      "local_sha256": "3da19c456a8def7a7027ec6e779adfad47370c5d07e5c8bc201d6fc22480e632",
+      "reason": "2026-12-10（xray-lightsail-scalein-20261210）接入 Lightsail 缩容摘流、尾流量归集、云端删除确认与面板清理。"
     }
   ]
 }

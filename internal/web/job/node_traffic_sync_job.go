@@ -6,7 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/lightsail/registry"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
@@ -95,6 +97,21 @@ func (j *NodeTrafficSyncJob) Run() {
 	if err != nil {
 		logger.Warning("node traffic sync: load nodes failed:", err)
 		return
+	}
+	// 已摘流节点由缩容流程读取最后的累计快照，停止普通同步和配额下发。
+	if len(nodes) != 0 {
+		paused, err := registry.PausedCleanupTrafficNodes(database.GetDB())
+		if err != nil {
+			logger.Warning("node traffic sync: check Lightsail cleanup failed")
+			return
+		}
+		syncNodes := nodes[:0]
+		for _, n := range nodes {
+			if _, retiring := paused[n.Id]; !retiring {
+				syncNodes = append(syncNodes, n)
+			}
+		}
+		nodes = syncNodes
 	}
 	j.inboundService.RetainSyncedNodeOnlineClients(nodes)
 	if len(nodes) == 0 {
