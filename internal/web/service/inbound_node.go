@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/lightsail/registry"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
@@ -695,12 +696,27 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 	}
 
 	tx := db.Begin()
+	if tx.Error != nil {
+		return false, tx.Error
+	}
 	committed := false
 	defer func() {
 		if !committed {
 			tx.Rollback()
 		}
 	}()
+	// 与摘流事务锁定同一条归属记录，阻止迟到的普通快照改写已摘流节点。
+	var managed model.LightsailManagedNode
+	result := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("node_id = ?", nodeID).Find(&managed)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected != 0 {
+		paused, err := registry.CleanupTrafficPaused(tx, nodeID)
+		if err != nil || paused {
+			return false, err
+		}
+	}
 
 	structuralChange := false
 	lifecycleLifted := false

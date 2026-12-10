@@ -2705,6 +2705,10 @@ winres/**
 !internal/lightsail/registry/
 !internal/lightsail/registry/registry_test.go
 !internal/lightsail/registry/store.go
+!internal/lightsail/registry/scalein.go
+!internal/lightsail/registry/scalein_test.go
+!internal/lightsail/scalein/
+!internal/lightsail/scalein/coordinator.go
 !internal/lightsail/scaleout/
 !internal/lightsail/scaleout/coordinator.go
 !internal/lightsail/scaleout/coordinator_test.go
@@ -2721,5 +2725,12 @@ internal/lightsail/rolling/
 !internal/web/service/lightsail_settings_test.go
 !internal/web/service/node_dynamic_address.go
 !internal/web/service/node_dynamic_address_test.go
+!internal/sub/lightsail_scalein_integration_test.go
+!internal/web/service/lightsail_scalein.go
+!internal/web/service/lightsail_scalein_panel.go
+!internal/web/service/lightsail_scalein_panel_test.go
+!internal/web/service/lightsail_scalein_sync_test.go
+!internal/web/service/lightsail_scalein_traffic.go
+!internal/web/service/lightsail_scalein_traffic_test.go
 !internal/web/service/lightsail_preview.go
 !internal/web/service/lightsail_preview_test.go

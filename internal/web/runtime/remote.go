@@ -822,16 +822,24 @@ func (r *Remote) FetchHostGroups(ctx context.Context) ([]*entity.HostGroup, erro
 	return groups, nil
 }
 
-func (r *Remote) FetchTrafficSnapshot(ctx context.Context) (*TrafficSnapshot, error) {
-	snap := &TrafficSnapshot{LastOnlineMap: map[string]int64{}}
-
+func (r *Remote) fetchTrafficInbounds(ctx context.Context) ([]*model.Inbound, error) {
 	envList, err := r.do(ctx, http.MethodGet, "panel/api/inbounds/list", nil)
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(envList.Obj, &snap.Inbounds); err != nil {
+	var inbounds []*model.Inbound
+	if err := json.Unmarshal(envList.Obj, &inbounds); err != nil {
 		return nil, fmt.Errorf("decode inbound list: %w", err)
 	}
+	return inbounds, nil
+}
+
+func (r *Remote) FetchTrafficSnapshot(ctx context.Context) (*TrafficSnapshot, error) {
+	inbounds, err := r.fetchTrafficInbounds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap := &TrafficSnapshot{Inbounds: inbounds, LastOnlineMap: map[string]int64{}}
 
 	// Prefer the GUID-keyed subtree; fall back to the flat list only when the
 	// node is an old build without the per-GUID endpoint (#4983).
@@ -862,6 +870,39 @@ func (r *Remote) FetchTrafficSnapshot(ctx context.Context) (*TrafficSnapshot, er
 		_ = json.Unmarshal(envActiveInbounds.Obj, &snap.ActiveInboundTree)
 	}
 
+	return snap, nil
+}
+
+// FetchFinalTrafficSnapshot 为节点退役读取完整入站及在线状态。
+func (r *Remote) FetchFinalTrafficSnapshot(ctx context.Context) (*TrafficSnapshot, error) {
+	inbounds, err := r.fetchTrafficInbounds(ctx)
+	if err != nil || inbounds == nil || slices.ContainsFunc(inbounds, func(inbound *model.Inbound) bool {
+		return inbound == nil || inbound.Tag == ""
+	}) {
+		return nil, errors.New("final traffic inbound list could not be verified")
+	}
+	snap := &TrafficSnapshot{Inbounds: inbounds}
+	// 扁平在线列表同时包含 Xray 及内核 AmneziaWG 客户端。读取失败时不能推断节点已无在线客户端。
+	online, err := r.do(ctx, http.MethodPost, "panel/api/clients/onlines", nil)
+	if err != nil || json.Unmarshal(online.Obj, &snap.OnlineEmails) != nil {
+		return nil, errors.New("final traffic online clients could not be verified")
+	}
+	if snap.OnlineEmails == nil {
+		// 节点的成功响应可用 JSON null 表示空列表。
+		snap.OnlineEmails = []string{}
+	}
+	// 仅把旧节点的 404 当作接口不支持，暂时故障不能证明节点空闲。
+	const activePath = "panel/api/clients/activeInbounds"
+	active, err := r.do(ctx, http.MethodPost, activePath, nil)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "POST "+activePath+": HTTP 404") {
+			return snap, nil
+		}
+		return nil, errors.New("final traffic active inbounds could not be verified")
+	}
+	if json.Unmarshal(active.Obj, &snap.ActiveInboundTree) != nil {
+		return nil, errors.New("final traffic active inbounds could not be verified")
+	}
 	return snap, nil
 }
 

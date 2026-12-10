@@ -2,6 +2,7 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	lightsailconfig "github.com/mhsanaei/3x-ui/v3/internal/lightsail"
@@ -20,10 +22,13 @@ const (
 	ManagedNodeCleanup      = "cleanup_pending"
 	ManagedNodeDeleted      = "deleted"
 
-	CleanupPrepared        = "prepared"
-	CleanupInstanceDeleted = "instance_deleted"
-	CleanupPanelCleaned    = "panel_cleaned"
-	CleanupComplete        = "complete"
+	CleanupPrepared         = "prepared"
+	CleanupDrained          = "drained"
+	CleanupTrafficCollected = "traffic_collected"
+	CleanupDeleteRequested  = "delete_requested"
+	CleanupInstanceDeleted  = "instance_deleted"
+	CleanupPanelCleaned     = "panel_cleaned"
+	CleanupComplete         = "complete"
 )
 
 var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`)
@@ -121,9 +126,12 @@ func (s *Store) listInboundReplicas(nodeID int) ([]InboundReplica, error) {
 	return result, nil
 }
 
-// BeginCleanup persists a complete identity and relationship snapshot before a caller
-// can perform any cloud or panel deletion. A retry with the same key returns that snapshot.
+// BeginCleanup 保存缩容目标和面板关系。同一个幂等键重试时返回原记录。
 func (s *Store) BeginCleanup(request CleanupRequest) (model.LightsailCleanupIntent, error) {
+	return s.BeginCleanupContext(context.Background(), request)
+}
+
+func (s *Store) BeginCleanupContext(ctx context.Context, request CleanupRequest) (model.LightsailCleanupIntent, error) {
 	var intent model.LightsailCleanupIntent
 	if s == nil || s.db == nil {
 		return intent, errors.New("Lightsail cleanup storage is unavailable")
@@ -136,7 +144,8 @@ func (s *Store) BeginCleanup(request CleanupRequest) (model.LightsailCleanupInte
 	if !idempotencyKeyPattern.MatchString(request.IdempotencyKey) || !accountIDPattern.MatchString(request.AccountID) || lightsailconfig.ValidateProfileName(request.ProfileName) != nil || !regionPattern.MatchString(request.Region) || !instanceNamePattern.MatchString(request.InstanceName) {
 		return intent, errors.New("Lightsail cleanup identity is invalid")
 	}
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	db := s.db.Session(&gorm.Session{Logger: logger.Discard}).WithContext(ctx)
+	err := db.Transaction(func(tx *gorm.DB) error {
 		var existing model.LightsailCleanupIntent
 		if err := tx.Where("idempotency_key = ?", request.IdempotencyKey).First(&existing).Error; err == nil {
 			if !sameCleanupTarget(existing, request) {
@@ -193,14 +202,19 @@ func (s *Store) BeginCleanup(request CleanupRequest) (model.LightsailCleanupInte
 		if err := tx.Create(&intent).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&managed).Update("state", ManagedNodeCleanup).Error; err != nil {
-			return err
+		result := tx.Model(&model.LightsailManagedNode{}).Where("id = ? AND state = ?", managed.Id, ManagedNodeReady).
+			Update("state", ManagedNodeCleanup)
+		if result.Error != nil {
+			return cleanupStoreError(result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return ErrCleanupTransition
 		}
 		return nil
 	})
 	if err != nil {
 		var existing model.LightsailCleanupIntent
-		if lookupErr := s.db.Where("idempotency_key = ?", request.IdempotencyKey).First(&existing).Error; lookupErr == nil && sameCleanupTarget(existing, request) {
+		if lookupErr := db.Where("idempotency_key = ?", request.IdempotencyKey).First(&existing).Error; lookupErr == nil && sameCleanupTarget(existing, request) {
 			return existing, nil
 		}
 		return model.LightsailCleanupIntent{}, err
@@ -221,7 +235,10 @@ func (s *Store) advanceCleanup(intentID int, nextPhase string) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&intent, intentID).Error; err != nil {
 			return errors.New("Lightsail cleanup intent was not found")
 		}
-		currentRank, _ := cleanupPhaseRank(intent.Phase)
+		currentRank, ok := cleanupPhaseRank(intent.Phase)
+		if !ok || intent.LeaseGeneration != 0 || intent.CloudResourceID != "" {
+			return ErrCleanupTransition
+		}
 		if nextRank == currentRank {
 			return nil
 		}
