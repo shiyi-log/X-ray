@@ -8770,3 +8770,14 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - 在无对外端口映射、`--network none` 的 Go 1.27.3 Linux ARM64 容器中使用临时 SQLite 和嵌入占位文件独立复测。原提交 `045b8ed` 的路由契约测试退出 1，恰好缺少四条 Lightsail 文档项。更新后 `4f8af76` 的路由契约、控制器和 Lightsail 聚焦测试及八个 Lightsail 包通过。对同提交执行 `go test -json -shuffle=on -count=1 ./...` 退出 1，有 5665 个通过、67 个跳过、9 个失败的测试事件。失败分布在 Geo 数据测试、Discord 并发心跳测试和 Telegram 回调编辑测试。
 - Geo 数据模拟服务及来源断言改用程序现有的 `geo-latest`，保留异摘要拒绝、部分失败、304 和固定标签侧车校验。使用固定 Go 的 Geo 聚焦测试通过 13 个顶级用例和 9 个子用例，退出 0。Discord 模拟服务把 ACK 可用时间从 10 ms 调为 100 ms，保留一秒服务端请求流和独立无 ACK 用例。Telegram 两个无变化编辑测试用现有模拟服务器断言方法调用，并检查该方法的模拟错误未进 warning。使用原失败的随机种子 `1796895534471017206` 重跑 Telegram 整包，退出 0。
 - 本轮 Go 改动只在三个测试文件，来源清单保留上游摘要不变，补丁策略新增或更新对应测试摘要。Go 1.27.3 的 `gofmt -l` 无输出，基线与 `git diff --check` 退出 0，工作流和依赖锁无差异。生产运行不在范围。回退只需反向提交本轮测试变更及其来源记录。时间采用 Asia/Shanghai 记录，无业务时间变更。
+
+## 2026-12-10T17:44:35+08:00 — 回读第一轮远端失败与隔离 Go 复测
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/004`，执行者为 Codex，类型为测试和回读。`gh run watch 48515998060 --exit-status` 退出 1，`gh run view --log-failed` 退出 0，远端只报告 Geo 数据七项失败。Discord 和 Telegram 的红例来自独立的本地完整 Go 套件。
+- Go 1.27.3 Linux ARM64 容器以 `--network none`、无宿主绑定端口运行。与 `732e732832a1aa9b22bcb7631903778fe8b67608` 一致的 Go 输入下，`go test -json -shuffle=on -count=1 ./...` 退出 0，5674 个通过、67 个跳过（含子用例），60 个包通过、4 个包无测试。使用临时 SQLite、Go 工具链时区文件和前端嵌入占位文件。Discord 的已知红例独立运行 12 次出现 1 次断线，修复后并发心跳和无 ACK 断线各运行 12 次，均通过。全量真实前端嵌入及校验由远端工作流执行。
+- `732e732` 已正常推送，`git push origin main` 退出 0。远端精确提交 [运行 48517288940](https://github.com/shiyi-log/X-ray/actions/runs/48517288940) 已触发，此条仅标记本地 Go 验证通过，远端终态另行追加。回退采用提交反向操作，不影响配置或运行数据。时间采用 Asia/Shanghai，无业务时间变更。
+
+## 2026-12-10T17:53:17+08:00 — 修正 GitHub 编译包的选择方式
+
+- `run_id` 为 `xray-ci-20261210`，`event_id` 为 `xray-ci-20261210/005`，执行者为 Codex，类型为回读和工作流修改。远端 [48517288940](https://github.com/shiyi-log/X-ray/actions/runs/48517288940) 的前端完整门禁和 Go 测试均通过。`gh run watch --exit-status` 退出 1，`gh run view --log-failed` 回读退出 0，实际编译错误是 `internal/nodee2e: no non-test Go files`。包目录只含两个测试文件，OpenAPI 验证随编译失败被跳过。
+- 用 Go 1.27.3 从精确提交复现。原流程列出的全部 64 个包能逐个作为 `go vet` 的命令参数，但 `go build` 传入显式纯测试包时退出 1。改动仅在 `.github/workflows/ci.yml` 的编译命令。测试与 vet 仍覆盖原完整列表，编译使用由 Go 元数据筛出的 Go/CGO 包，最终二进制及 OpenAPI 校验保留。`actionlint`、`python3 scripts/check-baseline.py`、源码边界及 `git diff --check` 均退出 0。是否完整通过，以新提交的 GitHub 回读为准。回退使用工作流提交的反向提交，时间采用 Asia/Shanghai，无业务时间变更。

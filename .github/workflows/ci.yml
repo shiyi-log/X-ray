@@ -77,7 +77,11 @@ jobs:
         run: |
           mapfile -t go_packages < "$RUNNER_TEMP/go-packages.txt"
           go vet "${go_packages[@]}"
-          go build "${go_packages[@]}"
+          # 纯测试包参与测试和 vet，单独传给 go build 时没有可编译的源码。
+          go list -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' "${go_packages[@]}" \
+            | awk 'NF' > "$RUNNER_TEMP/go-build-packages.txt"
+          mapfile -t build_packages < "$RUNNER_TEMP/go-build-packages.txt"
+          go build "${build_packages[@]}"
           go build -trimpath -o build/x-ui .
       - name: Check generated schema consistency
         working-directory: frontend
