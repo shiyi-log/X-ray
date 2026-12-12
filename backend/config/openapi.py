@@ -240,6 +240,24 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "region": {"type": "string", "deprecated": True},
                 },
             },
+            "DraftCloudCredentialsPatch": {
+                "type": "object",
+                "description": "Saves unverified credentials locally without calling the provider.",
+                "additionalProperties": False,
+                "required": ["credentials", "expected_version"],
+                "properties": {
+                    "credentials": {
+                        "type": "object",
+                        "writeOnly": True,
+                        "description": (
+                            "Partial updates retain omitted or blank fields. "
+                            "Providing both primary keys replaces the stored credential set."
+                        ),
+                        "additionalProperties": {"type": "string"},
+                    },
+                    "expected_version": {"type": "integer", "minimum": 0},
+                },
+            },
             "CloudAccountPatch": {
                 "type": "object",
                 "additionalProperties": False,
@@ -854,6 +872,15 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 request="CloudAccountPatch",
                 parameters=uuid("account_id"),
             ),
+        },
+        "/api/v1/cloud-accounts/{account_id}/draft-credentials/": {
+            "patch": _operation(
+                "cloud_accounts_save_draft_credentials",
+                response="CloudAccount",
+                request="DraftCloudCredentialsPatch",
+                parameters=uuid("account_id"),
+                extra_responses={"403": _response("ApiError", "Fresh step-up required")},
+            )
         },
         "/api/v1/node-pools/": {
             "get": _operation("node_pools_list", response="PaginatedNodePoolList"),

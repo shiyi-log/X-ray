@@ -37,7 +37,7 @@ const providerOptions = [
 ];
 
 const { data, loading, error, reload } = useResource(resourcesApi.cloudAccounts);
-type AccountForm = { kind: 'create' } | { kind: 'verify' | 'rotate'; account: CloudAccount };
+type AccountForm = { kind: 'create' } | { kind: 'verify' | 'draft'; account: CloudAccount };
 const editing = ref<AccountForm>();
 const saving = ref(false);
 const formError = ref('');
@@ -142,10 +142,11 @@ async function submitAccountForm() {
     } else if (action.kind === 'verify') {
       await resourcesApi.validateCloudAccount(action.account.id, { region: form.region });
     } else {
-      await resourcesApi.rotateCloudAccountCredentials(action.account.id, {
-        provider: action.account.provider,
-        region: form.region,
-        credentials: credentialFields(action.account.provider),
+      const credentials = Object.fromEntries(
+        Object.entries(credentialFields(action.account.provider)).filter(([, value]) => value.trim()),
+      );
+      await resourcesApi.saveDraftCloudAccountCredentials(action.account.id, {
+        credentials,
         expected_version: action.account.credential_version,
       });
     }
@@ -153,7 +154,7 @@ async function submitAccountForm() {
     await reload();
   } catch (caught) {
     if (editing.value !== action) return;
-    if (action.kind === 'rotate' && caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
+    if (action.kind === 'draft' && caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
       formError.value = '请验证当前身份，再重新输入云凭据并提交。';
       stepUpOpen.value = true;
     } else {
@@ -245,7 +246,7 @@ async function showCapabilities(account: CloudAccount) {
                 <Button
                   type="link"
                   :aria-label="`${credentialAction(record as CloudAccount)} ${record.name}`"
-                  @click="openAccountForm({ kind: 'rotate', account: record as CloudAccount })"
+                  @click="openAccountForm({ kind: 'draft', account: record as CloudAccount })"
                 >
                   {{ credentialAction(record as CloudAccount) }}
                 </Button>
@@ -275,19 +276,20 @@ async function showCapabilities(account: CloudAccount) {
             <Select v-model:value="form.provider" :options="providerOptions" />
           </FormItem>
         </template>
-        <FormItem v-else label="区域" name="region">
+        <FormItem v-else-if="editing.kind === 'verify'" label="区域" name="region">
           <Input v-model:value="form.region" placeholder="默认新加坡（ap-southeast-1），可留空" />
         </FormItem>
+        <p v-if="editing.kind === 'draft'" class="mb-4">可以分次填写，留空的字段保留已保存的值。</p>
         <template v-if="editing.kind !== 'verify'">
-          <FormItem label="Access Key" name="accessKey" :rules="[{ required: editing.kind === 'rotate', message: '请输入 Access Key' }]">
+          <FormItem label="Access Key" name="accessKey">
             <Input v-model:value="form.accessKey" autocomplete="off" :disabled="saving || stepUpOpen" />
           </FormItem>
-          <FormItem label="Secret Key" name="secretKey" :rules="[{ required: editing.kind === 'rotate', message: '请输入 Secret Key' }]">
+          <FormItem label="Secret Key" name="secretKey">
             <InputPassword v-model:value="form.secretKey" autocomplete="new-password" :disabled="saving || stepUpOpen" />
           </FormItem>
         </template>
         <Button type="primary" html-type="submit" :loading="saving" :disabled="stepUpOpen" block>
-          {{ editing.kind === 'create' ? '保存' : editing.kind === 'verify' ? '验证凭据' : '验证并更新' }}
+          {{ editing.kind === 'create' ? '保存' : editing.kind === 'verify' ? '验证凭据' : '保存凭据' }}
         </Button>
       </Form>
     </Modal>

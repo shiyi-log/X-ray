@@ -93,6 +93,45 @@ def _require_version(account: CloudAccount, expected_version: int | None):
         )
 
 
+@transaction.atomic
+def save_draft_credentials(
+    account_id: UUID, *, fields: dict, expected_version: int
+) -> CloudAccount:
+    account = CloudAccount.objects.select_for_update().get(pk=account_id)
+    if account.external_account_id:
+        raise DomainError(
+            "CLOUD_ACCOUNT_ALREADY_VERIFIED", "已验证账号请使用凭据轮换", status_code=409
+        )
+    _require_version(account, expected_version)
+    updates = _credential_payload(SecretInput(provider=account.provider, fields=fields))
+    if not updates:
+        return account
+    secret_field = (
+        "secret_access_key" if account.provider == "aws_lightsail" else "access_key_secret"
+    )
+    if {"access_key_id", secret_field} <= updates.keys():
+        combined = updates
+    else:
+        previous = dict(_current_credentials(account).fields) if account.credential_version else {}
+        combined = {**previous, **updates}
+        if combined == previous:
+            return account
+
+    version = account.credential_version + 1
+    _save_credential_version(account, version, combined)
+    account.credential_version = version
+    account.last_validation_code = "CLOUD_ACCOUNT_UNVERIFIED"
+    account.save(update_fields=["credential_version", "last_validation_code", "updated_at"])
+    AuditService.append(
+        action="cloud_account.save_draft_credentials",
+        target_type="CloudAccount",
+        target_id=account.pk,
+        result="SUCCEEDED",
+        metadata={"credential_version": version},
+    )
+    return account
+
+
 def _require_identity(account: CloudAccount, identity: AccountIdentity):
     if (
         not identity.external_account_id

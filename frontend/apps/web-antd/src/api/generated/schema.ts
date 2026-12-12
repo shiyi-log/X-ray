@@ -230,6 +230,22 @@ export interface paths {
         readonly patch: operations["cloud_accounts_partial_update"];
         readonly trace?: never;
     };
+    readonly "/api/v1/cloud-accounts/{account_id}/draft-credentials/": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch: operations["cloud_accounts_save_draft_credentials"];
+        readonly trace?: never;
+    };
     readonly "/api/v1/node-pools/": {
         readonly parameters: {
             readonly query?: never;
@@ -742,6 +758,14 @@ export interface components {
         readonly CloudAccountPatch: {
             readonly enabled?: boolean;
             readonly name?: string;
+        };
+        /** @description Saves unverified credentials locally without calling the provider. */
+        readonly DraftCloudCredentialsPatch: {
+            /** @description Partial updates retain omitted or blank fields. Providing both primary keys replaces the stored credential set. */
+            readonly credentials: {
+                readonly [key: string]: string;
+            };
+            readonly expected_version: number;
         };
         readonly GenericObject: {
             readonly [key: string]: unknown;
@@ -2073,6 +2097,68 @@ export interface operations {
             };
             /** @description Authentication required */
             readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readonly cloud_accounts_save_draft_credentials: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly account_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["DraftCloudCredentialsPatch"];
+            };
+        };
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CloudAccount"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Fresh step-up required */
+            readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

@@ -384,6 +384,55 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/cloud-accounts/{account_id}/draft-credentials/:
+    patch:
+      operationId: cloud_accounts_save_draft_credentials
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccount'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: Fresh step-up required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftCloudCredentialsPatch'
+      parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/node-pools/:
     get:
       operationId: node_pools_list
@@ -2109,6 +2158,24 @@ components:
         region:
           type: string
           deprecated: true
+    DraftCloudCredentialsPatch:
+      type: object
+      description: Saves unverified credentials locally without calling the provider.
+      additionalProperties: false
+      required:
+      - credentials
+      - expected_version
+      properties:
+        credentials:
+          type: object
+          writeOnly: true
+          description: Partial updates retain omitted or blank fields. Providing both
+            primary keys replaces the stored credential set.
+          additionalProperties:
+            type: string
+        expected_version:
+          type: integer
+          minimum: 0
     CloudAccountPatch:
       type: object
       additionalProperties: false
