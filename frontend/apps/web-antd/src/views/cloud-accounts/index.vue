@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onScopeDispose, reactive, ref } from 'vue';
 import { Plus, RefreshCw } from 'lucide-vue-next';
 
 import { Page } from '@vben/common-ui';
@@ -9,11 +9,12 @@ import {
 } from 'ant-design-vue';
 
 import { resourcesApi, type Capability, type CloudAccount } from '@/api/resources';
+import { ApiError, registerSensitiveClearer } from '@/api/request';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useResource } from '@/composables/useResource';
 
-const DEFAULT_REGION = 'ap-southeast-1';
 const FormItem = Form.Item;
 const InputPassword = Input.Password;
 const accountColumns = [
@@ -36,22 +37,36 @@ const providerOptions = [
 ];
 
 const { data, loading, error, reload } = useResource(resourcesApi.cloudAccounts);
-const createOpen = ref(false);
+type AccountForm = { kind: 'create' } | { kind: 'verify' | 'rotate'; account: CloudAccount };
+const editing = ref<AccountForm>();
 const saving = ref(false);
 const formError = ref('');
+const stepUpOpen = ref(false);
+const formNotice = ref('');
 const capabilityAccount = ref<CloudAccount | null>(null);
 const capabilityRows = ref<Capability[]>([]);
 const capabilityError = ref('');
 const accountActionError = ref('');
 const updatingAccountIds = ref(new Set<string>());
-const form = reactive({
+const emptyForm = {
   name: '',
   provider: 'aws_lightsail',
-  region: DEFAULT_REGION,
+  region: '',
   accessKey: '',
   secretKey: '',
-});
+};
+const form = reactive({ ...emptyForm });
 const empty = computed(() => !data.value?.items.length);
+const formTitle = computed(() => {
+  const action = editing.value;
+  if (!action || action.kind === 'create') return '添加云账号';
+  const label = action.kind === 'verify' ? '验证凭据' : credentialAction(action.account);
+  return `${label}（${action.account.name}）`;
+});
+
+function credentialAction(account: CloudAccount) {
+  return account.credential_version > 0 ? '更新凭据' : '补充凭据';
+}
 
 async function updateAccountEnabled(account: CloudAccount, checked: unknown) {
   if (typeof checked !== 'boolean') return;
@@ -75,40 +90,79 @@ async function updateAccountEnabled(account: CloudAccount, checked: unknown) {
   }
 }
 
-async function createAccount() {
+function openAccountForm(action: AccountForm) {
   if (saving.value) return;
-  saving.value = true;
+  Object.assign(form, emptyForm);
   formError.value = '';
-  try {
-    const credentials =
-      form.provider === 'aws_lightsail'
-        ? { access_key_id: form.accessKey, secret_access_key: form.secretKey }
-        : { access_key_id: form.accessKey, access_key_secret: form.secretKey };
-    await resourcesApi.createCloudAccount({
-      name: form.name,
-      provider: form.provider,
-      region: form.region,
-      credentials,
-    });
-    Object.assign(form, {
-      name: '', provider: 'aws_lightsail', region: DEFAULT_REGION, accessKey: '', secretKey: '',
-    });
-    createOpen.value = false;
-    await reload();
-  } catch (caught) {
-    formError.value = caught instanceof Error ? caught.message : '创建失败';
-  } finally {
-    saving.value = false;
-    form.accessKey = '';
-    form.secretKey = '';
-  }
+  formNotice.value = '';
+  editing.value = action;
 }
 
-function resetCreateSecrets() {
+function clearCredentialFields() {
   form.accessKey = '';
   form.secretKey = '';
-  form.region = DEFAULT_REGION;
+}
+
+function closeAccountForm() {
+  clearCredentialFields();
+  stepUpOpen.value = false;
+  editing.value = undefined;
+}
+
+const unregister = registerSensitiveClearer(closeAccountForm);
+onScopeDispose(() => {
+  unregister();
+  closeAccountForm();
+});
+
+function identityVerified() {
+  stepUpOpen.value = false;
   formError.value = '';
+  formNotice.value = '身份已验证，请重新输入云凭据并提交。';
+}
+
+function credentialFields(provider: string) {
+  const key = provider === 'aws_lightsail' ? 'secret_access_key' : 'access_key_secret';
+  return { access_key_id: form.accessKey, [key]: form.secretKey };
+}
+
+async function submitAccountForm() {
+  const action = editing.value;
+  if (!action || saving.value || stepUpOpen.value) return;
+  saving.value = true;
+  formError.value = '';
+  formNotice.value = '';
+  try {
+    if (action.kind === 'create') {
+      await resourcesApi.createCloudAccount({
+        name: form.name,
+        provider: form.provider,
+        credentials: credentialFields(form.provider),
+      });
+    } else if (action.kind === 'verify') {
+      await resourcesApi.validateCloudAccount(action.account.id, { region: form.region });
+    } else {
+      await resourcesApi.rotateCloudAccountCredentials(action.account.id, {
+        provider: action.account.provider,
+        region: form.region,
+        credentials: credentialFields(action.account.provider),
+        expected_version: action.account.credential_version,
+      });
+    }
+    closeAccountForm();
+    await reload();
+  } catch (caught) {
+    if (editing.value !== action) return;
+    if (action.kind === 'rotate' && caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
+      formError.value = '请验证当前身份，再重新输入云凭据并提交。';
+      stepUpOpen.value = true;
+    } else {
+      formError.value = caught instanceof Error ? caught.message : '云账号操作失败';
+    }
+  } finally {
+    clearCredentialFields();
+    saving.value = false;
+  }
 }
 
 async function showCapabilities(account: CloudAccount) {
@@ -131,7 +185,7 @@ async function showCapabilities(account: CloudAccount) {
         <Button title="刷新" aria-label="刷新" @click="reload">
           <template #icon><RefreshCw :size="16" /></template>
         </Button>
-        <Button type="primary" @click="createOpen = true">
+        <Button type="primary" :disabled="saving" @click="openAccountForm({ kind: 'create' })">
           <template #icon><Plus :size="16" /></template>
           添加账号
         </Button>
@@ -170,49 +224,74 @@ async function showCapabilities(account: CloudAccount) {
             <Switch
               v-else-if="column.key === 'enabled'"
               :checked="record.enabled"
+              :disabled="!record.external_account_id"
               :loading="updatingAccountIds.has(record.id)"
               :aria-label="`${record.enabled ? '停用' : '启用'} ${record.name}`"
               checked-children="启用"
               un-checked-children="停用"
               @change="(enabled) => updateAccountEnabled(record as CloudAccount, enabled)"
             />
-            <Button v-else-if="column.key === 'actions'" type="link" @click="showCapabilities(record as CloudAccount)">能力</Button>
+            <Space v-else-if="column.key === 'actions'" wrap>
+              <Button v-if="record.external_account_id" type="link" @click="showCapabilities(record as CloudAccount)">能力</Button>
+              <template v-else>
+                <Button
+                  v-if="record.credential_version > 0"
+                  type="link"
+                  :aria-label="`验证凭据 ${record.name}`"
+                  @click="openAccountForm({ kind: 'verify', account: record as CloudAccount })"
+                >
+                  验证凭据
+                </Button>
+                <Button
+                  type="link"
+                  :aria-label="`${credentialAction(record as CloudAccount)} ${record.name}`"
+                  @click="openAccountForm({ kind: 'rotate', account: record as CloudAccount })"
+                >
+                  {{ credentialAction(record as CloudAccount) }}
+                </Button>
+              </template>
+            </Space>
           </template>
         </Table>
       </PageState>
     </Card>
     <Modal
-      v-model:open="createOpen"
-      title="添加云账号"
+      :open="Boolean(editing)"
+      :title="formTitle"
       :footer="null"
       :mask-closable="!saving"
       :closable="!saving"
       :keyboard="!saving"
-      :after-close="resetCreateSecrets"
-      @cancel="resetCreateSecrets"
+      @cancel="closeAccountForm"
     >
-      <Form :model="form" layout="vertical" @finish="createAccount">
-        <Alert v-if="formError" class="mb-4" :message="formError" type="error" show-icon />
-        <FormItem label="名称" name="name" :rules="[{ required: true, message: '请输入名称' }]">
-          <Input v-model:value="form.name" />
-        </FormItem>
-        <FormItem label="平台" name="provider">
-          <Select v-model:value="form.provider" :options="providerOptions" />
-        </FormItem>
-        <FormItem label="区域" name="region">
+      <Form v-if="editing" :model="form" layout="vertical" @finish="submitAccountForm">
+        <Alert v-if="formError" class="mb-4" :message="formError" type="error" show-icon role="alert" />
+        <Alert v-if="formNotice" class="mb-4" :message="formNotice" type="success" show-icon role="status" />
+        <template v-if="editing.kind === 'create'">
+          <FormItem label="名称" name="name">
+            <Input v-model:value="form.name" placeholder="可留空，默认为未命名云账号" />
+          </FormItem>
+          <FormItem label="平台" name="provider">
+            <Select v-model:value="form.provider" :options="providerOptions" />
+          </FormItem>
+        </template>
+        <FormItem v-else label="区域" name="region">
           <Input v-model:value="form.region" placeholder="默认新加坡（ap-southeast-1），可留空" />
         </FormItem>
-        <FormItem label="Access Key" name="accessKey" :rules="[{ required: true, message: '请输入 Access Key' }]">
-          <Input v-model:value="form.accessKey" autocomplete="off" />
-        </FormItem>
-        <FormItem label="Secret Key" name="secretKey" :rules="[{ required: true, message: '请输入 Secret Key' }]">
-          <InputPassword v-model:value="form.secretKey" autocomplete="new-password" />
-        </FormItem>
-        <Button type="primary" html-type="submit" :loading="saving" block>
-          {{ saving ? '验证中' : '验证并保存' }}
+        <template v-if="editing.kind !== 'verify'">
+          <FormItem label="Access Key" name="accessKey" :rules="[{ required: editing.kind === 'rotate', message: '请输入 Access Key' }]">
+            <Input v-model:value="form.accessKey" autocomplete="off" :disabled="saving || stepUpOpen" />
+          </FormItem>
+          <FormItem label="Secret Key" name="secretKey" :rules="[{ required: editing.kind === 'rotate', message: '请输入 Secret Key' }]">
+            <InputPassword v-model:value="form.secretKey" autocomplete="new-password" :disabled="saving || stepUpOpen" />
+          </FormItem>
+        </template>
+        <Button type="primary" html-type="submit" :loading="saving" :disabled="stepUpOpen" block>
+          {{ editing.kind === 'create' ? '保存' : editing.kind === 'verify' ? '验证凭据' : '验证并更新' }}
         </Button>
       </Form>
     </Modal>
+    <StepUpDialog v-if="stepUpOpen" :open="true" @close="stepUpOpen = false" @verified="identityVerified" />
     <Modal
       :open="Boolean(capabilityAccount)"
       title="能力矩阵"

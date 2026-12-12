@@ -1,7 +1,9 @@
 import { Modal } from 'ant-design-vue';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 
+import { ApiError } from '@/api/request';
 import { resourcesApi } from '@/api/resources';
+import StepUpDialog from '@/components/StepUpDialog.vue';
 
 import CloudAccounts from './index.vue';
 
@@ -43,12 +45,134 @@ describe('cloud account form with real Ant components', () => {
     }
   });
 
-  it('keeps the Singapore default, validates credentials and submits an empty region before clearing a failed request', async () => {
+  it('saves an empty form and shows the newly created account as pending', async () => {
+    const account = {
+      id: 'pending-1', name: '未命名云账号', provider: 'aws_lightsail',
+      external_account_id: '', credential_version: 0,
+      enabled: false, validated_at: null, last_validation_code: 'CLOUD_ACCOUNT_UNVERIFIED',
+    } as const;
+    vi.spyOn(resourcesApi, 'cloudAccounts')
+      .mockResolvedValueOnce({ items: [], total: 0, page: 1, page_size: 20 })
+      .mockResolvedValue({ items: [account], total: 1, page: 1, page_size: 20 });
+    const createAccount = vi.spyOn(resourcesApi, 'createCloudAccount').mockResolvedValue(account);
+    const wrapper = mount(CloudAccounts, {
+      attachTo: document.body,
+      global: { stubs: { transition: false, 'transition-group': false } },
+    });
+
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((item) => item.text() === '添加账号')!.trigger('click');
+      await flushPromises();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      expect(dialog.get('button[type="submit"]').text().replaceAll(' ', '')).toBe('保存');
+      await dialog.get('form').trigger('submit');
+      await vi.waitFor(() => expect(createAccount).toHaveBeenCalledWith({
+        name: '',
+        provider: 'aws_lightsail',
+        credentials: { access_key_id: '', secret_access_key: '' },
+      }));
+      expect(wrapper.getComponent(Modal).props('open')).toBe(false);
+      expect(wrapper.text()).toContain('未命名云账号');
+      expect(wrapper.text()).toContain('待验证');
+      expect(wrapper.get('[role="switch"]').attributes('disabled')).toBeDefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('verifies an account with stored credentials only after an explicit request', async () => {
+    const account = {
+      id: 'pending-1', name: '待验证账号', provider: 'aws_lightsail',
+      external_account_id: '', credential_version: 1,
+      enabled: false, validated_at: null, last_validation_code: 'CLOUD_ACCOUNT_UNVERIFIED',
+    } as const;
+    vi.spyOn(resourcesApi, 'cloudAccounts')
+      .mockResolvedValueOnce({ items: [account], total: 1, page: 1, page_size: 20 })
+      .mockResolvedValue({
+        items: [{ ...account, external_account_id: 'external-1', last_validation_code: 'OK' }],
+        total: 1, page: 1, page_size: 20,
+      });
+    const validate = vi.spyOn(resourcesApi, 'validateCloudAccount').mockResolvedValue({
+      external_account_id: 'external-1', principal_id: 'principal-1', verified_at: '2026-12-12T12:00:00Z',
+    });
+    const wrapper = mount(CloudAccounts, {
+      attachTo: document.body,
+      global: { stubs: { transition: false, 'transition-group': false } },
+    });
+
+    try {
+      await flushPromises();
+      await wrapper.get('button[aria-label="验证凭据 待验证账号"]').trigger('click');
+      await flushPromises();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      expect(validate).not.toHaveBeenCalled();
+      await inputFor(dialog, '区域').setValue('ap-east-1');
+      await dialog.get('form').trigger('submit');
+      await vi.waitFor(() => expect(validate).toHaveBeenCalledWith('pending-1', { region: 'ap-east-1' }));
+      expect(wrapper.text()).toContain('external-1');
+      expect(wrapper.get('[role="switch"]').attributes('disabled')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('can supply credentials to a saved empty account after step-up', async () => {
+    const account = {
+      id: 'pending-1', name: '待配置账号', provider: 'aliyun_swas',
+      external_account_id: '', credential_version: 0,
+      enabled: false, validated_at: null, last_validation_code: 'CLOUD_ACCOUNT_UNVERIFIED',
+    } as const;
+    const verified = { ...account, credential_version: 1, external_account_id: 'external-1', last_validation_code: 'OK' };
+    vi.spyOn(resourcesApi, 'cloudAccounts')
+      .mockResolvedValueOnce({ items: [account], total: 1, page: 1, page_size: 20 })
+      .mockResolvedValue({ items: [verified], total: 1, page: 1, page_size: 20 });
+    const rotate = vi.spyOn(resourcesApi, 'rotateCloudAccountCredentials')
+      .mockRejectedValueOnce(new ApiError(403, { code: 'STEP_UP_REQUIRED', message: '请重新验证身份' }))
+      .mockResolvedValueOnce(verified);
+    const wrapper = mount(CloudAccounts, {
+      attachTo: document.body,
+      global: { stubs: { StepUpDialog: true, transition: false, 'transition-group': false } },
+    });
+
+    try {
+      await flushPromises();
+      expect(wrapper.find('button[aria-label="验证凭据 待配置账号"]').exists()).toBe(false);
+      await wrapper.get('button[aria-label="补充凭据 待配置账号"]').trigger('click');
+      await flushPromises();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await inputFor(dialog, 'Access Key').setValue('fixture-access-only');
+      await inputFor(dialog, 'Secret Key').setValue('fixture-secret-only');
+      await dialog.get('form').trigger('submit');
+      await vi.waitFor(() => expect(wrapper.findComponent(StepUpDialog).exists()).toBe(true));
+      const payload = {
+        provider: 'aliyun_swas',
+        region: '',
+        credentials: { access_key_id: 'fixture-access-only', access_key_secret: 'fixture-secret-only' },
+        expected_version: 0,
+      };
+      expect(rotate).toHaveBeenCalledExactlyOnceWith('pending-1', payload);
+      expect(inputFor(dialog, 'Access Key').element.value).toBe('');
+      expect(inputFor(dialog, 'Secret Key').element.value).toBe('');
+      wrapper.getComponent(StepUpDialog).vm.$emit('verified');
+      await flushPromises();
+      expect(rotate).toHaveBeenCalledTimes(1);
+      await inputFor(dialog, 'Access Key').setValue('fixture-access-only');
+      await inputFor(dialog, 'Secret Key').setValue('fixture-secret-only');
+      await dialog.get('form').trigger('submit');
+      await vi.waitFor(() => expect(rotate).toHaveBeenNthCalledWith(2, 'pending-1', payload));
+      expect(wrapper.text()).toContain('external-1');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('submits partial credentials and clears them after a failed save', async () => {
     vi.spyOn(resourcesApi, 'cloudAccounts').mockResolvedValue({
       items: [], total: 0, page: 1, page_size: 20,
     });
     const createAccount = vi.spyOn(resourcesApi, 'createCloudAccount')
-      .mockRejectedValue(new Error('本地模拟校验失败'));
+      .mockRejectedValue(new Error('本地模拟保存失败'));
     const fetch = vi.fn(() => {
       throw new Error('Unexpected network request');
     });
@@ -64,34 +188,22 @@ describe('cloud account form with real Ant components', () => {
       await add.trigger('click');
       await flushPromises();
       const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      expect(inputFor(dialog, '区域').element.value).toBe('ap-southeast-1');
-
       await inputFor(dialog, '名称').setValue('本地表单测试');
-      await dialog.get('form').trigger('submit');
-      await vi.waitFor(() => {
-        expect(dialog.text()).toContain('请输入 Access Key');
-        expect(dialog.text()).toContain('请输入 Secret Key');
-      });
-      expect(createAccount).not.toHaveBeenCalled();
-
-      await inputFor(dialog, '区域').setValue('');
       await inputFor(dialog, 'Access Key').setValue('fixture-access-only');
-      await inputFor(dialog, 'Secret Key').setValue('fixture-secret-only');
       await dialog.get('form').trigger('submit');
       await vi.waitFor(() => expect(createAccount).toHaveBeenCalledTimes(1));
       expect(createAccount).toHaveBeenCalledWith({
         name: '本地表单测试',
         provider: 'aws_lightsail',
-        region: '',
         credentials: {
           access_key_id: 'fixture-access-only',
-          secret_access_key: 'fixture-secret-only',
+          secret_access_key: '',
         },
       });
       await flushPromises();
       expect(inputFor(dialog, 'Access Key').element.value).toBe('');
       expect(inputFor(dialog, 'Secret Key').element.value).toBe('');
-      expect(dialog.get('.ant-alert').text()).toContain('本地模拟校验失败');
+      expect(dialog.get('.ant-alert').text()).toContain('本地模拟保存失败');
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       expect(fetch).not.toHaveBeenCalled();
     } finally {
@@ -100,7 +212,7 @@ describe('cloud account form with real Ant components', () => {
     }
   }, 15000);
 
-  it('clears both credentials on cancel and restores the region when reopened', async () => {
+  it('clears both credentials on cancel before reopening the form', async () => {
     vi.spyOn(resourcesApi, 'cloudAccounts').mockResolvedValue({
       items: [], total: 0, page: 1, page_size: 20,
     });
@@ -123,8 +235,6 @@ describe('cloud account form with real Ant components', () => {
       const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       await inputFor(dialog, 'Access Key').setValue('fixture-access-only');
       await inputFor(dialog, 'Secret Key').setValue('fixture-secret-only');
-      await inputFor(dialog, '区域').setValue('');
-
       await dialog.get('.ant-modal-close').trigger('click');
       await flushPromises();
       expect(createModal.props('open')).toBe(false);
@@ -133,7 +243,6 @@ describe('cloud account form with real Ant components', () => {
       const reopened = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       expect(inputFor(reopened, 'Access Key').element.value).toBe('');
       expect(inputFor(reopened, 'Secret Key').element.value).toBe('');
-      expect(inputFor(reopened, '区域').element.value).toBe('ap-southeast-1');
       expect(createAccount).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();
     } finally {
