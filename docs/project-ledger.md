@@ -9194,3 +9194,14 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - 用户截图指向本机 PyCharm 9528 操作中心。只读核对 9527/9528 归属及专用 SQLite 汇总，现有调度已启用，台数目标 2、模板 1、有效 AWS 账号 1，操作、在途事件和节点均 0。现有活动订阅 1，尚无发布版本。PyCharm 启动 Redis、Django 和 Vite，定时调度、发件箱分发及节点 SSH 运行时未启动。
 - 用户明确批准仅用现有模板在 AWS Lightsail 新加坡真实补齐两台 Nano Ubuntu 24.04、通过 SSH 配置节点并验证订阅。创建前验证绑定账号身份、模板容量和固定安装包。通过现有预留、操作及启动服务按两套唯一请求键执行。读取配置与钥匙串密钥仅在进程内，避免在输出中出现密钥、令牌、IP 或带秘密的异常。此次保留全局调度、运行环境及现有浏览器状态，禁止删除、释放、修改其它项目或替换失败实例。
 - 真实创建可能计费。若创建结果不明，按原请求键进行只读归属核对，避免重复创建。订阅验证使用现有订阅和健康证据，通过解密结果做内存计数，避免新发或轮换真实链接。任何云删除及数据恢复需单独授权，当前回退仅适用于临时配置与源码。
+
+## 2026-12-13T01:28:09+08:00 · v0.0.4 源码发布候选验证
+
+- 任务 `release-004-20261213`，执行者 Codex。用户授权提交、推送并发布 GitHub 新版。基线 `5200781`，修复分四批提交为 `7cdd398`、`b66f838`、`cd3f6b7`、`a85dd7c`，版本更新为 `b74d03b`，独立复核后补充接管步骤修复 `0449cea`。以下结果对应代码候选，发布与部署分开验收。未改变依赖版本、第三方来源或许可。
+- 范围为创建前校验、取消和对账、自动重启、失效模板设置、订阅发布与恢复、多地区能力和管理分页。核对入口、约定、配置、任务、适配器、Vue 视图、OpenAPI、版本文件、打包脚本与只读 CI。按回归用例先失败再修复。旧排队任务若无写入迹象且来源未知，按现有配额与创建开关执行，可能计费。可能已有云写入的操作只对账。
+- 2026-12-13 01:19–01:25（UTC+08）。`git diff --check`、`bash scripts/check-boundary.sh`、`uv lock --check --offline`、`uv lock --project backend --check --offline`、`uv sync --project backend --locked --offline --group test`、`python scripts/validate-acceptance.py`、`python -m compileall -q backend installer nodes scripts tests xray_service main.py`、候选增量 `gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml` 均退出 0。
+- Python 3.13、临时虚拟环境与新内存 SQLite，禁用真实服务。按源码 CI 的 `python -m pytest` 选择执行 24 项通过（0）。Django `check`、`makemigrations --dry-run --check --no-input`、`spectacular --validate`、`pnpm generate:api` 与生成文件比对各为 0。跨页接管新增步骤断言首次失败（1），修改后创建恢复、请求重放与未知结果 40 项通过（0）。最终后端选定回归 422 通过、3 排除（0）。各组含重叠用例。
+- 独立复跑 `backend/tests/test_operation_fencing.py::test_claim_renewal_starts_after_waiting_for_operation_lock` 在 SQLite 下发生基线已有的锁冲突（1）。该用例与两项依赖 Xray 的用例未纳入 422 项。未验证 PostgreSQL 行锁、Redis、真实云、浏览器、客户端、安装、迁移或生产。
+- 临时前端副本中 `pnpm install --frozen-lockfile --offline`、`pnpm lint`、`pnpm typecheck` 各为 0。默认并发 `pnpm test:unit` 两次退出 1，分别有 2 项超时、11 项超时或断言失败。保持测试和超时设置，`pnpm test:unit --maxWorkers=2` 共 25 文件、163 项通过（0），`pnpm build` 通过（0）。[PR 首轮源码 CI](https://github.com/shiyi-log/X-ray/actions/runs/49003369505) 的默认配置下 Python、Vue 均成功。
+- 对候选允许路径执行 `bash scripts/package-installer-release.sh 0.0.4`，`shasum -a 256 -c SHA256SUMS`、14 文件与可执行位、内外清单核对、全脱敏目录扫描均为 0。未运行安装器。正式附件需从主线合并提交重新打包并核验。独立 Codex 复核未发现代码阻断。PR Agent 在首个代码候选上两次未能完成审查，新增公开记录后按最终提交重新审核。
+- 如需回退，可切换到兼容的 v0.0.3 应用，源码按批次倒序反向提交。保留既有标签、数据库架构、凭据状态、订阅撤销、审计与云操作历史。源码回退不会撤销已产生的云费用。
