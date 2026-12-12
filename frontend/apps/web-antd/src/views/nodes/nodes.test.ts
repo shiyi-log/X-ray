@@ -1,3 +1,4 @@
+import { Select } from 'ant-design-vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 
@@ -5,6 +6,7 @@ import {
   resourcesApi,
   regionLabel,
   type ActionPreview,
+  type Capability,
   type CloudAccount,
   type ManagedNode,
 } from '@/api/resources';
@@ -43,12 +45,26 @@ const account = {
 } as CloudAccount;
 
 function mockNodes(items: ManagedNode[] = [node]) {
-  vi.spyOn(resourcesApi, 'nodes').mockResolvedValue({
-    items,
-    total: items.length,
-    page: 1,
-    page_size: 20,
+  return vi.spyOn(resourcesApi, 'nodes').mockImplementation(async (page = 1, pageSize = 25, includeMissing = true) => {
+    const present = items.filter((item) => item.observation_error !== 'RESOURCE_NOT_FOUND');
+    const rows = includeMissing ? items : present;
+    return {
+      items: rows.slice((page - 1) * pageSize, page * pageSize),
+      missing_count: items.length - present.length,
+      total: rows.length,
+      page,
+      page_size: pageSize,
+    };
   });
+}
+
+function regionalCapabilities(region: string, status: Capability['status'] = 'SUPPORTED') {
+  const supported = {
+    name: 'validate_credentials', status: 'SUPPORTED' as const, regions: [region],
+    plans: [], reason: '测试', checked_at: '2026-10-30', live_verified: false,
+    document_verified: true, stub_verified: true, evidence_url: '',
+  };
+  return { items: [supported, { ...supported, name: 'create_instance', status }] };
 }
 
 function mountNodes() {
@@ -64,6 +80,39 @@ function mountNodes() {
     global: { plugins: [router], stubs: { transition: false, 'transition-group': false } },
   });
   return { wrapper, router };
+}
+
+type NodesWrapper = ReturnType<typeof mountNodes>['wrapper'];
+
+function selectField(wrapper: NodesWrapper, label: string) {
+  const field = wrapper.findAllComponents(Select).find((entry) => entry.attributes('aria-label') === label);
+  expect(field).toBeDefined();
+  return field!;
+}
+
+async function choose(wrapper: NodesWrapper, label: string, value: string) {
+  const field = selectField(wrapper, label);
+  field.vm.$emit('update:value', value);
+  field.vm.$emit('change', value);
+  await flushPromises();
+}
+
+async function openRegionalForm(wrapper: NodesWrapper, regions: string[]) {
+  vi.spyOn(resourcesApi, 'cloudAccounts').mockResolvedValue({
+    items: [account, { ...account, id: 'account-2' }], total: 2, page: 1, page_size: 25,
+  });
+  vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+    items: [{
+      id: 'pool-1', name: 'IP', region: regions[0]!, quota: regions.length,
+      allow_create: true, used: 0, available: regions.length,
+      allocations: regions.map((region) => ({ region, quota: 1, used: 0, available: 1 })),
+    }],
+    total: 1, page: 1, page_size: 25,
+  });
+  await flushPromises();
+  await wrapper.findAll('button').find((button) => button.text().includes('创建服务器'))!.trigger('click');
+  await flushPromises();
+  await choose(wrapper, '云账号', account.id);
 }
 
 describe('server management', () => {
@@ -236,6 +285,37 @@ describe('server management', () => {
     }
   });
 
+  it('先在服务端隐藏缺失实例，切换筛选后回到第一页', async () => {
+    const missing = Array.from({ length: 25 }, (_, index) => ({
+      ...node, id: `missing-${index}`, name: `已缺失服务器${index}`, observation_error: 'RESOURCE_NOT_FOUND',
+    }));
+    const pages = mockNodes([...missing, node]);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      expect(pages).toHaveBeenCalledWith(1, 25, false);
+      expect(wrapper.text()).toContain(node.name);
+      expect(wrapper.text()).toContain('显示已不存在（25）');
+      await wrapper.get('[aria-label="显示已不存在服务器"]').trigger('click');
+      await flushPromises();
+      expect(pages).toHaveBeenLastCalledWith(1, 25, true);
+      expect(wrapper.text()).toContain('已缺失服务器0');
+      await wrapper.get('.ant-pagination-next').trigger('click');
+      await flushPromises();
+      expect(pages).toHaveBeenLastCalledWith(2, 25, true);
+      expect(wrapper.text()).toContain(node.name);
+      await wrapper.get('[aria-label="刷新列表"]').trigger('click');
+      await flushPromises();
+      expect(pages).toHaveBeenLastCalledWith(2, 25, true);
+      await wrapper.get('[aria-label="显示已不存在服务器"]').trigger('click');
+      await flushPromises();
+      expect(pages).toHaveBeenLastCalledWith(1, 25, false);
+      expect(wrapper.text()).toContain(node.name);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('checks every server across list pages', async () => {
     const allNodes = Array.from({ length: 101 }, (_, index) => ({
       ...node,
@@ -325,19 +405,8 @@ describe('server management', () => {
     vi.spyOn(resourcesApi, 'cloudAccounts').mockResolvedValue({
       items: [account, disabledAccount], total: 2, page: 1, page_size: 20,
     });
-    vi.spyOn(resourcesApi, 'capabilities').mockResolvedValue({
-      items: [
-        {
-          name: 'instance', status: 'SUPPORTED',
-          regions: ['ap-southeast-1', 'ap-northeast-1'], plans: [],
-          reason: 'local fixture', checked_at: '2026-10-30T10:00:00Z', live_verified: false,
-        },
-        {
-          name: 'catalog', status: 'UNVERIFIED', regions: ['us-east-1'], plans: [],
-          reason: 'local fixture', checked_at: '2026-10-30T10:00:00Z', live_verified: false,
-        },
-      ],
-    });
+    const capabilities = vi.spyOn(resourcesApi, 'capabilities').mockImplementation(async (_id, region) =>
+      regionalCapabilities(region ?? 'ap-southeast-1', region === 'us-east-1' ? 'UNVERIFIED' : 'SUPPORTED'));
     vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
       items: [{
         id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 5,
@@ -366,18 +435,12 @@ describe('server management', () => {
         .find((item) => item.style.display !== 'none')!;
       const dialog = new DOMWrapper(dialogElement);
       expect(dialog.text()).not.toContain('节点池');
-      const state = (wrapper.vm.$ as unknown as { setupState: {
-        accountChanged: (id: string) => Promise<void>;
-        accountOptions: { label: string; value: string; disabled: boolean }[];
-        form: { account_id: string; image_id: string; plan_id: string; region: string };
-        regionOptions: { label: string; value: string; disabled: boolean; reason: string }[];
-      } }).setupState;
-      expect(state.accountOptions).toContainEqual({
+      expect(selectField(wrapper, '云账号').props('options')).toContainEqual({
         label: '停用账号（已停用）', value: 'account-disabled', disabled: true,
       });
-      state.form.account_id = 'account-1';
-      await state.accountChanged('account-1');
-      expect(state.regionOptions).toEqual([
+      await choose(wrapper, '云账号', account.id);
+      expect(capabilities.mock.calls.map(([, region]) => region)).toEqual(['ap-southeast-1', 'ap-northeast-1', 'us-east-1']);
+      expect(selectField(wrapper, '地区').props('options')).toEqual([
         { label: `${regionLabel('ap-southeast-1')}（额度已用完）`, value: 'ap-southeast-1', disabled: true, reason: '额度已用完' },
         { label: `${regionLabel('ap-northeast-1')}（可用 1）`, value: 'ap-northeast-1', disabled: false, reason: '' },
         { label: `${regionLabel('us-east-1')}（能力未验证）`, value: 'us-east-1', disabled: true, reason: '能力未验证' },
@@ -385,18 +448,18 @@ describe('server management', () => {
       await dialog.get('[aria-label="套餐 ID"]').setValue('nano_3_0');
       await dialog.get('[aria-label="镜像 ID"]').setValue('ubuntu_24_04');
 
-      state.form.region = 'ap-southeast-1';
+      await choose(wrapper, '地区', 'ap-southeast-1');
       await dialog.findAll('button').find((button) => button.text().includes('提交创建操作'))!.trigger('click');
       await flushPromises();
       expect(createNode).not.toHaveBeenCalled();
       expect(dialog.text()).toContain('ap-southeast-1 暂不可创建：额度已用完');
 
-      state.form.region = 'us-east-1';
+      await choose(wrapper, '地区', 'us-east-1');
       await dialog.findAll('button').find((button) => button.text().includes('提交创建操作'))!.trigger('click');
       await flushPromises();
       expect(createNode).not.toHaveBeenCalled();
 
-      state.form.region = 'ap-northeast-1';
+      await choose(wrapper, '地区', 'ap-northeast-1');
       await dialog.findAll('button').find((button) => button.text().includes('提交创建操作'))!.trigger('click');
       await flushPromises();
 
@@ -410,6 +473,80 @@ describe('server management', () => {
     } finally {
       wrapper.unmount();
     }
+  });
+
+  it('单区查询失败不影响其他地区，重试仅查询失败的地区', async () => {
+    mockNodes([]);
+    const capabilities = vi.spyOn(resourcesApi, 'capabilities')
+      .mockRejectedValueOnce(new Error('查询失败'))
+      .mockImplementation(async (_id, region) => regionalCapabilities(region!));
+    const { wrapper } = mountNodes();
+    try {
+      await openRegionalForm(wrapper, ['ap-south-1', 'ap-northeast-2']);
+      expect(selectField(wrapper, '地区').props('options')).toEqual([
+        expect.objectContaining({ value: 'ap-south-1', disabled: true, reason: '暂时无法确认' }),
+        expect.objectContaining({ value: 'ap-northeast-2', disabled: false }),
+      ]);
+      const dialog = new DOMWrapper([...document.querySelectorAll<HTMLElement>('[role="dialog"]')]
+        .find((item) => item.style.display !== 'none')!);
+      await dialog.get('[aria-label="重试失败地区"]').trigger('click');
+      await flushPromises();
+      expect(capabilities.mock.calls.map(([, region]) => region)).toEqual(['ap-south-1', 'ap-northeast-2', 'ap-south-1']);
+      expect(selectField(wrapper, '地区').props('options')).toContainEqual(
+        expect.objectContaining({ value: 'ap-south-1', disabled: false }),
+      );
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('地区查询最多并发四个，切换账号后丢弃旧结果和待发请求', async () => {
+    mockNodes([]);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const capabilities = vi.spyOn(resourcesApi, 'capabilities').mockImplementation(async (id, region) => {
+      if (id === account.id) await pending;
+      return regionalCapabilities(region!, id === account.id ? 'UNSUPPORTED' : 'SUPPORTED');
+    });
+    const regions = ['ap-south-1', 'ap-northeast-1', 'ap-northeast-2', 'us-east-1', 'eu-west-1'];
+    const { wrapper } = mountNodes();
+    try {
+      await openRegionalForm(wrapper, regions);
+      expect(capabilities).toHaveBeenCalledTimes(4);
+      await choose(wrapper, '云账号', 'account-2');
+      release();
+      await flushPromises();
+      expect(capabilities.mock.calls.filter(([id]) => id === account.id)).toHaveLength(4);
+      expect(capabilities.mock.calls.filter(([id]) => id === 'account-2')).toHaveLength(5);
+      expect(selectField(wrapper, '地区').props('options')).toEqual(
+        regions.map((value) => expect.objectContaining({ value, disabled: false })),
+      );
+    } finally {
+      release();
+      wrapper.unmount();
+    }
+  });
+
+  it('资源请求正确携带地区、分页及节点缺失筛选，兼容不带筛选的查询', async () => {
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', async (path: string) => {
+      paths.push(path);
+      return Response.json({});
+    });
+    await resourcesApi.capabilities(account.id, 'ap-northeast-1');
+    await resourcesApi.capabilities(account.id);
+    await resourcesApi.nodes(2, 10, false);
+    await resourcesApi.nodes(1, 100);
+    await resourcesApi.operations(2, 50);
+    await resourcesApi.auditEvents(3, 25);
+    expect(paths).toEqual([
+      '/api/v1/cloud-accounts/account-1/capabilities/?region=ap-northeast-1',
+      '/api/v1/cloud-accounts/account-1/capabilities/',
+      '/api/v1/nodes/?page=2&page_size=10&include_missing=false',
+      '/api/v1/nodes/?page=1&page_size=100',
+      '/api/v1/operations/?page=2&page_size=50',
+      '/api/v1/audit-events/?page=3&page_size=25',
+    ]);
   });
 
   it('explains and blocks creation when the region configuration disables it', async () => {

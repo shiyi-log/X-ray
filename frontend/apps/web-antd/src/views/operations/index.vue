@@ -9,10 +9,10 @@ import { Button, Card, Table, Typography } from 'ant-design-vue';
 import { resourcesApi } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
-import { useResource } from '@/composables/useResource';
+import { usePaginatedResource } from '@/composables/usePaginatedResource';
 import { operationLabel, operationStepLabel, targetTypeLabel } from '@/views/overview/presentation';
 
-const { data, loading, error, reload } = useResource(resourcesApi.operations);
+const { data, loading, error, reload, pagination } = usePaginatedResource(resourcesApi.operations);
 const empty = computed(() => !data.value?.items.length);
 const columns = [
   { title: '操作', key: 'operation', width: 280 },
@@ -41,7 +41,7 @@ const columns = [
         empty-text="暂无已提交的操作。调度任务提交后会显示在这里，设置变更可在审计日志查看。"
         @retry="reload"
       >
-        <Table :columns="columns" :data-source="data?.items || []" :pagination="false" :scroll="{ x: 1000 }" row-key="id">
+        <Table :columns="columns" :data-source="data?.items || []" :pagination="pagination" :scroll="{ x: 1000 }" row-key="id">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'operation'">
               <RouterLink :to="`/operations/${record.id}`">{{ operationLabel(record.kind) }}</RouterLink>

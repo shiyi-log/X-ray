@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from common.regions import SUPPORTED_REGIONS
+from common.regions import DEFAULT_REGION, SUPPORTED_REGIONS
 
 
 def _ref(name: str) -> dict:
@@ -54,6 +54,21 @@ def _operation(
     if parameters:
         value["parameters"] = parameters
     return value
+
+
+def _page_parameters() -> list[dict]:
+    return [
+        {
+            "name": "page",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1, "default": 1},
+        },
+        {
+            "name": "page_size",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
+        },
+    ]
 
 
 def _page_schema(item: str) -> dict:
@@ -219,6 +234,33 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "validated_at": {"type": "string", "format": "date-time", "nullable": True},
                     "last_validation_code": {"type": "string"},
                 },
+            },
+            "CloudCapability": {
+                "type": "object",
+                "required": [
+                    "name", "status", "regions", "plans", "evidence_url", "checked_at",
+                    "document_verified", "stub_verified", "live_verified", "reason",
+                ],
+                "properties": {
+                    "name": {"type": "string"},
+                    "status": {
+                        "type": "string",
+                        "enum": ["SUPPORTED", "UNSUPPORTED", "UNVERIFIED"],
+                    },
+                    "regions": {"type": "array", "items": {"type": "string"}},
+                    "plans": {"type": "array", "items": {"type": "string"}},
+                    "evidence_url": {"type": "string", "format": "uri"},
+                    "checked_at": {"type": "string", "format": "date"},
+                    "document_verified": {"type": "boolean"},
+                    "stub_verified": {"type": "boolean"},
+                    "live_verified": {"type": "boolean"},
+                    "reason": {"type": "string"},
+                },
+            },
+            "CloudCapabilityList": {
+                "type": "object",
+                "required": ["items"],
+                "properties": {"items": {"type": "array", "items": _ref("CloudCapability")}},
             },
             "CloudAccountCreate": {
                 "type": "object",
@@ -857,6 +899,14 @@ def inject_contract(result: dict, generator, request, public) -> dict:
         }
     )
 
+    node_page = schemas["PaginatedManagedNodeList"]
+    node_page["required"].append("missing_count")
+    node_page["properties"]["missing_count"] = {
+        "type": "integer",
+        "minimum": 0,
+        "description": "与其他筛选条件匹配的云端缺失实例总数，不受分页和 include_missing 影响。",
+    }
+
     def uuid(name: str) -> list[dict]:
         return [_path_parameter(name)]
 
@@ -930,6 +980,22 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 parameters=uuid("account_id"),
             ),
         },
+        "/api/v1/cloud-accounts/{account_id}/capabilities/": {
+            "get": _operation(
+                "cloud_accounts_capabilities_list",
+                response="CloudCapabilityList",
+                parameters=[
+                    _path_parameter("account_id"),
+                    {
+                        "name": "region",
+                        "in": "query",
+                        "description": "查询指定地区的云服务能力，每次仅返回该地区的数据。",
+                        "schema": {"type": "string", "default": DEFAULT_REGION},
+                    },
+                ],
+                extra_responses={"404": _response("ApiError", "云账号不存在")},
+            )
+        },
         "/api/v1/cloud-accounts/{account_id}/draft-credentials/": {
             "patch": _operation(
                 "cloud_accounts_save_draft_credentials",
@@ -964,12 +1030,29 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             ),
         },
         "/api/v1/nodes/": {
-            "get": _operation("nodes_list", response="PaginatedManagedNodeList"),
+            "get": _operation(
+                "nodes_list",
+                response="PaginatedManagedNodeList",
+                parameters=[
+                    *_page_parameters(),
+                    {
+                        "name": "include_missing",
+                        "in": "query",
+                        "description": "是否包含云端已确认不存在的服务器。",
+                        "schema": {"type": "boolean", "default": True},
+                    },
+                ],
+            ),
             "post": _operation(
                 "nodes_create",
                 response="OperationAccepted",
                 request="NodeCreateRequest",
                 status="202",
+                extra_responses={
+                    "409": _response(
+                        "ApiError", "创建条件冲突，或同一幂等键的创建参数不同（IDEMPOTENCY_CONFLICT）。"
+                    )
+                },
             ),
         },
         "/api/v1/nodes/{node_id}/": {
@@ -1012,7 +1095,9 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             )
         },
         "/api/v1/operations/": {
-            "get": _operation("operations_list", response="PaginatedOperationList")
+            "get": _operation(
+                "operations_list", response="PaginatedOperationList", parameters=_page_parameters()
+            )
         },
         "/api/v1/operations/previews/": {
             "post": _operation(
@@ -1109,7 +1194,9 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             )
         },
         "/api/v1/audit-events/": {
-            "get": _operation("audit_events_list", response="PaginatedAuditEventList")
+            "get": _operation(
+                "audit_events_list", response="PaginatedAuditEventList", parameters=_page_parameters()
+            )
         },
         "/api/v1/overview": {"get": _operation("overview_retrieve", response="Overview")},
         "/api/v1/system": {
