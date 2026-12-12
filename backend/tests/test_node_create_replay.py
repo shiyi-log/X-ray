@@ -110,6 +110,8 @@ def test_create_adopts_lightsail_instance_on_later_page(prepared_node):
     operation.refresh_from_db()
     assert sdk.get_instances.call_args_list == [call(), call(pageToken="second")]
     assert operation.status == "SUCCEEDED"
+    assert operation.current_step == "cloud.reconcile"
+    assert operation.steps.filter(name=operation.current_step, status="SUCCEEDED").exists()
     assert node.external_id == request.name
     sdk.create_instances.assert_not_called()
 

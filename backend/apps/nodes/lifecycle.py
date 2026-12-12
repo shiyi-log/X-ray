@@ -625,6 +625,9 @@ class NodeLifecycle:
                 Operation.objects.select_for_update().get(pk=operation_id)
                 assert_current(claim)
                 self._adopt(node, operation, matches[0])
+                if operation.current_step != stage:
+                    operation.current_step = stage
+                    operation.save(update_fields=["current_step"])
                 self._record_step(operation, name=stage, status="SUCCEEDED")
                 self._finish(
                     claim,
