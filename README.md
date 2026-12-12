@@ -1,63 +1,56 @@
-# X-ray · 基于 3x-ui 的二次开发
+# X-ray 管理平台
 
-本项目已按 2026-11-17 的决定放弃原 Django/Vben 实现，改为基于
-[MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) 二次开发。第一阶段只建立
-可追溯的上游底座和本地构建、测试流程；云节点、订阅池、自动化与在线升级等旧定制功能
-不属于当前实现，后续按独立需求逐项重做。
+一个独立、开源、面向单管理员自托管的 X-ray 管理平台。前端基于 Vben Admin 二次开发，后端使用 Django REST Framework；AWS Lightsail 与阿里云轻量应用服务器 SWAS 同时纳入第一版。
 
-## 固定基线
+本仓库使用自己的超级管理员、PostgreSQL、Redis、密钥、域名、控制服务器及发布流程。Shop 相关仓库仅作只读业务参考，不是本项目的依赖，也不属于本项目改造范围。
 
-- 上游版本：`v3.11.0`
-- 上游提交：`c621ba9014a6aa21fd7c9ecf45655e44e24ebf13`
-- Go `1.27.3`，Node `26`，npm `>=11`；依赖使用原始 `go.sum` 和 `frontend/package-lock.json`。
-- Go/Gin/GORM 后端，React 19 / Ant Design 6 / TypeScript 前端；SQLite/PostgreSQL 由上游支持。
-- 来源、归档摘要及回退点见 [UPSTREAM.json](UPSTREAM.json)，逐文件 SHA256 见
-  [导入清单](artifacts/acceptance/3x-ui-rebase-20261117/replacement-manifest.json)。
+管理员 TOTP 为可选绑定：未绑定时使用正确密码登录，已绑定时继续验证 TOTP
+或一次性恢复码。系统设置提供主动绑定与近期身份验证入口；敏感操作仍须
+step-up，未绑定时重新验证密码，已绑定时验证密码与 TOTP。登录状态由服务端
+会话管理，CSRF、会话撤销和目标确认保持生效。
 
-## 开发入口
+## 当前源码
 
-先读 [本地开发说明](docs/development.md)。使用干净源码副本执行构建，避免复用遗留依赖：
+2026-12-12：源码回到 Python/Django + Vue/Vben 版本 `v0.14.12`，历史基准为
+`ad90a0f4c5d58adab703ecfe25bf268321f5e44a`。此变更仅恢复源码，CI 继续只运行源码验证。
+历史发布、部署和验收记录见 [版本记录](docs/version-record.md) 和
+[进度记录](docs/progress.md)。
 
-```bash
-python3 scripts/check-baseline.py
-python3 scripts/export-source.py /tmp/xray-3xui-source.tar
-```
-
-导出目标必须尚不存在。导出只包含清单中的公开源码和构建门禁，不读取本机 `.env`、
-数据库、旧 `node_modules`、证据或 Git 凭据。完整验证入口为 `scripts/check-local.sh`；
-会监听临时端口的测试应在无宿主端口映射的隔离容器执行。
-
-当前目录结构：
+## 目录约定
 
 ```text
-main.go           3x-ui 主程序
-internal/         管理服务、数据库、订阅、节点及 Xray 适配
-frontend/         React 应用及上游前端测试
-tools/            上游代码生成工具
-scripts/          上游工具及本项目来源/构建验证入口
-UPSTREAM.json     上游不可变版本锁定
+backend/       Django API、领域模型、云适配器、Celery
+frontend/      新项目自有的 Vben 应用及必要的工作区包
+installer/     新项目自有安装、配置、验证与凭据撤销工具
+deploy/        Compose、Nginx、备份和发布配置
+docs/          规格、分阶段计划、接口与运维文档
+tests/         跨服务契约和端到端测试
+archive/       本机参考归档，禁止提交、构建、发布或运行时引用
 ```
 
-上游安装器、Dockerfile 和系统服务文件作为底座源码保留，尚未完成本项目部署适配。
-首次启动的管理员凭据交付和 Xray/MTG/geo 资产锁定仍需后续处理；本阶段不自动运行安装器
-或启动面板。构建成功仅证明程序可编译，不代表代理连通或生产可用。
+前端固定参考 Vben `v5.7.0` / `63a38dce49ba109f61607994e21ba921d8e970e9`，精确来源、许可证和保留包见 `frontend/UPSTREAM.md`。原先遗留的根目录 `nodes/`、`xray_service/`、`static/` 仅是空骨架，不视为可运行系统。
 
-## 验证与历史
+## 执行边界
 
-本阶段实际验证结果见 [进度](docs/progress.md) 末尾与
-[底座验收目录](artifacts/acceptance/3x-ui-rebase-20261117/)。新 CI 仅执行源码门禁，
-不发布或部署。没有创建新的项目版本、提交或标签。
+本地与 CI 使用专用测试数据库及模拟云适配器。真实云验收需要另行确认测试账号、区域、套餐和预算；资源删除与 IP 释放单独授权。GitHub 源码发布和安装器资产使用不可变版本标签；生产服务器仍需按 `docs/release.md` 使用不可变镜像摘要执行发布，GitHub Release 不等于生产部署。
 
-应用代码保持上游原样；本地 `.env.example` 关闭调试模式，且移除了只验证上游
-自动评论机器人的测试文件。具体差异与原始摘要均记入来源清单。
+`archive/` 包含此前按用户要求保存的完整 Shop 快照，可能含敏感信息。它仅保存在本机，父目录权限为 `0700`，不得加入 Git 或任何构建上下文。新服务从空数据库、新密钥和新管理员开始。
 
-旧代码保留在 Git 历史 `ad90a0f4c5d58adab703ecfe25bf268321f5e44a`；
-旧 `VERSION`、`CHANGELOG.md`、`docs/version-record.md` 与 `tests/acceptance/matrix.json`
-只记录旧系统，不能用于判定当前 3x-ui 底座的能力或版本。旧 `docs/`、`artifacts/`、
-`output/` 的历史证据以及已有本地数据和环境保留，但不参与新构建。
+## 开源许可证
 
-## 许可证
+Copyright (c) 2026 shiyi-log and X-ray contributors.
 
-当前 3x-ui 底座遵循上游 GNU GPL v3，原文见 [LICENSE](LICENSE)。
-上游版权和第三方许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-旧项目自有代码的 AGPL 声明保留在 Git 历史，不能用它替换上游代码的许可证。
+本项目自有代码采用 **GNU Affero General Public License v3.0 only**
+（SPDX：`AGPL-3.0-only`），完整条款见 [LICENSE](LICENSE)。
+源码仓库：[shiyi-log/X-ray](https://github.com/shiyi-log/X-ray)。
+
+允许使用、修改、分发和商业使用；分发，以及通过网络向用户提供修改后的程序时，
+需要遵守 AGPL-3.0 对相应源码提供、许可证和版权声明等方面的要求。网络交互的
+源码提供义务见许可证第 13 条。自托管修改版本时，请向远程交互用户提供获取
+该运行版本相应源码的方式。
+
+Vben 上游代码保留其 MIT 许可证及版权声明；Xray-core 使用 MPL-2.0，
+其他第三方依赖按各自许可证使用。来源和适用边界见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和
+[frontend/UPSTREAM.md](frontend/UPSTREAM.md)。仓库开源不代表生产部署或真实云验收完成，
+当前能力与限制仍以本页当前状态和验收记录为准。

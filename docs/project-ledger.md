@@ -8853,3 +8853,11 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - `go mod verify`、`gofmt -l`、`go vet -p 4 ./...`、65 个源码包编译及带前端嵌入的 `go build -trimpath` 均退出 0。最终登记包 `go test -race -p 3 -count=10 ./internal/lightsail/registry` 退出 0。原有生产依赖边界核对退出 0，面板保留 AWS 只读适配，未纳入 AWS 写适配器、旧协调器或滚动重启。来源校验及边界核对 2,218 个上游文件并退出 0，构建上下文探针核对新文件与排除目录。来源校验和导出脚本的 16 项合成测试通过。
 - 全历史脱敏扫描对 180 个既有提交退出 1，报告 272 个历史命中。首轮本次差异扫描将测试幂等键报为 `generic-api-key`，更换清晰可辨的测试字面值后 Gitleaks 8.30.1 脱敏差异扫描退出 0，无命中。锁文件、原始导入清单、GitHub 工作流和空白检查退出 0。
 - 本地源码和 Fake AWS 验证通过。实际 AWS、独立 PostgreSQL、代理数据面和生产未运行。本轮只提交本地 `main`，远端检查未触发。回退使用本次提交的反向提交，保留现有数据库和计费、清理、云端操作证据。
+
+## 2026-12-12T14:46:04+08:00 — Python v0.14.12 源码回退与地址池验收
+
+- 用户要求回退到 Python 并调整地址池页面，而后要求合入 GitHub 主分支。以历史 `ad90a0f4` 恢复 Django 和 Vue/Vben、依赖锁和项目许可。地址池沿用现有 Python 规则，增加地区表、调度设置和只读 Lightsail 状态。单行配额变更前读取最新数据，保留其他地区配额；现有后台接口无版本条件更新。
+- 为适配 GitHub 变更文件接口，将 #5 限定为 Python 与地址池切换，并在 `internal/` 保留尚待单独清理的非运行 Go 文件及原 GPLv3 许可。Python 自有源码恢复历史 AGPL-3.0-only，Vben 保留 MIT。无运行切换、数据库迁移、云操作、发版或部署。
+- `git diff --check`、`bash scripts/check-boundary.sh`、`actionlint` 和脱敏 Gitleaks 退出 0。`uv lock --check --offline` 核对根和后端，`pnpm install --offline --frozen-lockfile --lockfile-only --ignore-scripts` 核对前端 33 个工作区，均退出 0。Python 21 项无服务测试、5 项启动器测试及内存 SQLite 下 Django 系统、健康与认证路由核验通过。
+- 地址池与路由聚焦 Vitest 14 项、`pnpm run typecheck`、ESLint、Vite 生产构建及模拟 Chromium 桌面和 390 px 移动检查通过。回退基线的全量 Vue 本机复跑曾有 116 项通过、2 项失败，分别是导航断言和云账号表单超时。GitHub 源码 CI 48942340698 和 48942739454 的 Python 与 Vue 作业均通过。真实数据库、生产运行、浏览器端到端和云操作均未执行。
+- 先经独立 Codex 复审，再等待 GitHub 必需 PR Agent 检查。源码如需反向回退，应按后续合并顺序反向提交，保留历史审计及所有运行数据。
