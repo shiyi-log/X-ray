@@ -57,10 +57,5 @@ export const authApi = {
       challenge_id: challengeId,
       code,
     }),
-  recovery: (challengeId: string, code: string) =>
-    post<AuthenticatedSession>('/api/v1/auth/recovery-code', {
-      challenge_id: challengeId,
-      code,
-    }),
   logout: () => post<{ authenticated: false }>('/api/v1/auth/logout', {}),
 };

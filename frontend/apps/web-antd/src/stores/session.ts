@@ -94,12 +94,6 @@ export const useSessionStore = defineStore('session', {
       this.clearSensitive();
       return result;
     },
-    async useRecoveryCode(code: string) {
-      const result = await authApi.recovery(this.sensitive.challengeId, code);
-      this.applySession(result);
-      this.clearSensitive();
-      return result;
-    },
     async logout() {
       try {
         await authApi.logout();

@@ -20,7 +20,7 @@ const { isDark } = usePreferences();
       <div class="xray-auth__statement">
         <p class="xray-auth__eyebrow">管理控制面 · 安全会话</p>
         <h1>管理员控制面<br />安全访问入口</h1>
-        <p>使用密码登录。验证器由你选择绑定，绑定后可使用动态验证码或恢复码完成登录。</p>
+        <p>可在系统设置中绑定验证器。绑定后，登录时需输入验证器生成的动态验证码。</p>
       </div>
 
       <div class="xray-auth__facts" aria-label="会话与操作保护">
