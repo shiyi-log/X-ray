@@ -887,6 +887,19 @@ export interface components {
             /** @enum {string} */
             readonly region: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
         };
+        readonly NodePoolPatchRequest: {
+            readonly allocations?: readonly components["schemas"]["NodePoolAllocationInput"][];
+            readonly allow_create?: boolean;
+            /** @description Previous allocation snapshot. Requires allocations. */
+            readonly expected_allocations?: readonly {
+                readonly quota: number;
+                readonly region: string;
+                readonly used: number;
+            }[];
+            readonly quota?: number;
+            /** @enum {string} */
+            readonly region?: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
+        };
         readonly NodePoolSyncSetting: {
             readonly creation_templates: readonly components["schemas"]["NodePoolCreationTemplate"][];
             readonly enabled: boolean;
@@ -899,6 +912,8 @@ export interface components {
         readonly NodePoolWriteRequest: {
             readonly allocations?: readonly components["schemas"]["NodePoolAllocationInput"][];
             readonly allow_create?: boolean;
+            /** @description When true, a pool that already exists causes a conflict. */
+            readonly create_only?: boolean;
             readonly quota?: number;
             /** @enum {string} */
             readonly region?: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
@@ -999,6 +1014,9 @@ export interface components {
             readonly page: number;
             readonly page_size: number;
             readonly total: number;
+        } & {
+            /** @description Supports allocation snapshots and create-only requests. */
+            readonly allocation_write_guard?: boolean;
         };
         readonly PaginatedOperationList: {
             readonly items: readonly components["schemas"]["Operation"][];
@@ -2275,7 +2293,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description Node pool already exists */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2346,7 +2364,7 @@ export interface operations {
         };
         readonly requestBody: {
             readonly content: {
-                readonly "application/json": components["schemas"]["GenericObject"];
+                readonly "application/json": components["schemas"]["NodePoolPatchRequest"];
             };
         };
         readonly responses: {
@@ -2377,7 +2395,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description Node pool allocations changed */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;

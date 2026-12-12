@@ -48,7 +48,7 @@ describe('subscription sensitive actions and link entry', () => {
       expect(wrapper.findAll('table')).toHaveLength(1);
       expect(wrapper.get('table').text()).toContain('phone');
       expect(wrapper.get('table').text()).toContain('tablet');
-      expect(wrapper.get('table').text()).toContain('未签发');
+      expect(wrapper.get(`tr[data-row-key="${profile.id}"]`).text()).toContain('未签发');
       expect(wrapper.text()).not.toContain('当前没有已签发的 Token');
       await wrapper.get('input[aria-label="搜索订阅名称"]').setValue('tablet');
       await wrapper.get('.ant-input-search-button').trigger('click');
@@ -88,6 +88,84 @@ describe('subscription sensitive actions and link entry', () => {
       expect(profilePages).toEqual([1, 2]);
     } finally { wrapper.unmount(); }
   });
+
+  it('keeps a record seen on an issued page out of a stale pending snapshot on later pages', async () => {
+    const issued = Array.from({ length: 25 }, (_, idx) => ({
+      ...subscription, id: `sub-${idx}`, profile_id: `linked-${idx}`, profile_name: `phone-${idx}`,
+    }));
+    const staleProfile = { ...profile, id: 'linked-0', name: 'phone-0' };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'https://example.test');
+      const current = Number(url.searchParams.get('page') || 1);
+      if (url.pathname === '/api/v1/access-profiles/') return response(page([staleProfile, profile]));
+      return response({ items: current === 1 ? issued : [], total: issued.length, page: current, page_size: 25 });
+    }));
+    const wrapper = mountList();
+
+    try {
+      await flushPromises();
+      expect(wrapper.get('tr[data-row-key="linked-0"]').text()).toContain('Token #1');
+      expect(wrapper.text()).toContain('共 26 条记录');
+      await wrapper.get('.ant-pagination-item-2').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('tr[data-row-key="linked-0"]').exists()).toBe(false);
+      expect(wrapper.get(`tr[data-row-key="${profile.id}"]`).text()).toContain('未签发');
+      expect(wrapper.text()).toContain('共 26 条记录');
+    } finally { wrapper.unmount(); }
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'keeps issued records available after the page split changes and the pending refresh reports %s',
+    async (refresh) => {
+      const issued = Array.from({ length: 25 }, (_, idx) => ({
+        ...subscription, id: `sub-${idx}`, profile_id: `linked-${idx}`, profile_name: `phone-${idx}`,
+      }));
+      const promoted = { ...profile, id: 'promoted', name: 'aardvark' };
+      const promotedSubscription = {
+        ...subscription, id: 'sub-promoted', profile_id: promoted.id, profile_name: promoted.name,
+      };
+      let promotedByAnotherSession = false;
+      let profileRequests = 0;
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'https://example.test');
+        if (url.pathname === '/api/v1/access-profiles/') {
+          profileRequests += 1;
+          if (promotedByAnotherSession && refresh === 'failure') {
+            return response({ code: 'REQUEST_FAILED', message: '读取失败' }, 500);
+          }
+          return response(page([
+            promotedByAnotherSession ? { ...promoted, subscription_id: promotedSubscription.id } : promoted,
+            profile,
+          ]));
+        }
+        const current = Number(url.searchParams.get('page') || 1);
+        const allIssued = promotedByAnotherSession ? [promotedSubscription, ...issued] : issued;
+        return response({
+          items: allIssued.slice((current - 1) * 25, current * 25),
+          total: allIssued.length, page: current, page_size: 25,
+        });
+      }));
+      const wrapper = mountList();
+
+      try {
+        await flushPromises();
+        expect(profileRequests).toBe(1);
+        promotedByAnotherSession = true;
+        await wrapper.get('.ant-pagination-item-2').trigger('click');
+        await flushPromises();
+        expect(wrapper.get('tr[data-row-key="linked-24"]').text()).toContain('Token #1');
+        expect(wrapper.find('tr[data-row-key="promoted"]').exists()).toBe(false);
+        expect(profileRequests).toBe(2);
+        if (refresh === 'failure') {
+          expect(wrapper.text()).toContain('待签发记录加载失败');
+          expect(button(wrapper, '订阅链接').attributes('disabled')).toBeUndefined();
+        } else {
+          expect(wrapper.get(`tr[data-row-key="${profile.id}"]`).text()).toContain('未签发');
+          expect(wrapper.text()).toContain('共 27 条记录');
+        }
+      } finally { wrapper.unmount(); }
+    },
+  );
 
   it('uses a single focused empty state for an empty subscription pool', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(page([]))));

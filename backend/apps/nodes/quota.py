@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from django.db import transaction
-from django.db.models import Count
+from django.db import connection, transaction
+from django.db.models import Count, F
 
 from common.errors import DomainError
 from common.regions import is_supported_region, normalize_region
@@ -146,7 +146,36 @@ def set_quota(pool_id: UUID, quota: int) -> NodePool:
         return pool
 
 
-def set_allocations(pool_id: UUID, raw_allocations: object) -> NodePool:
+def node_pool_changed() -> DomainError:
+    return DomainError(
+        "NODE_POOL_CHANGED", "地区配置或占用台数已变化，请重新读取后保存。", status_code=409
+    )
+
+
+def parse_allocation_snapshot(raw: object) -> dict[str, tuple[int, int]]:
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("expected_allocations must be a non-empty list")
+    snapshot = {}
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != {"region", "quota", "used"}:
+            raise ValueError("expected_allocations entries require region, quota and used")
+        region, quota, used = item["region"], item["quota"], item["used"]
+        if not isinstance(region, str) or not region.strip():
+            raise ValueError("expected_allocations regions must be non-empty strings")
+        region = normalize_region(region)
+        invalid_counts = any(type(value) is not int or value < 0 for value in (quota, used))
+        if region in snapshot or invalid_counts:
+            raise ValueError("expected_allocations requires unique regions and non-negative counts")
+        snapshot[region] = (quota, used)
+    return snapshot
+
+
+def set_allocations(
+    pool_id: UUID,
+    raw_allocations: object,
+    *,
+    expected_allocations: dict[str, tuple[int, int]] | None = None,
+) -> NodePool:
     """Replace desired regional quotas; automation reconciles any overage."""
 
     if not isinstance(raw_allocations, list) or not raw_allocations:
@@ -166,6 +195,9 @@ def set_allocations(pool_id: UUID, raw_allocations: object) -> NodePool:
         parsed.append((region, quota))
 
     with transaction.atomic():
+        if expected_allocations is not None and connection.vendor == "sqlite":
+            # SQLite 的行锁不可用，先取得写锁再读取及校验快照。
+            NodePool.objects.filter(pk=pool_id).update(updated_at=F("updated_at"))
         pool = NodePool.objects.select_for_update().get(pk=pool_id)
         current = dict(
             ManagedNode.objects.filter(pool=pool, consumes_quota=True)
@@ -177,6 +209,15 @@ def set_allocations(pool_id: UUID, raw_allocations: object) -> NodePool:
             item.region: item
             for item in pool.region_allocations.select_for_update()
         }
+        if expected_allocations is not None:
+            quotas = (
+                {region: item.quota for region, item in existing.items()}
+                if existing
+                else {normalize_region(pool.region): max(int(pool.quota or 1), 1)}
+            )
+            snapshot = {region: (quota, current.get(region, 0)) for region, quota in quotas.items()}
+            if snapshot != expected_allocations:
+                raise node_pool_changed()
         for region, _quota in parsed:
             if (
                 not is_supported_region(region)

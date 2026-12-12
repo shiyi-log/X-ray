@@ -97,6 +97,8 @@ def paginated_response(
     request,
     values: Iterable,
     serializer: Callable[[object], dict],
+    *,
+    extra: dict | None = None,
 ) -> JsonResponse:
     try:
         page = max(1, int(request.GET.get("page", "1")))
@@ -118,5 +120,6 @@ def paginated_response(
             "total": total,
             "page": page,
             "page_size": page_size,
+            **(extra or {}),
         }
     )

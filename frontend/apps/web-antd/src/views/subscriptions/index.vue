@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { Ellipsis, KeyRound, Plus, RefreshCw, Settings2, ShieldX } from 'lucide-vue-next';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -44,9 +44,13 @@ type PoolRow = { id: string; name: string } & (
 const page = ref(1);
 const search = ref('');
 const query = ref('');
-const { data, loading, error, reload } = useResource(
-  () => resourcesApi.subscriptions(page.value, query.value),
-);
+// 待签发快照可能滞后，已在其他页确认签发的记录也应过滤。
+const issuedProfileIds = reactive(new Set<string>());
+const { data, loading, error, reload } = useResource(async () => {
+  const result = await resourcesApi.subscriptions(page.value, query.value);
+  for (const item of result.items) issuedProfileIds.add(item.profile_id);
+  return result;
+});
 const {
   data: pending,
   loading: profilesLoading,
@@ -58,9 +62,8 @@ const poolError = computed(() => error.value || (data.value?.total ? '' : profil
 const matchingPending = computed(() => {
   if (profilesError.value) return [];
   const normalized = query.value.toLowerCase();
-  const issuedIds = new Set(data.value?.items.map((item) => item.profile_id));
   return (pending.value || []).filter((profile) =>
-    !issuedIds.has(profile.id) && profile.name.toLowerCase().includes(normalized));
+    !issuedProfileIds.has(profile.id) && profile.name.toLowerCase().includes(normalized));
 });
 const pageSize = computed(() => data.value?.page_size || 25);
 const poolTotal = computed(() => (data.value?.total || 0) + matchingPending.value.length);
@@ -89,8 +92,7 @@ async function loadPendingProfiles(): Promise<AccessProfile[]> {
   return [...profiles.values()].filter((profile) => !profile.subscription_id);
 }
 
-async function refreshPool() {
-  await Promise.all([reload(), reloadProfiles()]);
+async function clampPoolPage() {
   if (poolError.value) return;
   const lastPage = Math.max(1, Math.ceil(poolTotal.value / pageSize.value));
   if (page.value > lastPage) {
@@ -99,14 +101,24 @@ async function refreshPool() {
   }
 }
 
+async function refreshPool() {
+  await Promise.all([reload(), reloadProfiles()]);
+  await clampPoolPage();
+}
+
 function closeEditor() {
   editorOpen.value = false;
   void refreshPool();
 }
 
-function pageChanged(value: {current?: number}) {
+async function pageChanged(value: {current?: number}) {
+  const previousIssuedTotal = data.value?.total;
   page.value = value.current || 1;
-  void reload();
+  await reload();
+  if (!error.value && data.value?.total !== previousIssuedTotal) {
+    await reloadProfiles();
+  }
+  await clampPoolPage();
 }
 
 function searchSubscriptions(value: string) {

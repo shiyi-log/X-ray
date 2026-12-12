@@ -91,6 +91,10 @@ class TokenService:
                         "订阅令牌已交付；请显式轮换",
                         status_code=409,
                     )
+                if profile.publishing_frozen:
+                    raise DomainError(
+                        "SUBSCRIPTION_PUBLISHING_FROZEN", "订阅发布已冻结", status_code=409
+                    )
                 if RevocationTombstone.objects.filter(token_digest=digest).exists():
                     raise DomainError(
                         "SECRET_ALREADY_DELIVERED",

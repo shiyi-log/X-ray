@@ -241,15 +241,17 @@ export const resourcesApi = {
     apiRequest<CloudAccount>(`/api/v1/cloud-accounts/${id}/draft-credentials/`, json('PATCH', payload)),
   capabilities: (id: string) =>
     apiRequest<{ items: Capability[] }>(`/api/v1/cloud-accounts/${id}/capabilities/`),
-  nodePools: () => apiRequest<Page<NodePool>>('/api/v1/node-pools/'),
+  nodePools: () => apiRequest<Page<NodePool> & { allocation_write_guard?: boolean }>('/api/v1/node-pools/'),
   createNodePool: (payload: {
     allocations: { region: string; quota: number }[];
     allow_create?: boolean;
+    create_only?: boolean;
   }) =>
     apiRequest<NodePool>('/api/v1/node-pools/', json('POST', payload)),
   updateNodePool: (id: string, payload: {
     allocations?: { region: string; quota: number }[];
     allow_create?: boolean;
+    expected_allocations?: { region: string; quota: number; used: number }[];
   }) =>
     apiRequest<NodePool>(`/api/v1/node-pools/${id}/`, json('PATCH', payload)),
   nodes: (page = 1, pageSize = 25) =>

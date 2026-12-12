@@ -90,7 +90,8 @@ async function save() {
   saving.value = true;
   error.value = '';
   try {
-    const latest = (await resourcesApi.nodePools()).items[0] ?? null;
+    const { items, allocation_write_guard: guarded } = await resourcesApi.nodePools();
+    const latest = items[0] ?? null;
     const current = new Map(poolAllocations(latest).map((item) => [item.region, item]));
     if (latest?.id !== originalPoolId.value || changed.some((region) => {
       const previous = original.value.get(region);
@@ -113,9 +114,17 @@ async function save() {
     }
 
     const allocations = [...merged].map(([region, quota]) => ({ region, quota }));
+    const expectedAllocations = [...current.values()]
+      .map(({ region, quota, used = 0 }) => ({ region, quota, used }));
     const saved = latest
-      ? await resourcesApi.updateNodePool(latest.id, { allocations })
-      : await resourcesApi.createNodePool({ allocations });
+      ? await resourcesApi.updateNodePool(latest.id, {
+          allocations,
+          ...(guarded === true && { expected_allocations: expectedAllocations }),
+        })
+      : await resourcesApi.createNodePool({
+          allocations,
+          ...(guarded === true && { create_only: true }),
+        });
     emit('saved', saved);
     emit('update:open', false);
   } catch (caught) {

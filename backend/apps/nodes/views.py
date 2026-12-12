@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 
 from apps.operations.models import Operation
@@ -12,7 +12,14 @@ from common.errors import DomainError
 from common.regions import normalize_region
 
 from .models import ManagedNode, NodePool
-from .quota import reserve_node, set_allocations, set_allow_create, set_quota
+from .quota import (
+    node_pool_changed,
+    parse_allocation_snapshot,
+    reserve_node,
+    set_allocations,
+    set_allow_create,
+    set_quota,
+)
 from .serializers import node_pool_representation, node_representation, with_node_traffic
 
 
@@ -52,12 +59,18 @@ def _node_delete_snapshot(node: ManagedNode) -> dict:
 def pool_collection(request):
     if request.method == "GET":
         return paginated_response(
-            request, NodePool.objects.filter(singleton_key=1), node_pool_representation
+            request,
+            NodePool.objects.filter(singleton_key=1),
+            node_pool_representation,
+            extra={"allocation_write_guard": True},
         )
     payload = json_payload(request)
     allow_create = payload.get("allow_create", True)
+    create_only = payload.get("create_only", False)
     if not isinstance(allow_create, bool):
         raise ValueError("allow_create must be a boolean")
+    if not isinstance(create_only, bool):
+        raise ValueError("create_only must be a boolean")
     raw_allocations = payload.get("allocations")
     if raw_allocations is None:
         region = normalize_region(payload.get("region"))
@@ -75,14 +88,20 @@ def pool_collection(request):
         raise ValueError("allocation quota must be at least 0")
     created = False
     with transaction.atomic():
-        pool = NodePool.objects.filter(singleton_key=1).first()
+        pool = None if create_only else NodePool.objects.filter(singleton_key=1).first()
         if pool is None:
-            pool = NodePool.objects.create(
-                name="IP",
-                region=normalize_region(allocations[0].get("region")),
-                quota=sum(int(item.get("quota", 0)) for item in allocations),
-                allow_create=allow_create,
-            )
+            try:
+                with transaction.atomic():
+                    pool = NodePool.objects.create(
+                        name="IP",
+                        region=normalize_region(allocations[0].get("region")),
+                        quota=sum(int(item.get("quota", 0)) for item in allocations),
+                        allow_create=allow_create,
+                    )
+            except IntegrityError as exc:
+                if create_only and NodePool.objects.filter(singleton_key=1).exists():
+                    raise node_pool_changed() from exc
+                raise
             created = True
         set_allocations(pool.pk, allocations)
         if "allow_create" in payload and not created:
@@ -97,37 +116,46 @@ def pool_detail(request, pool_id):
     if request.method == "GET":
         return JsonResponse(node_pool_representation(pool))
     payload = json_payload(request)
-    unknown = set(payload) - {"region", "quota", "allocations", "allow_create"}
+    unknown = set(payload) - {
+        "region", "quota", "allocations", "allow_create", "expected_allocations"
+    }
     if unknown:
         raise ValueError(f"unsupported fields: {sorted(unknown)}")
     if "allow_create" in payload and not isinstance(payload["allow_create"], bool):
         raise ValueError("allow_create must be a boolean")
-    if "allocations" in payload:
-        pool = set_allocations(pool.pk, payload["allocations"])
-    elif "quota" in payload:
-        pool = set_quota(pool.pk, int(payload["quota"]))
-    if "region" in payload and "allocations" not in payload:
-        region = normalize_region(payload["region"])
-        current = list(pool.region_allocations.all())
-        if len(current) > 1:
-            raise DomainError(
-                "MULTI_REGION_ALLOCATION_REQUIRED",
-                "多地区节点池必须通过 allocations 调整地区",
-                status_code=400,
+    expected = None
+    if "expected_allocations" in payload:
+        if "allocations" not in payload:
+            raise ValueError("expected_allocations requires allocations")
+        expected = parse_allocation_snapshot(payload["expected_allocations"])
+    with transaction.atomic():
+        if "allocations" in payload:
+            pool = set_allocations(
+                pool.pk, payload["allocations"], expected_allocations=expected
             )
-        current_quota = current[0].quota if current else pool.quota
-        if region != pool.region and pool.nodes.filter(consumes_quota=True).exists():
-            raise DomainError(
-                "POOL_REGION_IN_USE",
-                "节点池已有占用中的节点，不能更改地区",
-                status_code=409,
-            )
-        set_allocations(pool.pk, [{"region": region, "quota": current_quota}])
+        elif "quota" in payload:
+            pool = set_quota(pool.pk, int(payload["quota"]))
+        if "region" in payload and "allocations" not in payload:
+            region = normalize_region(payload["region"])
+            current = list(pool.region_allocations.all())
+            if len(current) > 1:
+                raise DomainError(
+                    "MULTI_REGION_ALLOCATION_REQUIRED",
+                    "多地区节点池必须通过 allocations 调整地区",
+                    status_code=400,
+                )
+            current_quota = current[0].quota if current else pool.quota
+            if region != pool.region and pool.nodes.filter(consumes_quota=True).exists():
+                raise DomainError(
+                    "POOL_REGION_IN_USE",
+                    "节点池已有占用中的节点，不能更改地区",
+                    status_code=409,
+                )
+            pool = set_allocations(pool.pk, [{"region": region, "quota": current_quota}])
+        if "allow_create" in payload:
+            pool = set_allow_create(pool.pk, payload["allow_create"])
         pool.refresh_from_db()
-    if "allow_create" in payload:
-        pool = set_allow_create(pool.pk, payload["allow_create"])
-    pool.refresh_from_db()
-    return JsonResponse(node_pool_representation(pool))
+        return JsonResponse(node_pool_representation(pool))
 
 
 @admin_endpoint("GET", "POST")

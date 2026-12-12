@@ -262,6 +262,63 @@ def test_issue_publishes_an_existing_profile_with_ready_credentials(
 
 
 @pytest.mark.django_db
+def test_frozen_profile_cannot_issue_even_when_node_sync_would_be_queued(
+    ready_node, authenticated
+):
+    client, _admin = authenticated
+    NodeProtocol.objects.create(node=ready_node, protocol="vless", port=18448)
+    profile = AccessProfile.objects.create(name="frozen-profile", publishing_frozen=True)
+
+    response = write(client, f"/api/v1/access-profiles/{profile.pk}/subscription/", {})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "SUBSCRIPTION_PUBLISHING_FROZEN"
+    assert not Subscription.objects.filter(profile=profile).exists()
+    assert not profile.node_credentials.exists()
+    assert not Operation.objects.filter(kind="node.access_sync", target_id=ready_node.pk).exists()
+
+
+@pytest.mark.django_db
+def test_publication_precondition_failure_does_not_deliver_an_unusable_token(
+    authenticated, monkeypatch
+):
+    from apps.subscriptions.models import SecretDeliveryReceipt
+    from common.errors import DomainError
+
+    client, _admin = authenticated
+    key = uuid4()
+
+    def fail(_subscription_id):
+        raise DomainError("SUBSCRIPTION_TOKEN_INACTIVE", "订阅令牌不是活动状态", status_code=409)
+
+    monkeypatch.setattr(Publisher, "publish", fail)
+    response = write(client, "/api/v1/subscriptions/", {"name": "publication-failed"}, key)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "SUBSCRIPTION_TOKEN_INACTIVE"
+    assert "token" not in response.json()
+    assert not AccessProfile.objects.filter(name="publication-failed").exists()
+    assert not SecretDeliveryReceipt.objects.exists()
+    assert not SubscriptionMutation.objects.filter(pk=key).exists()
+
+
+@pytest.mark.django_db
+def test_rotation_response_omits_revision_even_for_a_published_subscription(
+    publishable_subscription, authenticated
+):
+    _issued, subscription, _node, _credential = publishable_subscription
+    client, _admin = authenticated
+    Publisher.publish(subscription.pk)
+    assert client.get(f"/api/v1/subscriptions/{subscription.pk}/").json()["current_revision"] == 1
+
+    response = write(client, f"/api/v1/subscriptions/{subscription.pk}/rotate/", {})
+
+    assert response.status_code == 201
+    assert response["Cache-Control"] == "no-store"
+    assert "published_revision" not in response.json()
+
+
+@pytest.mark.django_db
 def test_issue_rolls_back_token_when_default_protocol_assignment_fails(authenticated, monkeypatch):
     from apps.subscriptions.delivery import DeliveryService
     from apps.subscriptions.models import SecretDeliveryReceipt, Subscription, SubscriptionToken

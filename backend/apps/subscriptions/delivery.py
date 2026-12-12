@@ -30,7 +30,8 @@ class DeliveryService:
 
                 sync_operations = AccessService.assign(profile_id, protocol_ids=None, admin=admin)
                 # 新凭据由访问同步下发，节点通过探测后会自动发布。
-                # 已有凭据通过校验的历史配置可在本次请求内发布。
+                # 无下发任务时，可能已有就绪凭据，也可能没有可分配协议。
+                # 只有缺少可发布端点允许等待，其余发布错误应回滚本次签发。
                 if not sync_operations:
                     try:
                         Publisher.publish(issued.subscription_id)

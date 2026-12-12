@@ -26,17 +26,23 @@ def node_delete_snapshot(node: ManagedNode) -> dict:
 
 
 def has_confirmed_instance_resource(node: ManagedNode) -> bool:
-    return NodeResource.objects.filter(
-        node=node,
-        kind="instance",
-        external_id=node.external_id,
-        ownership_tags__contains={
-            "xray-manager": "true",
-            "xray-node": str(node.pk),
-            "xray-operation": str(node.operation_key),
-        },
-        cost_status="ACTIVE",
-    ).exists()
+    # 按唯一资源读取标签，在 SQLite 上也能严格区分字符串和布尔值。
+    tags = (
+        NodeResource.objects.filter(
+            node=node,
+            kind="instance",
+            external_id=node.external_id,
+            cost_status="ACTIVE",
+        )
+        .values_list("ownership_tags", flat=True)
+        .first()
+    )
+    return (
+        isinstance(tags, dict)
+        and tags.get("xray-manager") == "true"
+        and tags.get("xray-node") == str(node.pk)
+        and tags.get("xray-operation") == str(node.operation_key)
+    )
 
 
 @transaction.atomic

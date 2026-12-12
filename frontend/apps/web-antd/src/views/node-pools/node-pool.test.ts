@@ -1,5 +1,6 @@
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 
+import { ApiError } from '@/api/request';
 import {
   resourcesApi,
   SUPPORTED_REGIONS,
@@ -46,7 +47,7 @@ describe('node pool region allocation', () => {
   it('edits only configured targets and preserves historical and hidden zero allocations', async () => {
     expect(SUPPORTED_REGIONS).toContain('eu-west-1');
 
-    const page: Page<NodePool> = {
+    const page: Page<NodePool> & { allocation_write_guard: boolean } = {
       items: [{
         id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 3,
         allow_create: false,
@@ -58,6 +59,7 @@ describe('node pool region allocation', () => {
           { region: 'eu-west-1', quota: 0, used: 0, available: 0 },
         ],
       }],
+      allocation_write_guard: true,
       total: 1,
       page: 1,
       page_size: 20,
@@ -95,6 +97,11 @@ describe('node pool region allocation', () => {
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(updatePool).toHaveBeenCalledTimes(1));
       expect(updatePool).toHaveBeenCalledWith('pool-1', {
+        expected_allocations: [
+          { region: 'ap-southeast-1', quota: 2, used: 1 },
+          { region: 'af-south-1', quota: 2, used: 1 },
+          { region: 'eu-west-1', quota: 0, used: 0 },
+        ],
         allocations: [
           { region: 'ap-southeast-1', quota: 4 },
           { region: 'af-south-1', quota: 2 },
@@ -108,7 +115,7 @@ describe('node pool region allocation', () => {
   });
 
   it('creates the single pool only when no configuration exists', async () => {
-    const emptyPage: Page<NodePool> = { items: [], total: 0, page: 1, page_size: 20 };
+    const emptyPage = { items: [], total: 0, page: 1, page_size: 20, allocation_write_guard: true };
     vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue(emptyPage);
     const createPool = vi.spyOn(resourcesApi, 'createNodePool').mockResolvedValue({
       id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 3,
@@ -135,6 +142,7 @@ describe('node pool region allocation', () => {
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(createPool).toHaveBeenCalledTimes(1));
       expect(createPool).toHaveBeenCalledWith({
+        create_only: true,
         allocations: [{ region: 'ap-southeast-1', quota: 3 }],
       });
       expect(updatePool).not.toHaveBeenCalled();
@@ -173,6 +181,9 @@ describe('node pool region allocation', () => {
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(dialog.text()).toContain('暂时无法保存'));
       expect((dialog.get('[aria-label="us-east-1目标台数"]').element as HTMLInputElement).value).toBe('2');
+      expect(updatePool).toHaveBeenCalledExactlyOnceWith('pool-1', {
+        allocations: [{ region: 'us-east-1', quota: 2 }],
+      });
       expect(pools).toHaveBeenCalledTimes(2);
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(pools).toHaveBeenCalledTimes(3));
@@ -264,7 +275,7 @@ describe('node pool region allocation', () => {
       ],
     };
     vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
-      items: [pool], total: 1, page: 1, page_size: 20,
+      items: [pool], total: 1, page: 1, page_size: 20, allocation_write_guard: true,
     });
     const update = vi.spyOn(resourcesApi, 'updateNodePool').mockResolvedValue({
       ...pool, allocations: [pool.allocations![0]!],
@@ -280,6 +291,10 @@ describe('node pool region allocation', () => {
       expect(update).not.toHaveBeenCalled();
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(update).toHaveBeenCalledWith('pool-1', {
+        expected_allocations: [
+          { region: 'ap-southeast-1', quota: 2, used: 1 },
+          { region: 'us-east-1', quota: 1, used: 0 },
+        ],
         allocations: [{ region: 'ap-southeast-1', quota: 2 }],
       }));
       await flushPromises();
@@ -298,7 +313,7 @@ describe('node pool region allocation', () => {
         { region: 'us-east-1', quota: 1, used: 0, available: 1 },
       ],
     };
-    const page = { items: [pool], total: 1, page: 1, page_size: 20 };
+    const page = { items: [pool], total: 1, page: 1, page_size: 20, allocation_write_guard: true };
     const latest: NodePool = {
       ...pool, quota: 7, available: 7,
       allocations: [
@@ -320,6 +335,10 @@ describe('node pool region allocation', () => {
       expect(update).not.toHaveBeenCalled();
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith('pool-1', {
+        expected_allocations: [
+          { region: 'ap-southeast-1', quota: 2, used: 0 },
+          { region: 'us-east-1', quota: 5, used: 0 },
+        ],
         allocations: [
           { region: 'ap-southeast-1', quota: 0 },
           { region: 'us-east-1', quota: 5 },
@@ -360,6 +379,68 @@ describe('node pool region allocation', () => {
       await flushPromises();
       expect(nodePools).toHaveBeenCalledTimes(2);
       expect(update).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not send a save when the current pool was replaced', async () => {
+    const pool: NodePool = {
+      id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 2,
+      allow_create: true, used: 0, available: 2,
+      allocations: [{ region: 'ap-southeast-1', quota: 2, used: 0 }],
+    };
+    const page = { items: [pool], total: 1, page: 1, page_size: 20 };
+    vi.spyOn(resourcesApi, 'nodePools')
+      .mockResolvedValueOnce(page)
+      .mockResolvedValue({ ...page, items: [{ ...pool, id: 'pool-2' }] });
+    const update = vi.spyOn(resourcesApi, 'updateNodePool');
+    const create = vi.spyOn(resourcesApi, 'createNodePool');
+    const wrapper = mount(NodePools, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
+      await flushPromises();
+      const dialog = quantityDialog();
+      const target = dialog.get<HTMLInputElement>('input[aria-label="ap-southeast-1目标台数"]');
+      await target.setValue('4');
+      await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
+      await vi.waitFor(() => expect(dialog.text()).toContain('配置或占用台数已变化'));
+      expect(target.element.value).toBe('4');
+      expect(update).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps the draft when the server detects a change after the latest read', async () => {
+    const pool: NodePool = {
+      id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 2,
+      allow_create: true, used: 0, available: 2,
+      allocations: [{ region: 'ap-southeast-1', quota: 2, used: 0 }],
+    };
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [pool], total: 1, page: 1, page_size: 20, allocation_write_guard: true,
+    });
+    const update = vi.spyOn(resourcesApi, 'updateNodePool').mockRejectedValue(
+      new ApiError(409, { code: 'NODE_POOL_CHANGED', message: '地区配置或占用台数已变化。' }),
+    );
+    const wrapper = mount(NodePools, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
+      await flushPromises();
+      const dialog = quantityDialog();
+      const target = dialog.get<HTMLInputElement>('input[aria-label="ap-southeast-1目标台数"]');
+      await target.setValue('4');
+      await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
+      await vi.waitFor(() => expect(dialog.text()).toContain('地区配置或占用台数已变化'));
+      expect(target.element.value).toBe('4');
+      expect(update).toHaveBeenCalledExactlyOnceWith('pool-1', {
+        allocations: [{ region: 'ap-southeast-1', quota: 4 }],
+        expected_allocations: [{ region: 'ap-southeast-1', quota: 2, used: 0 }],
+      });
     } finally {
       wrapper.unmount();
     }

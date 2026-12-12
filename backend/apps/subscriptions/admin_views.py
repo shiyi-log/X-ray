@@ -33,7 +33,7 @@ def _uuid(value, field: str) -> UUID:
         raise ValueError(f"{field} must be a UUID") from exc
 
 
-def _secret_response(issued, request, *, include_publication=False) -> JsonResponse:
+def _secret_response(issued, request, *, include_revision=False) -> JsonResponse:
     base = getattr(settings, "XRAY_PUBLIC_SUBSCRIPTION_BASE_URL", "") or request.build_absolute_uri(
         "/"
     ).rstrip("/")
@@ -54,7 +54,7 @@ def _secret_response(issued, request, *, include_publication=False) -> JsonRespo
         "url": f"{base}/s/{issued.raw_token}",
         "display_once": True,
     }
-    if include_publication:
+    if include_revision:
         payload["published_revision"] = Subscription.objects.values_list(
             "current_revision__number", flat=True
         ).get(pk=issued.subscription_id)
@@ -64,8 +64,9 @@ def _secret_response(issued, request, *, include_publication=False) -> JsonRespo
     return response
 
 
-def _deliver_once(request, scope, deliver, *, payload=None, include_publication=False):
-    # Store only non-secret delivery metadata. A replay can never recover a token.
+def _deliver_once(request, scope, deliver, *, payload=None, include_revision=False):
+    # 重放只读取 mutation 保存的订阅 ID，不执行 action。
+    # 此时没有明文令牌可交付，返回已交付的冲突响应。
     issued = None
 
     def action():
@@ -79,7 +80,7 @@ def _deliver_once(request, scope, deliver, *, payload=None, include_publication=
             raise DomainError(
                 "SECRET_ALREADY_DELIVERED", "已交付，请使用已保存链接或显式轮换", status_code=409
             )
-        return _secret_response(issued, request, include_publication=include_publication)
+        return _secret_response(issued, request, include_revision=include_revision)
 
 
 def _profile_name(payload):
@@ -130,7 +131,7 @@ def issue(request, profile_id):
         request,
         f"issue:{profile_id}",
         lambda: DeliveryService.issue(profile_id, admin=request.xray_admin),
-        include_publication=True,
+        include_revision=True,
     )
 
 
@@ -158,13 +159,18 @@ def force_revoke(request, profile_id):
     return response
 
 
+@admin_endpoint("GET", "POST")
 def subscription_collection(request):
     if request.method == "POST":
         return _create_subscription(request)
-    return _list_subscriptions(request)
+    values = Subscription.objects.select_related(
+        "pool", "profile", "current_revision"
+    ).order_by("profile__name", "pk")
+    if query := request.GET.get("q", "").strip():
+        values = values.filter(profile__name__icontains=query)
+    return paginated_response(request, values, subscription_representation)
 
 
-@admin_endpoint("POST")
 def _create_subscription(request):
     payload = json_payload(request)
     name = _profile_name(payload)
@@ -178,18 +184,8 @@ def _create_subscription(request):
         "subscription:create",
         create_and_issue,
         payload=payload,
-        include_publication=True,
+        include_revision=True,
     )
-
-
-@admin_endpoint("GET")
-def _list_subscriptions(request):
-    values = Subscription.objects.select_related(
-        "pool", "profile", "current_revision"
-    ).order_by("profile__name", "pk")
-    if query := request.GET.get("q", "").strip():
-        values = values.filter(profile__name__icontains=query)
-    return paginated_response(request, values, subscription_representation)
 
 
 @admin_endpoint("POST", recent=True)

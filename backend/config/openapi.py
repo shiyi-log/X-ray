@@ -330,12 +330,45 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "region": {"type": "string", "enum": list(SUPPORTED_REGIONS)},
                     "quota": {"type": "integer", "minimum": 1},
                     "allow_create": {"type": "boolean"},
+                    "create_only": {
+                        "type": "boolean",
+                        "description": "When true, a pool that already exists causes a conflict.",
+                    },
                 },
                 "anyOf": [
                     {"required": ["allocations"]},
                     {"required": ["region"]},
                     {"required": ["quota"]},
                 ],
+            },
+            "NodePoolPatchRequest": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "allocations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": _ref("NodePoolAllocationInput"),
+                    },
+                    "region": {"type": "string", "enum": list(SUPPORTED_REGIONS)},
+                    "quota": {"type": "integer", "minimum": 1},
+                    "allow_create": {"type": "boolean"},
+                    "expected_allocations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "description": "Previous allocation snapshot. Requires allocations.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["region", "quota", "used"],
+                            "properties": {
+                                "region": {"type": "string"},
+                                "quota": {"type": "integer", "minimum": 0},
+                                "used": {"type": "integer", "minimum": 0},
+                            },
+                        },
+                    },
+                },
             },
             "NodeCreateRequest": {
                 "type": "object",
@@ -799,7 +832,22 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 },
             },
             "PaginatedCloudAccountList": _page_schema("CloudAccount"),
-            "PaginatedNodePoolList": _page_schema("NodePool"),
+            "PaginatedNodePoolList": {
+                "allOf": [
+                    _page_schema("NodePool"),
+                    {
+                        "type": "object",
+                        "properties": {
+                            "allocation_write_guard": {
+                                "type": "boolean",
+                                "description": (
+                                    "Supports allocation snapshots and create-only requests."
+                                ),
+                            },
+                        },
+                    },
+                ],
+            },
             "PaginatedManagedNodeList": _page_schema("ManagedNode"),
             "PaginatedOperationList": _page_schema("Operation"),
             "PaginatedAccessProfileList": _page_schema("AccessProfile"),
@@ -898,6 +946,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 response="NodePool",
                 request="NodePoolWriteRequest",
                 status="201",
+                extra_responses={"409": _response("ApiError", "Node pool already exists")},
             ),
         },
         "/api/v1/node-pools/{pool_id}/": {
@@ -909,8 +958,9 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             "patch": _operation(
                 "node_pools_partial_update",
                 response="NodePool",
-                request="GenericObject",
+                request="NodePoolPatchRequest",
                 parameters=uuid("pool_id"),
+                extra_responses={"409": _response("ApiError", "Node pool allocations changed")},
             ),
         },
         "/api/v1/nodes/": {

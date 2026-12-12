@@ -192,6 +192,29 @@ def _ready_node(node):
     return node
 
 
+@pytest.mark.django_db
+def test_confirmed_instance_requires_exact_ownership_tag_strings(prepared_node):
+    from apps.nodes.automation import has_confirmed_instance_resource
+
+    node, _ = prepared_node
+    _ready_node(node)
+    resource = NodeResource.objects.get(node=node, kind="instance")
+    tags = {**resource.ownership_tags, "extra": "preserved"}
+    resource.ownership_tags = tags
+    resource.save(update_fields=["ownership_tags"])
+    assert has_confirmed_instance_resource(node)
+
+    for invalid_tags in (
+        {**tags, "xray-manager": True},
+        {**tags, "xray-node": str(uuid4())},
+        {key: value for key, value in tags.items() if key != "xray-operation"},
+        [tags],
+    ):
+        resource.ownership_tags = invalid_tags
+        resource.save(update_fields=["ownership_tags"])
+        assert not has_confirmed_instance_resource(node)
+
+
 def _sibling(node, name, region=None):
     sibling = ManagedNode.objects.create(
         pool=node.pool, cloud_account=node.cloud_account,
@@ -805,7 +828,10 @@ def test_pool_sync_does_not_skip_oldest_ineligible_quota_consumer(prepared_node)
 
 
 @pytest.mark.django_db
-def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(prepared_node):
+@pytest.mark.parametrize("scale_up_only", [False, True])
+def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(
+    prepared_node, scale_up_only
+):
     from apps.nodes.tasks import schedule_node_pool_sync
 
     node, operation = prepared_node
@@ -822,14 +848,37 @@ def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(pr
     )
     operation.status = "NEEDS_RECONCILIATION"
     operation.save()
-    first = schedule_node_pool_sync()
+    first = schedule_node_pool_sync(scale_up_only=scale_up_only)
     assert first["created"] == 2
     assert ManagedNode.objects.filter(consumes_quota=True).count() == 3
-    assert Operation.objects.filter(kind="node.create", status="PENDING").count() == 2
+    queued = Operation.objects.filter(kind="node.create", status="PENDING")
+    assert queued.count() == 2
+    assert {op.params.get("automation", {}).get("kind") for op in queued} == {
+        "pool_fill" if scale_up_only else None
+    }
     NodeAutomationSetting.objects.update(pool_sync_last_scheduled_at=None)
-    second = schedule_node_pool_sync()
+    second = schedule_node_pool_sync(scale_up_only=scale_up_only)
     assert second["created"] == 0
     assert ManagedNode.objects.filter(consumes_quota=True).count() == 3
+
+
+@pytest.mark.django_db
+def test_scale_up_only_leaves_over_quota_nodes_untouched(prepared_node):
+    from apps.nodes.tasks import schedule_node_pool_sync
+
+    oldest, _operation = prepared_node
+    _ready_node(oldest)
+    _sibling(oldest, "younger-untouched")
+    set_allocations(oldest.pool_id, [{"region": oldest.region, "quota": 1}])
+    setting = NodeAutomationSetting.objects.create(pool_sync_enabled=True)
+
+    result = schedule_node_pool_sync(scale_up_only=True)
+
+    assert result["created"] == result["deleted"] == 0
+    assert not Operation.objects.filter(kind="node.delete").exists()
+    assert ManagedNode.objects.filter(consumes_quota=True).count() == 2
+    setting.refresh_from_db()
+    assert setting.pool_sync_last_scheduled_at is not None
 
 
 @pytest.mark.django_db

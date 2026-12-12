@@ -150,11 +150,13 @@ def _provider_for_unbound_input(credentials: SecretInput, region: str) -> CloudR
 
 
 def provider_for_input(credentials: SecretInput, region: str) -> CloudReader:
+    """轮换等流程会更新已保存的凭据，使用前必须开启身份校验联网。"""
     _require_identity_network()
     return _provider_for_unbound_input(credentials, region)
 
 
 def verify_input_identity(credentials: SecretInput, region: str) -> AccountIdentity:
+    """手动验证可只读调用官方身份接口。自定义端点仍要求开启联网。"""
     if credentials.provider == "aliyun_swas" and credentials.fields.get("endpoint"):
         _require_identity_network()
     return _provider_for_unbound_input(credentials, region).validate_credentials()

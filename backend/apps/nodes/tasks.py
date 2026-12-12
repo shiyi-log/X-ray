@@ -139,7 +139,7 @@ def _daily_restart_recovery_ready(operation, node) -> bool:
 
 
 @shared_task
-def schedule_node_pool_sync():
+def schedule_node_pool_sync(*, scale_up_only: bool = False):
     """Align quota-consuming node reservations with each desired regional quota."""
     from apps.cloud_accounts.models import CloudAccount
     from apps.identity.models import SuperAdmin
@@ -212,13 +212,19 @@ def schedule_node_pool_sync():
                                 image_id=template["image_id"],
                                 operation_key=uuid4(),
                             )
+                            params = {
+                                "region": node.region,
+                                "account_id": str(node.cloud_account_id),
+                            }
+                            if scale_up_only:
+                                params["automation"] = {
+                                    "kind": "pool_fill",
+                                    "policy_version": setting.policy_version,
+                                }
                             OperationService.submit(
                                 kind="node.create",
                                 target_id=node.pk,
-                                params={
-                                    "region": node.region,
-                                    "account_id": str(node.cloud_account_id),
-                                },
+                                params=params,
                                 key=node.operation_key,
                                 preview_id=None,
                                 admin=admin,
@@ -230,6 +236,8 @@ def schedule_node_pool_sync():
                     created += 1
                 continue
 
+            if scale_up_only:
+                continue
             excess = used - allocation.quota
             if not excess:
                 continue

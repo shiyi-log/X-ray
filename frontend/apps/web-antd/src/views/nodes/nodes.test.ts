@@ -166,7 +166,7 @@ describe('server management', () => {
 
   it('opens the same quantity editor without preallocating other regions', async () => {
     mockNodes();
-    const emptyPools = { items: [], total: 0, page: 1, page_size: 20 };
+    const emptyPools = { items: [], total: 0, page: 1, page_size: 20, allocation_write_guard: true };
     vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue(emptyPools);
     const createPool = vi.spyOn(resourcesApi, 'createNodePool').mockResolvedValue({
       id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 2,
@@ -197,6 +197,7 @@ describe('server management', () => {
       await dialog.get('form').trigger('submit');
       await vi.waitFor(() => expect(createPool).toHaveBeenCalledTimes(1));
       expect(createPool).toHaveBeenCalledWith({
+        create_only: true,
         allocations: [{ region: 'ap-southeast-1', quota: 2 }],
       });
     } finally {
