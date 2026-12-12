@@ -8,7 +8,6 @@ from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import IntegrityError, connections, transaction
-from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
@@ -231,31 +230,10 @@ def _verified_firewall_result(result) -> bool:
 
 
 def _active_subscription_profile_ids() -> list[UUID]:
-    from apps.subscriptions.models import Subscription, SubscriptionToken
+    from apps.subscriptions.policy import assignable_subscriptions
 
-    now = timezone.now()
-    subscriptions = list(
-        Subscription.objects.filter(
-            status="ACTIVE",
-            profile__status="ACTIVE",
-            profile__publishing_frozen=False,
-        )
-        .filter(Q(profile__expires_at__isnull=True) | Q(profile__expires_at__gt=now))
-        .values("id", "profile_id", "token_epoch", "token_digest")
-    )
-    if not subscriptions:
-        return []
-    active_ids = set(
-        SubscriptionToken.objects.filter(
-            subscription_id__in=[item["id"] for item in subscriptions],
-            status="ACTIVE",
-            token_epoch=F("subscription__token_epoch"),
-            token_digest=F("subscription__token_digest"),
-        ).values_list("subscription_id", flat=True)
-    )
-    return sorted(
-        {item["profile_id"] for item in subscriptions if item["id"] in active_ids},
-        key=str,
+    return list(
+        assignable_subscriptions().order_by("profile_id").values_list("profile_id", flat=True)
     )
 
 

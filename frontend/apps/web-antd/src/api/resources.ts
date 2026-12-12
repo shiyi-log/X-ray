@@ -128,15 +128,7 @@ export interface OperationAccepted {
   link_revoked?: boolean;
 }
 
-export interface Capability {
-  name: string;
-  status: 'SUPPORTED' | 'UNSUPPORTED' | 'UNVERIFIED';
-  regions: string[];
-  plans: string[];
-  reason: string;
-  checked_at: string;
-  live_verified: boolean;
-}
+export type Capability = components['schemas']['CloudCapability'];
 
 /** Regions accepted by the node creation API. */
 export const SUPPORTED_REGIONS = [
@@ -239,8 +231,11 @@ export const resourcesApi = {
     ),
   saveDraftCloudAccountCredentials: (id: string, payload: components['schemas']['DraftCloudCredentialsPatch']) =>
     apiRequest<CloudAccount>(`/api/v1/cloud-accounts/${id}/draft-credentials/`, json('PATCH', payload)),
-  capabilities: (id: string) =>
-    apiRequest<{ items: Capability[] }>(`/api/v1/cloud-accounts/${id}/capabilities/`),
+  capabilities: (id: string, region?: string, signal?: AbortSignal) =>
+    apiRequest<{ items: Capability[] }>(
+      `/api/v1/cloud-accounts/${id}/capabilities/${region ? `?region=${encodeURIComponent(region)}` : ''}`,
+      { signal },
+    ),
   nodePools: () => apiRequest<Page<NodePool> & { allocation_write_guard?: boolean }>('/api/v1/node-pools/'),
   createNodePool: (payload: {
     allocations: { region: string; quota: number }[];
@@ -254,8 +249,10 @@ export const resourcesApi = {
     expected_allocations?: { region: string; quota: number; used: number }[];
   }) =>
     apiRequest<NodePool>(`/api/v1/node-pools/${id}/`, json('PATCH', payload)),
-  nodes: (page = 1, pageSize = 25) =>
-    apiRequest<Page<ManagedNode>>(`/api/v1/nodes/?page=${page}&page_size=${pageSize}`),
+  nodes: (page = 1, pageSize = 25, includeMissing?: boolean) =>
+    apiRequest<Page<ManagedNode> & { missing_count?: number }>(
+      `/api/v1/nodes/?page=${page}&page_size=${pageSize}${includeMissing === undefined ? '' : `&include_missing=${includeMissing}`}`,
+    ),
   nodeDetail: (id: string) => apiRequest<ManagedNode>(`/api/v1/nodes/${id}/`),
   refreshNodeStatus: (id: string, idempotencyKey: string = crypto.randomUUID()) =>
     apiRequest<OperationAccepted>(
@@ -277,7 +274,8 @@ export const resourcesApi = {
       '/api/v1/nodes/',
       json('POST', payload, { 'Idempotency-Key': idempotencyKey }),
     ),
-  operations: () => apiRequest<Page<Operation>>('/api/v1/operations/'),
+  operations: (page = 1, pageSize = 25) =>
+    apiRequest<Page<Operation>>(`/api/v1/operations/?page=${page}&page_size=${pageSize}`),
   operation: (id: string) => apiRequest<Operation>(`/api/v1/operations/${id}/`),
   cancelOperation: (id: string) =>
     apiRequest<Operation>(`/api/v1/operations/${id}/cancel/`, json('POST', {})),
@@ -307,7 +305,8 @@ export const resourcesApi = {
   subscriptions: (page = 1, q = '') => apiRequest<Page<Subscription>>(`/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}`),
   createSubscription: (name: string, idempotencyKey: string) =>
     apiRequest<SecretDelivery>('/api/v1/subscriptions/', json('POST', { name }, { 'Idempotency-Key': idempotencyKey })),
-  auditEvents: () => apiRequest<Page<AuditEvent>>('/api/v1/audit-events/'),
+  auditEvents: (page = 1, pageSize = 25) =>
+    apiRequest<Page<AuditEvent>>(`/api/v1/audit-events/?page=${page}&page_size=${pageSize}`),
   createPreview: (payload: Record<string, unknown>) =>
     apiRequest<ActionPreview>('/api/v1/operations/previews/', json('POST', payload)),
   issueSubscription: (profileId: string) =>

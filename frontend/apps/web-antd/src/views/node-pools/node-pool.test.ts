@@ -7,6 +7,7 @@ import {
   type ManagedNode,
   type NodePool,
   type Page,
+  type SystemInfo,
 } from '@/api/resources';
 
 import NodePools from './index.vue';
@@ -232,6 +233,51 @@ describe('node pool region allocation', () => {
       expect(wrapper.text()).not.toContain('SWAS fixture');
       expect(resourcesApi.nodes).toHaveBeenCalledWith(2, 100);
       expect(update).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('云账号已停用时提示替换模板并允许关闭数量对齐', async () => {
+    const defaults = await resourcesApi.system();
+    const enabled: SystemInfo = {
+      ...defaults,
+      node_pool_sync: {
+        ...defaults.node_pool_sync, enabled: true,
+        creation_templates: [{
+          region: 'ap-southeast-1', cloud_account_id: 'account-1', plan_id: 'nano', image_id: 'ubuntu',
+        }],
+      },
+    };
+    vi.mocked(resourcesApi.system).mockResolvedValue(enabled);
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [{
+        id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 1,
+        allow_create: true, used: 0, available: 1,
+      }],
+      total: 1, page: 1, page_size: 20,
+    });
+    vi.mocked(resourcesApi.cloudAccounts).mockResolvedValue({
+      items: [{
+        id: 'account-1', name: '旧账号', provider: 'aws_lightsail', enabled: false,
+        credential_version: 1, external_account_id: 'disabled',
+      }],
+      total: 1, page: 1, page_size: 20,
+    });
+    const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue({
+      ...enabled, node_pool_sync: { ...enabled.node_pool_sync, enabled: false },
+    });
+    const wrapper = mount(NodePools, { global: { stubs: { RouterLink: RouterLinkStub } } });
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('旧账号（已停用）');
+      expect(wrapper.text()).toContain('创建模板的云账号不可用');
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_enabled: false });
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
     } finally {
       wrapper.unmount();
     }

@@ -68,3 +68,9 @@ P6 本地镜像 ID：backend `sha256:c219bc15b6abbe24e40be12aec723d63c5b3183e74b
 合并提交为 `c6a136a19724380484b4c4a810d9ad48e27e174f`。附注标签对象为 `0c4bba332ef5014c1d75b4128a9ef9946f9d163a`，已向 GitHub 发布并验证安装器、清单和 `SHA256SUMS` 的公开下载字节。主分支源码 CI 及验证命令见进度与台账。[正式发布](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.2) · [源码 CI](https://github.com/shiyi-log/X-ray/actions/runs/48960365880)
 
 新增 `cloud_accounts.0003_allow_unverified_accounts`，已在一次性 SQLite 验证旧账号及凭据版本保留。实际运行环境迁移和部署尚未执行。回退参考 `v0.0.1`，保留当前数据库架构、审计和云状态。
+
+## 2026-12-13 · v0.0.4 版本范围与回退
+
+本版改进服务器创建、执行异常后的对账、每日重启、订阅恢复和管理列表，详见 [更新说明](../CHANGELOG.md) 和 [PR #10](https://github.com/shiyi-log/X-ray/pull/10)。交付范围为 GitHub 源码和静态安装器，实际发布状态以 [GitHub 发行页](https://github.com/shiyi-log/X-ray/releases) 为准。
+
+本版没有新增数据库迁移。升级前请核对配额和创建开关，来源不明且尚无写入迹象的旧任务仍可能创建付费实例。应用回退可参考 v0.0.3，保留数据、审计和云操作状态。

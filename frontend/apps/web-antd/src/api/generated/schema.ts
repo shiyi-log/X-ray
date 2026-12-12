@@ -230,6 +230,22 @@ export interface paths {
         readonly patch: operations["cloud_accounts_partial_update"];
         readonly trace?: never;
     };
+    readonly "/api/v1/cloud-accounts/{account_id}/capabilities/": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["cloud_accounts_capabilities_list"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/cloud-accounts/{account_id}/draft-credentials/": {
         readonly parameters: {
             readonly query?: never;
@@ -759,6 +775,24 @@ export interface components {
             readonly enabled?: boolean;
             readonly name?: string;
         };
+        readonly CloudCapability: {
+            /** Format: date */
+            readonly checked_at: string;
+            readonly document_verified: boolean;
+            /** Format: uri */
+            readonly evidence_url: string;
+            readonly live_verified: boolean;
+            readonly name: string;
+            readonly plans: readonly string[];
+            readonly reason: string;
+            readonly regions: readonly string[];
+            /** @enum {string} */
+            readonly status: "SUPPORTED" | "UNSUPPORTED" | "UNVERIFIED";
+            readonly stub_verified: boolean;
+        };
+        readonly CloudCapabilityList: {
+            readonly items: readonly components["schemas"]["CloudCapability"][];
+        };
         /** @description Saves unverified credentials locally without calling the provider. */
         readonly DraftCloudCredentialsPatch: {
             /** @description Partial updates retain omitted or blank fields. Providing both primary keys replaces the stored credential set. */
@@ -1005,6 +1039,8 @@ export interface components {
         };
         readonly PaginatedManagedNodeList: {
             readonly items: readonly components["schemas"]["ManagedNode"][];
+            /** @description 与其他筛选条件匹配的云端缺失实例总数，不受分页和 include_missing 影响。 */
+            readonly missing_count: number;
             readonly page: number;
             readonly page_size: number;
             readonly total: number;
@@ -1527,7 +1563,10 @@ export interface operations {
     };
     readonly audit_events_list: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                readonly page?: number;
+                readonly page_size?: number;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
@@ -2135,6 +2174,67 @@ export interface operations {
             };
         };
     };
+    readonly cloud_accounts_capabilities_list: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description 查询指定地区的云服务能力，每次仅返回该地区的数据。 */
+                readonly region?: string;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly account_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CloudCapabilityList"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 云账号不存在 */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readonly cloud_accounts_save_draft_credentials: {
         readonly parameters: {
             readonly query?: never;
@@ -2408,7 +2508,12 @@ export interface operations {
     };
     readonly nodes_list: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                /** @description 是否包含云端已确认不存在的服务器。 */
+                readonly include_missing?: boolean;
+                readonly page?: number;
+                readonly page_size?: number;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
@@ -2495,7 +2600,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description 创建条件冲突，或同一幂等键的创建参数不同（IDEMPOTENCY_CONFLICT）。 */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2668,7 +2773,10 @@ export interface operations {
     };
     readonly operations_list: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                readonly page?: number;
+                readonly page_size?: number;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;

@@ -18,6 +18,9 @@ describe('总览展示格式', () => {
     expect(auditActionLabel('operation.submit.node.delete')).toBe('提交删除节点');
     expect(auditActionLabel('subscription.management.mutate')).toBe('修改订阅管理');
     expect(targetTypeLabel('node')).toBe('服务器');
+    expect(operationStepLabel('cloud.create.lookup')).toBe('创建前核对实例');
+    expect(operationStepLabel('cloud.create.intent')).toBe('提交创建请求');
+    expect(operationStepLabel('cloud.create.readback')).toBe('核对创建结果');
     expect(operationStepLabel('cloud.refresh')).toBe('读取云端状态');
     expect(operationStepLabel('cloud.delete.read_after_write')).toBe('核对删除结果');
     expect(operationStepLabel('security.apply_config')).toBe('应用安全配置');

@@ -32,6 +32,9 @@ const targetLabels: Record<string, string> = {
 
 const stepLabels: Record<string, string> = {
   'cloud.refresh': '读取云端状态',
+  'cloud.create.lookup': '创建前核对实例',
+  'cloud.create.intent': '提交创建请求',
+  'cloud.create.readback': '核对创建结果',
   'cloud.create': '创建云服务器',
   'cloud.reconcile': '核对云端状态',
   'cloud.start': '启动云服务器',

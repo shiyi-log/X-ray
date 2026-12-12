@@ -245,7 +245,8 @@ def test_reconcile_new_node_assigns_only_live_subscriptions_once(ready_node):
 
 
 @pytest.mark.django_db
-def test_reconcile_skips_expired_profile_with_active_token(ready_node):
+def test_legacy_expiry_does_not_block_bootstrap_or_reconciliation(ready_node):
+    from apps.nodes.bootstrap import _active_subscription_profile_ids
     from apps.subscriptions.access import reconcile_node_for_active_subscriptions
 
     profile = AccessProfile.objects.create(
@@ -269,10 +270,12 @@ def test_reconcile_skips_expired_profile_with_active_token(ready_node):
     NodeProtocol.objects.create(node=node, protocol="vless", port=18445)
     trusted_health(node)
 
+    assert _active_subscription_profile_ids() == [profile.pk]
     result = reconcile_node_for_active_subscriptions(node.pk)
 
-    assert result == {"scheduled": 0, "operation_ids": []}
+    assert result["scheduled"] == 1
+    assert len(result["operation_ids"]) == 1
     assert SubscriptionToken.objects.get(
         subscription_id=issued.subscription_id
     ).status == "ACTIVE"
-    assert not NodeCredential.objects.filter(profile=profile, node=node).exists()
+    assert NodeCredential.objects.filter(profile=profile, node=node).count() == 1

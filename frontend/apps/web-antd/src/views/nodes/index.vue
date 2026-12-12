@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Eye, MapPin, Play, Plus, RefreshCw, RotateCw, Square, Trash2 } from 'lucide-vue-next';
 
@@ -21,8 +21,10 @@ import { ApiError } from '@/api/request';
 import DangerConfirm from '@/components/DangerConfirm.vue';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
-import { useResource } from '@/composables/useResource';
+import { usePaginatedResource } from '@/composables/usePaginatedResource';
 import NodePoolAllocationEditor from '@/views/node-pools/NodePoolAllocationEditor.vue';
+
+import { useCreationRegions } from './useCreationRegions';
 
 const FormItem = Form.Item;
 const DescriptionItem = Descriptions.Item;
@@ -115,7 +117,11 @@ function trafficTotal(node: ManagedNode) {
 }
 
 const router = useRouter();
-const { data, loading, error, reload } = useResource(resourcesApi.nodes);
+const includeMissingNodes = ref(false);
+const { data, loading, error, reload, reset, pagination } = usePaginatedResource(
+  (page, size) => resourcesApi.nodes(page, size, includeMissingNodes.value),
+);
+watch(includeMissingNodes, reset);
 const open = ref(false);
 const allocationOpen = ref(false);
 const allocationLoading = ref(false);
@@ -127,17 +133,11 @@ const actionError = ref('');
 const statusRefreshNotice = ref('');
 const statusRefreshError = ref('');
 const statusRefreshing = ref(false);
-const includeMissingNodes = ref(false);
 const busyAction = ref('');
 const accounts = ref<CloudAccount[]>([]);
 const form = reactive({ account_id: '', region: '', plan_id: '', image_id: '' });
-const missingNodeCount = computed(() => data.value?.items.filter(
-  (item) => item.observation_error === 'RESOURCE_NOT_FOUND',
-).length ?? 0);
-const visibleNodes = computed(() => (data.value?.items ?? []).filter(
-  (item) => includeMissingNodes.value || item.observation_error !== 'RESOURCE_NOT_FOUND',
-));
-const empty = computed(() => !visibleNodes.value.length);
+const missingNodeCount = computed(() => data.value?.missing_count ?? 0);
+const empty = computed(() => !data.value?.items.length);
 const emptyText = computed(() => missingNodeCount.value && !includeMissingNodes.value
   ? '云端已确认不存在的服务器已隐藏'
   : '暂无服务器');
@@ -146,36 +146,14 @@ const accountOptions = computed(() => accounts.value.map((item) => ({
   value: item.id,
   disabled: !item.enabled,
 })));
-const capabilities = ref<{ name: string; status: string; regions: string[]; reason?: string }[]>([]);
 const regionAllocations = ref<{ region: string; available: number }[]>([]);
-const loadingRegions = ref(false);
 const poolGateState = ref<'loading' | 'ready' | 'disabled' | 'unconfigured'>('loading');
-const regionOptions = computed(() => {
-  return regionAllocations.value
-    .map((allocation) => {
-      const matchingCapabilities = capabilities.value.filter((item) =>
-        item.regions.includes(allocation.region),
-      );
-      const supported = matchingCapabilities.some((item) => item.status === 'SUPPORTED');
-      let reason = '';
-      if (!supported) {
-        reason = matchingCapabilities.some((item) => item.status === 'UNVERIFIED')
-          ? '能力未验证'
-          : matchingCapabilities.length ? '云厂商不支持' : '能力未登记';
-      } else if (allocation.available < 1) {
-        reason = '额度已用完';
-      }
-      return {
-        label: `${regionLabel(allocation.region)}（${reason || `可用 ${allocation.available}`}）`,
-        value: allocation.region,
-        disabled: !supported || allocation.available < 1,
-        reason,
-      };
-    });
-});
-const blockedCapabilitySummaries = computed(() => capabilities.value
-  .filter((item) => item.status !== 'SUPPORTED')
-  .map((item) => `${item.name}：${item.status === 'UNVERIFIED' ? '未验证' : '不支持'}${item.reason ? `，${item.reason}` : ''}`));
+const { regionOptions, loadingRegions, failedRegions, retryRegions } = useCreationRegions(
+  () => open.value && poolGateState.value === 'ready'
+    && accounts.value.some((item) => item.id === form.account_id && item.enabled)
+    ? form.account_id : '',
+  regionAllocations,
+);
 
 const detailOpen = ref(false);
 const detailLoading = ref(false);
@@ -187,28 +165,31 @@ const dangerErrorCode = ref('');
 const dangerErrorMessage = ref('');
 const deletePreview = ref<ActionPreview | null>(null);
 
+let formRequest = 0;
+
 async function openCreate() {
+  const request = ++formRequest;
+  poolGateState.value = 'loading';
   open.value = true;
   formError.value = '';
   form.account_id = '';
   form.region = '';
   form.plan_id = '';
   form.image_id = '';
-  capabilities.value = [];
+  accounts.value = [];
   regionAllocations.value = [];
-  poolGateState.value = 'loading';
   try {
     const [page, pools] = await Promise.all([
       resourcesApi.cloudAccounts(),
       resourcesApi.nodePools(),
     ]);
+    if (request !== formRequest || !open.value) return;
     accounts.value = page.items;
     const pool = pools.items[0];
     if (!pool) {
       poolGateState.value = 'unconfigured';
       return;
     }
-    poolGateState.value = pool.allow_create === false ? 'disabled' : 'ready';
     regionAllocations.value = (pool.allocations?.length
       ? pool.allocations
       : [{ region: pool.region, quota: pool.quota, used: pool.used, available: pool.available }])
@@ -216,7 +197,9 @@ async function openCreate() {
         region: allocation.region,
         available: allocation.available ?? Math.max(allocation.quota - (allocation.used ?? 0), 0),
       }));
+    poolGateState.value = pool.allow_create === false ? 'disabled' : 'ready';
   } catch (caught) {
+    if (request !== formRequest || !open.value) return;
     formError.value = caught instanceof Error ? caught.message : '云账号加载失败';
     poolGateState.value = 'unconfigured';
   }
@@ -283,26 +266,9 @@ async function refreshCloudStatuses() {
   }
 }
 
-async function accountChanged(value: unknown) {
-  const accountId = typeof value === 'string' ? value : '';
+function accountChanged() {
   form.region = '';
-  capabilities.value = [];
-  if (!accountId) return;
-  const selectedAccount = accounts.value.find((item) => item.id === accountId);
-  if (!selectedAccount?.enabled) {
-    formError.value = '所选云账号已停用，请在云账号页面启用后再创建服务器';
-    return;
-  }
-  loadingRegions.value = true;
   formError.value = '';
-  try {
-    const result = await resourcesApi.capabilities(accountId);
-    capabilities.value = result.items;
-  } catch (caught) {
-    formError.value = caught instanceof Error ? caught.message : '地区加载失败';
-  } finally {
-    loadingRegions.value = false;
-  }
 }
 
 async function createNode() {
@@ -455,9 +421,9 @@ function closeDelete() {
           <template #icon><Plus :size="16" /></template>
           创建服务器
         </Button>
-        <Space v-if="missingNodeCount" size="small">
+        <Space v-if="missingNodeCount || includeMissingNodes" size="small">
           <Switch v-model:checked="includeMissingNodes" aria-label="显示已不存在服务器" />
-          <span>显示已不存在</span>
+          <span>显示已不存在（{{ missingNodeCount }}）</span>
         </Space>
       </Space>
     </template>
@@ -467,7 +433,7 @@ function closeDelete() {
     <Alert v-if="statusRefreshError" class="mb-4" type="warning" show-icon :message="statusRefreshError" />
     <Card>
       <PageState :loading="loading" :error="error" :empty="empty" :empty-text="emptyText" @retry="reload">
-        <Table :columns="columns" :data-source="visibleNodes" :pagination="false" :scroll="{ x: 'max-content' }" row-key="id">
+        <Table :columns="columns" :data-source="data?.items ?? []" :pagination="pagination" :scroll="{ x: 'max-content' }" row-key="id">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'name'">
               <strong>{{ record.name }}</strong>
@@ -536,7 +502,7 @@ function closeDelete() {
           设置台数
         </Button>
         <FormItem label="云账号" name="account_id" :rules="[{ required: true, message: '请选择云账号' }]">
-          <Select v-model:value="form.account_id" :options="accountOptions" aria-label="云账号" :loading="poolGateState === 'loading'" placeholder="请选择" @change="accountChanged" />
+          <Select v-model:value="form.account_id" :options="accountOptions" aria-label="云账号" :loading="poolGateState === 'loading'" :disabled="poolGateState !== 'ready'" placeholder="请选择" @change="accountChanged" />
         </FormItem>
         <Alert
           v-if="accounts.length && !accounts.some((item) => item.enabled)"
@@ -550,13 +516,16 @@ function closeDelete() {
           <Select v-model:value="form.region" :options="regionOptions" aria-label="地区" :loading="loadingRegions" :disabled="!form.account_id" placeholder="请选择" />
         </FormItem>
         <Alert
-          v-if="blockedCapabilitySummaries.length"
+          v-if="failedRegions.length"
           class="mb-4"
-          type="info"
+          type="warning"
           show-icon
-          message="部分云能力尚不可用"
-          :description="blockedCapabilitySummaries.join('；')"
-        />
+          :message="`暂时无法确认以下地区的创建能力：${failedRegions.map(regionLabel).join('、')}`"
+        >
+          <template #action>
+            <Button size="small" aria-label="重试失败地区" :disabled="loadingRegions" @click="retryRegions">重试</Button>
+          </template>
+        </Alert>
         <FormItem label="套餐 ID" name="plan_id" :rules="[{ required: true, message: '请输入套餐 ID' }]">
           <Input v-model:value="form.plan_id" aria-label="套餐 ID" />
         </FormItem>

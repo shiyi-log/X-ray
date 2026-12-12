@@ -161,12 +161,21 @@ def pool_detail(request, pool_id):
 @admin_endpoint("GET", "POST")
 def node_collection(request):
     if request.method == "GET":
-        nodes = with_node_traffic(ManagedNode.objects.select_related("cloud_account")).order_by(
-            "-created_at", "pk"
-        )
+        include_missing = request.GET.get("include_missing", "true").lower()
+        if include_missing not in {"true", "false"}:
+            raise ValueError("include_missing 必须为 true 或 false")
+        nodes = ManagedNode.objects.select_related("cloud_account")
         if request.GET.get("security_state"):
             nodes = nodes.filter(security_state=request.GET["security_state"])
-        return paginated_response(request, nodes, node_representation)
+        missing_count = nodes.filter(observation_error="RESOURCE_NOT_FOUND").count()
+        if include_missing == "false":
+            nodes = nodes.exclude(observation_error="RESOURCE_NOT_FOUND")
+        return paginated_response(
+            request,
+            with_node_traffic(nodes).order_by("-created_at", "pk"),
+            node_representation,
+            extra={"missing_count": missing_count},
+        )
 
     payload = json_payload(request)
     key = _uuid(request.headers.get("Idempotency-Key"), "Idempotency-Key")
@@ -190,19 +199,32 @@ def node_collection(request):
                 requested_region = None
         node = reserve_node(
             pool.pk,
-            account_id=_uuid(payload["account_id"], "account_id"),
+            account_id=_uuid(str(payload["account_id"]).strip(), "account_id"),
             region=requested_region,
             plan_id=str(payload["plan_id"]),
             image_id=str(payload["image_id"]),
             operation_key=key,
         )
+        params = {"region": node.region, "account_id": str(node.cloud_account_id)}
+        # 仅历史两字段请求沿用旧摘要；新任务记录完整创建规格和手动来源。
+        original_params = (
+            Operation.objects.filter(
+                admin=request.xray_admin, kind="node.create", target_id=node.pk, idempotency_key=key
+            )
+            .values_list("params", flat=True)
+            .first()
+        )
+        if original_params != params:
+            params.update(
+                source="manual",
+                pool_id=str(node.pool_id),
+                plan_id=node.plan_id,
+                image_id=node.image_id,
+            )
         operation = OperationService.submit(
             kind="node.create",
             target_id=node.pk,
-            params={
-                "region": node.region,
-                "account_id": str(node.cloud_account_id),
-            },
+            params=params,
             key=key,
             preview_id=None,
             admin=request.xray_admin,

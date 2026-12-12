@@ -36,6 +36,46 @@ def decode_lines(payload):
     return base64.b64decode(payload).decode().strip().splitlines()
 
 
+@pytest.mark.parametrize("format", ["clash", "mihomo", "shadowrocket", "v2ray"])
+def test_distinct_ports_disambiguate_only_colliding_names(format):
+    from apps.subscriptions.renderers import render_subscription
+
+    endpoints = [
+        endpoint("trojan", port=21113),
+        endpoint("trojan", port=21114),
+        endpoint("trojan", name="original"),
+    ]
+    payload = render_subscription(format, endpoints=endpoints, public_version="r1")
+    if format in {"clash", "mihomo"}:
+        document = yaml.safe_load(payload)
+        names = [proxy["name"] for proxy in document["proxies"]]
+        assert document["proxy-groups"][0]["proxies"] == names
+    else:
+        names = [urlsplit(line).fragment for line in decode_lines(payload)]
+    assert names == ["node-trojan-21113", "node-trojan-21114", "original"]
+    assert [item["name"] for item in endpoints] == ["node-trojan", "node-trojan", "original"]
+
+
+def test_mihomo_same_port_collisions_use_stable_protocol_ids_and_preserve_unique_names():
+    from apps.subscriptions.renderers import render_subscription
+
+    endpoints = [
+        endpoint("vless", protocol_id="one", transport="ws"),
+        endpoint("vless", protocol_id="two", transport="grpc"),
+        endpoint("vless", protocol_id="three", name="node-vless-443"),
+    ]
+    for items in (endpoints, endpoints[::-1]):
+        document = yaml.safe_load(
+            render_subscription("mihomo", endpoints=items, public_version="r1")
+        )
+        assert {proxy["network"]: proxy["name"] for proxy in document["proxies"]} == {
+            "ws": "node-vless-443-one",
+            "grpc": "node-vless-443-two",
+            "tcp": "node-vless-443",
+        }
+        assert len(set(document["proxy-groups"][0]["proxies"])) == len(endpoints)
+
+
 def test_empty_protocol_intersection_is_an_explicit_error():
     from apps.subscriptions.renderers import NoCompatibleEndpoints, render_subscription
 

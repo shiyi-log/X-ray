@@ -22,7 +22,7 @@ from .models import (
     SubscriptionRevision,
     SubscriptionToken,
 )
-from .policy import assert_entitled
+from .policy import assert_entitled, assignable_subscriptions
 from .renderers import NoCompatibleEndpoints, render_subscription
 from .security_barrier import SecurityBarrier
 
@@ -125,6 +125,47 @@ def decrypt_payload(revision: SubscriptionRevision, format: str) -> bytes:
     )
 
 
+def _node_versions(endpoints: list[dict]) -> dict:
+    """只记录发布所需的非秘密属性，同一地址族的多个地址需逐一比较。"""
+    versions = {}
+    for endpoint in endpoints:
+        key = f'{endpoint["node_id"]}:{endpoint["credential_ref"]}:v{endpoint["address_family"]}'
+        if key in versions:
+            key = f'{key}:{endpoint["host"]}'
+        versions[key] = {
+            field: endpoint[field]
+            for field in (
+                "node_id", "applied_generation", "credential_ref", "credential_version",
+                "address_family", "host", "protocol_id", "protocol", "port", "transport",
+                "tls", "server_name", "name",
+            )
+        }
+    return versions
+
+
+def _unchanged(revision: SubscriptionRevision, versions: dict, endpoints: list[dict]) -> bool:
+    if revision.node_versions == versions:
+        return True
+    # 旧快照没有协议和端口。先核对原有字段，再用原版本号比对实际渲染摘要。
+    if revision.node_versions.keys() != versions.keys():
+        return False
+    for key, saved in revision.node_versions.items():
+        if "protocol_id" in saved or any(versions[key].get(k) != v for k, v in saved.items()):
+            return False
+    for fmt in FORMATS:
+        try:
+            body = render_subscription(
+                fmt, endpoints=endpoints, public_version=revision.public_version
+            )
+        except NoCompatibleEndpoints as exc:
+            if revision.unavailable_reasons.get(fmt) != exc.code:
+                return False
+        else:
+            if revision.payload_hashes.get(fmt) != hashlib.sha256(body).hexdigest():
+                return False
+    return True
+
+
 class Publisher:
     @staticmethod
     def _has_confirmed_current_token_revocation(subscription: Subscription) -> bool:
@@ -185,6 +226,7 @@ class Publisher:
                             f"{str(node.pk)[:8]}-{protocol.protocol}-v{family}"
                         ),
                         "protocol": protocol.protocol,
+                        "protocol_id": str(protocol.pk),
                         "host": host,
                         "port": protocol.port,
                         "transport": protocol.transport,
@@ -207,7 +249,9 @@ class Publisher:
         *,
         excluded_node_ids: set[UUID] | None = None,
         allow_bootstrapping: bool = False,
-    ) -> SubscriptionRevision:
+        only_if_changed: bool = False,
+        required_node_id: UUID | None = None,
+    ) -> SubscriptionRevision | None:
         if (
             subscription.status != "ACTIVE"
             or subscription.profile.status != "ACTIVE"
@@ -229,8 +273,17 @@ class Publisher:
             excluded_node_ids=excluded_node_ids or set(),
             allow_bootstrapping=allow_bootstrapping,
         )
+        if required_node_id is not None and not any(
+            item["node_id"] == str(required_node_id) for item in endpoints
+        ):
+            return None
         if not endpoints:
             raise NoPublishableEndpoints()
+        versions = _node_versions(endpoints)
+        if only_if_changed:
+            current = subscription.current_revision
+            if current and current.usable and _unchanged(current, versions, endpoints):
+                return None
         number = (
             subscription.revisions.order_by("-number").values_list("number", flat=True).first() or 0
         ) + 1
@@ -239,7 +292,7 @@ class Publisher:
             subscription=subscription,
             number=number,
             public_version=secrets.token_urlsafe(16),
-            node_versions={},
+            node_versions=versions,
         )
         payloads = {}
         payload_hashes = {}
@@ -263,17 +316,6 @@ class Publisher:
         revision.payloads = payloads
         revision.payload_hashes = payload_hashes
         revision.unavailable_reasons = unavailable
-        revision.node_versions = {
-            f'{endpoint["node_id"]}:{endpoint["credential_ref"]}:v{endpoint["address_family"]}': {
-                "node_id": endpoint["node_id"],
-                "applied_generation": endpoint["applied_generation"],
-                "credential_ref": endpoint["credential_ref"],
-                "credential_version": endpoint["credential_version"],
-                "address_family": endpoint["address_family"],
-                "host": endpoint["host"],
-            }
-            for endpoint in endpoints
-        }
         revision.save(force_insert=True)
         if subscription.current_revision_id:
             SubscriptionRevision.objects.filter(
@@ -291,7 +333,9 @@ class Publisher:
             subscription.profile = AccessProfile.objects.select_for_update().get(
                 pk=subscription.profile_id
             )
-            return cls._publish_locked(subscription)
+            revision = cls._publish_locked(subscription)
+            assert revision is not None
+            return revision
 
     @classmethod
     def refresh_node_address(cls, node_id: UUID) -> dict[str, int]:
@@ -311,34 +355,45 @@ class Publisher:
                 )
                 .order_by("pk")
             }
-            affected = []
+            assigned = set(
+                assignable_subscriptions()
+                .filter(
+                    profile__node_credentials__node_id=node_id,
+                    profile__node_credentials__revoked_at__isnull=True,
+                    profile__node_credentials__credential_scope="profile",
+                )
+                .values_list("pk", flat=True)
+            )
             node_id_text = str(node_id)
+            published = 0
+            failed = 0
             for subscription in subscriptions:
                 if subscription.profile_id not in profiles:
                     continue
                 subscription.profile = profiles[subscription.profile_id]
                 revision = subscription.current_revision
-                if revision is None:
-                    continue
-                if any(
+                included = revision is not None and any(
                     key == node_id_text or value.get("node_id") == node_id_text
                     for key, value in revision.node_versions.items()
-                ):
-                    affected.append(subscription)
-
-            SubscriptionRevision.objects.filter(
-                pk__in=[value.current_revision_id for value in affected], usable=True
-            ).update(usable=False, invalidated_at=timezone.now())
-
-            published = 0
-            failed = 0
-            for subscription in affected:
+                )
+                if not included and subscription.pk not in assigned:
+                    continue
                 try:
                     with transaction.atomic():
                         SecurityBarrier.assert_open(purpose="public_read")
-                        cls._publish_locked(subscription)
-                    published += 1
+                        updated = cls._publish_locked(
+                            subscription,
+                            only_if_changed=True,
+                            required_node_id=None if included else node_id,
+                        )
+                    if updated is not None:
+                        published += 1
                 except Exception as exc:
+                    # 补回缺失节点失败时，原有健康节点仍可用；含旧地址的版本必须失效。
+                    if included:
+                        SubscriptionRevision.objects.filter(
+                            pk=revision.pk, usable=True
+                        ).update(usable=False, invalidated_at=timezone.now())
                     if (
                         isinstance(exc, DomainError)
                         and exc.code == "SUBSCRIPTION_TOKEN_INACTIVE"
@@ -440,12 +495,8 @@ class Publisher:
                     revoked_at__isnull=True,
                 )
                 subscriptions = list(
-                    Subscription.objects.select_for_update()
-                    .filter(
-                        status="ACTIVE",
-                        profile__status="ACTIVE",
-                        profile__publishing_frozen=False,
-                    )
+                    assignable_subscriptions()
+                    .select_for_update()
                     .filter(Exists(node_credential))
                     .order_by("pk")
                 )
@@ -459,11 +510,14 @@ class Publisher:
                 for subscription in subscriptions:
                     subscription.profile = profiles[subscription.profile_id]
                     try:
-                        cls._publish_locked(
-                            subscription,
-                            allow_bootstrapping=allow_bootstrapping,
-                        )
-                        published += 1
+                        with transaction.atomic():
+                            updated = cls._publish_locked(
+                                subscription,
+                                allow_bootstrapping=allow_bootstrapping,
+                                only_if_changed=True,
+                            )
+                        if updated is not None:
+                            published += 1
                     except Exception:
                         failed += 1
                         if require_all:

@@ -49,6 +49,32 @@ function mountSchedule(missingTemplateRegions: string[] = []) {
 }
 
 describe('node pool automation settings', () => {
+  it('已有模板失效时仍能保存重启设置并单独关闭数量对齐', async () => {
+    const enabled = {
+      ...settings,
+      node_pool_sync: { ...settings.node_pool_sync, enabled: true },
+    };
+    const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue(enabled);
+    const wrapper = mountSchedule(['ap-southeast-1']);
+    try {
+      await wrapper.setProps({ settings: enabled });
+      await wrapper.get('[aria-label="每日重启节点"]').trigger('click');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_daily_restart_enabled: true });
+      await wrapper.setProps({
+        settings: { ...enabled, node_daily_restart: { ...enabled.node_daily_restart, enabled: true } },
+      });
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_enabled: false });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('warns about quantity alignment and saves only explicit draft changes', async () => {
     const saved: SystemInfo = {
       ...settings,

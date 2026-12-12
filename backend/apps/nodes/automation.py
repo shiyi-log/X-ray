@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import transaction
@@ -184,10 +185,24 @@ def validate_automated_delete(
         )
 
 
+def dynamic_ipv4_addresses(node: ManagedNode) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            str(address["value"])
+            for address in node.addresses or []
+            if isinstance(address, dict)
+            and address.get("family", 4) == 4
+            and address.get("kind") == "dynamic"
+            and address.get("value")
+        )
+    )
+
+
 @transaction.atomic
 def validate_automated_restart(
     operation: Operation, node: ManagedNode, policy_version: int
-) -> None:
+) -> tuple[str, ...]:
+    """校验本轮重启条件，并返回开机读回须排除的停机前地址。"""
     automation = operation.params.get("automation")
     phase = automation.get("phase", "reboot") if isinstance(automation, dict) else None
     expected_kind = {
@@ -224,6 +239,7 @@ def validate_automated_restart(
     ):
         raise DomainError("AUTOMATION_POLICY_STALE", "每日重启策略已变化", status_code=409)
 
+    previous_ipv4 = dynamic_ipv4_addresses(node)
     if phase in {"stop", "reboot"}:
         if setting is None:
             raise DomainError("AUTOMATION_POLICY_STALE", "每日重启策略已变化", status_code=409)
@@ -242,7 +258,7 @@ def validate_automated_restart(
         ):
             raise DomainError("AUTOMATION_POLICY_STALE", "每日重启策略已变化", status_code=409)
     elif phase == "start":
-        stop_completed = Operation.objects.filter(
+        stops = Operation.objects.filter(
             kind="node.stop",
             target_type="node",
             target_id=node.pk,
@@ -253,11 +269,25 @@ def validate_automated_restart(
             params__automation__policy_version=policy_version,
             params__region=node.region,
             params__account_id=str(node.cloud_account_id),
-        ).exists()
-        if not stop_completed:
+        )
+        try:
+            if "stop_operation_id" in automation:
+                stops = stops.filter(pk=UUID(str(automation["stop_operation_id"])))
+            # 旧开机任务没有停机操作编号，只允许唯一匹配同一轮的成功停机。
+            stop = stops.get()
+        except (ValueError, Operation.DoesNotExist, Operation.MultipleObjectsReturned) as exc:
             raise DomainError(
                 "AUTOMATION_POLICY_STALE", "每日重启停机阶段尚未确认", status_code=409
-            )
+            ) from exc
+        # 停机后普通刷新可能清空或替换地址。仅旧版没有快照时回退到节点当前地址。
+        snapshot = stop.steps.filter(
+            name="cloud.stop.automation_preflight", status="CONFIRMED"
+        ).first()
+        if snapshot is not None:
+            if snapshot.evidence.get("external_id") != node.external_id:
+                raise DomainError("AUTOMATION_POLICY_STALE", "每日重启实例已变化", status_code=409)
+            saved = snapshot.evidence.get("previous_ipv4")
+            previous_ipv4 = tuple(saved) if isinstance(saved, list) else ()
 
     if (
         node.desired_state != "PRESENT"
@@ -278,13 +308,7 @@ def validate_automated_restart(
         raise DomainError(
             "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标尚未确认停机", status_code=409
         )
-    if not any(
-        isinstance(address, dict)
-        and address.get("family", 4) == 4
-        and address.get("kind") == "dynamic"
-        and address.get("value")
-        for address in node.addresses or []
-    ):
+    if not previous_ipv4:
         raise DomainError(
             "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标缺少旧动态 IPv4", status_code=409
         )
@@ -309,3 +333,4 @@ def validate_automated_restart(
         raise DomainError(
             "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标缺少可用配置", status_code=409
         )
+    return previous_ipv4

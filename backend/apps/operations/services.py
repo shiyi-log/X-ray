@@ -178,13 +178,18 @@ class OperationService:
                     "操作已越过可取消检查点",
                     status_code=409,
                 )
+            if operation.kind == "node.create":
+                from apps.nodes.creation import cancel_unclaimed_creation
+
+                cancel_unclaimed_creation(operation)
+                operation.can_cancel = False
             if operation.status == "PENDING":
                 operation.status = "CANCELLED"
             elif operation.status in {"RUNNING", "RETRY_PENDING"}:
                 operation.status = "CANCELLING"
             else:
                 raise DomainError("OPERATION_NOT_CANCELLABLE", "当前状态不能取消", status_code=409)
-            operation.save(update_fields=["status", "updated_at"])
+            operation.save(update_fields=["status", "can_cancel", "updated_at"])
             return operation
 
     @staticmethod

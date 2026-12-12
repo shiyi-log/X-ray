@@ -36,15 +36,30 @@ def reserve_node(
 ) -> ManagedNode:
     from apps.cloud_accounts.models import CloudAccount
 
+    region = str(region or "").strip()
+    plan_id = plan_id.strip()
+    image_id = image_id.strip()
+    if not plan_id or not image_id:
+        raise ValueError("套餐和镜像不能为空")
     with transaction.atomic():
         pool = NodePool.objects.select_for_update().get(pk=pool_id)
         existing = ManagedNode.objects.filter(pool=pool, operation_key=operation_key).first()
         if existing:
+            # 旧任务的请求摘要只含账号和地区，重放前先核对预留时的实际规格。
+            if (
+                existing.cloud_account_id != account_id
+                or (region and normalize_region(existing.region) != region)
+                or existing.plan_id.strip() != plan_id
+                or existing.image_id.strip() != image_id
+            ):
+                raise DomainError(
+                    "IDEMPOTENCY_CONFLICT", "同一幂等键对应的参数不同", status_code=409
+                )
             return existing
         if not pool.allow_create:
             raise DomainError("POOL_CREATION_DISABLED", "节点池已禁止创建", status_code=409)
         allocations = ensure_pool_allocations(pool)
-        if region is None or not str(region).strip():
+        if not region:
             if len(allocations) != 1:
                 raise DomainError(
                     "POOL_REGION_REQUIRED",
@@ -53,7 +68,7 @@ def reserve_node(
                 )
             requested_region = allocations[0].region
         else:
-            requested_region = normalize_region(region)
+            requested_region = region
         allocation = next(
             (item for item in allocations if item.region == requested_region), None
         )

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from celery import shared_task
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.identity.models import NodeAutomationSetting
@@ -196,7 +196,11 @@ def schedule_node_pool_sync(*, scale_up_only: bool = False):
                     continue
                 try:
                     account = CloudAccount.objects.get(
-                        pk=template["cloud_account_id"], enabled=True
+                        pk=template["cloud_account_id"],
+                        enabled=True,
+                        external_account_id__gt="",
+                        credential_versions__version=F("credential_version"),
+                        credential_versions__identity_verified_at__isnull=False,
                     )
                 except CloudAccount.DoesNotExist:
                     blocked += deficit
@@ -215,12 +219,14 @@ def schedule_node_pool_sync(*, scale_up_only: bool = False):
                             params = {
                                 "region": node.region,
                                 "account_id": str(node.cloud_account_id),
-                            }
-                            if scale_up_only:
-                                params["automation"] = {
-                                    "kind": "pool_fill",
+                                "pool_id": str(pool.pk),
+                                "plan_id": node.plan_id,
+                                "image_id": node.image_id,
+                                "automation": {
+                                    "kind": "pool_fill" if scale_up_only else "pool_sync",
                                     "policy_version": setting.policy_version,
-                                }
+                                },
+                            }
                             OperationService.submit(
                                 kind="node.create",
                                 target_id=node.pk,
@@ -566,7 +572,11 @@ def schedule_daily_node_restart():
                         "blocked": "RESTART_RECOVERY_REQUIRED",
                         "node_id": str(node.pk),
                     }
-                start_automation = {**stop_automation, "phase": "start"}
+                start_automation = {
+                    **stop_automation,
+                    "phase": "start",
+                    "stop_operation_id": str(latest_stop.pk),
+                }
                 start_operation = OperationService.submit(
                     kind="node.start",
                     target_id=node.pk,

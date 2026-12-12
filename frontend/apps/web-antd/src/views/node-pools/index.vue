@@ -21,6 +21,7 @@ import { useResource } from '@/composables/useResource';
 import NodePoolAllocationEditor from './NodePoolAllocationEditor.vue';
 import NodePoolAutomation from './NodePoolAutomation.vue';
 import NodePoolInstances from './NodePoolInstances.vue';
+import { templateAccountIssue } from './templateAccount';
 
 const columns = [
   { title: '地区', key: 'region' },
@@ -41,13 +42,20 @@ const pool = computed(() => data.value?.items[0] ?? null);
 const templates = computed(() => new Map<string, NodePoolCreationTemplate>(
   settings.value?.node_pool_sync?.creation_templates?.map((item) => [item.region, item]),
 ));
-const accountNames = computed(() => new Map(
-  accountsResource.data.value?.items.map((item) => [item.id, item.name]),
+const accounts = computed(() => new Map(
+  accountsResource.data.value?.items.map((item) => [item.id, item]),
 ));
 const allocations = computed(() => poolAllocations(pool.value));
 const missingTemplateRegions = computed(() => allocations.value
   .filter(({ quota, region }) => quota > 0 && !templates.value.has(region))
   .map(({ region }) => region));
+const invalidTemplateRegions = computed(() => {
+  if (!accountsResource.data.value || accountsResource.error.value) return [];
+  return allocations.value.filter(({ quota, region }) => {
+    const template = templates.value.get(region);
+    return quota > 0 && template && templateAccountIssue(accounts.value.get(template.cloud_account_id));
+  }).map(({ region }) => region);
+});
 const rows = computed(() => allocations.value.filter(
   (item) => allocations.value.length <= 1
     || item.quota > 0 || (item.used ?? 0) > 0 || templates.value.has(item.region),
@@ -82,7 +90,7 @@ async function refreshPage() {
 }
 
 onActivated(() => {
-  if (settings.value) void Promise.all([reload(), systemResource.reload()]);
+  if (settings.value) void Promise.all([reload(), systemResource.reload(), accountsResource.reload()]);
 });
 
 function updateSettings(saved: SystemInfo) {
@@ -90,8 +98,11 @@ function updateSettings(saved: SystemInfo) {
 }
 
 function accountLabel(region: string) {
-  const account = templates.value.get(region)?.cloud_account_id;
-  return account ? accountNames.value.get(account) ?? '账号未读取' : '—';
+  const id = templates.value.get(region)?.cloud_account_id;
+  if (!id) return '—';
+  const account = accounts.value.get(id);
+  if (!account) return '账号未读取';
+  return account.enabled ? account.name : `${account.name}（已停用）`;
 }
 
 function showSavedPool(saved: NodePool) {
@@ -166,6 +177,7 @@ async function updatePermission(checked: unknown) {
         :loading="loadingSettings"
         :error="settingsError"
         :missing-template-regions="missingTemplateRegions"
+        :invalid-template-regions="invalidTemplateRegions"
         @retry="systemResource.reload"
         @saved="updateSettings"
       >
