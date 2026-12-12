@@ -121,6 +121,34 @@ describe('server management', () => {
     vi.unstubAllGlobals();
   });
 
+  it('加载中切回服务器管理时等待旧请求结束后补一次刷新', async () => {
+    const active = ref(true);
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => { finish = resolve; });
+    const load = mockNodes([]).mockImplementationOnce(async () => {
+      await wait;
+      return { items: [node], total: 1, page: 1, page_size: 25 };
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(Nodes) : null),
+    }, { global: { plugins: [router] } });
+    try {
+      active.value = false;
+      await nextTick();
+      active.value = true;
+      await nextTick();
+      expect(load).toHaveBeenCalledTimes(1);
+      finish();
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).toContain('暂无服务器');
+    } finally { finish(); wrapper.unmount(); }
+  });
+
   it('返回缓存的服务器管理页时重新读取列表并移除已删除的行', async () => {
     const active = ref(true);
     const items = [node];

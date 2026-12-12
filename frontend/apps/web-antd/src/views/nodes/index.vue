@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Eye, MapPin, Play, Plus, RefreshCw, RotateCw, Square, Trash2 } from 'lucide-vue-next';
 
@@ -22,6 +22,7 @@ import DangerConfirm from '@/components/DangerConfirm.vue';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { usePaginatedResource } from '@/composables/usePaginatedResource';
+import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn';
 import NodePoolAllocationEditor from '@/views/node-pools/NodePoolAllocationEditor.vue';
 
 import { useCreationRegions } from './useCreationRegions';
@@ -122,9 +123,7 @@ const { data, loading, error, reload, reset, pagination } = usePaginatedResource
   (page, size) => resourcesApi.nodes(page, size, includeMissingNodes.value),
 );
 watch(includeMissingNodes, reset);
-onActivated(() => {
-  if (!loading.value) void reload();
-});
+useRefreshOnReturn(loading, reload);
 const open = ref(false);
 const allocationOpen = ref(false);
 const allocationLoading = ref(false);

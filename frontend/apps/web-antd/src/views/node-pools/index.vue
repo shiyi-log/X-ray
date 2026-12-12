@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { RefreshCw } from 'lucide-vue-next';
 
 import { Page } from '@vben/common-ui';
@@ -17,6 +17,7 @@ import {
 } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 import { useResource } from '@/composables/useResource';
+import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn';
 
 import NodePoolAllocationEditor from './NodePoolAllocationEditor.vue';
 import NodePoolAutomation from './NodePoolAutomation.vue';
@@ -89,9 +90,9 @@ async function refreshPage() {
   ]);
 }
 
-onActivated(() => {
-  if (!loadingInstances.value) void refreshPage();
-});
+const refreshing = computed(() => loading.value || loadingSettings.value
+  || accountsResource.loading.value || loadingInstances.value);
+useRefreshOnReturn(refreshing, refreshPage);
 
 function updateSettings(saved: SystemInfo) {
   settings.value = saved;
@@ -131,7 +132,7 @@ async function updatePermission(checked: unknown) {
       <Button
         title="刷新服务器表"
         aria-label="刷新服务器表"
-        :disabled="saving || quantityOpen"
+        :disabled="refreshing || saving || quantityOpen"
         @click="refreshPage"
       >
         <template #icon><RefreshCw :size="16" /></template>

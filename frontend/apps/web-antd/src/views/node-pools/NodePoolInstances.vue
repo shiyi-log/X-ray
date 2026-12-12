@@ -71,11 +71,12 @@ function cloudState(node: ManagedNode) {
   <Card>
     <template #title><h2 class="text-base font-semibold">受管 Lightsail 服务器</h2></template>
     <PageState
-      :loading="props.loading"
+      :loading="props.loading && !props.nodes"
       :error="props.error"
       @retry="$emit('retry')"
     >
       <Table
+        :loading="props.loading"
         :columns="columns"
         :data-source="lightsailNodes"
         :locale="{ emptyText: '暂无受管 Lightsail 服务器' }"
