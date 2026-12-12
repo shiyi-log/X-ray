@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, useId, watch } from 'vue';
 
-import { Alert, Button, Input, Modal, Space } from 'ant-design-vue';
+import { Alert, Button, Input, Modal, Space, theme } from 'ant-design-vue';
 
 import { ApiError, registerSensitiveClearer } from '@/api/request';
 import { useSessionStore } from '@/stores/session';
@@ -9,6 +9,7 @@ import { useSessionStore } from '@/stores/session';
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: []; verified: [] }>();
 const session = useSessionStore();
+const { token } = theme.useToken();
 const inputId = useId();
 const password = ref('');
 const code = ref('');
@@ -109,10 +110,10 @@ async function verify() {
     :open="open"
     title="重新验证身份"
     :footer="null"
-    :get-container="false"
     :destroy-on-close="true"
     :mask-closable="false"
     :width="440"
+    :z-index="token.zIndexPopupBase + 1"
     @cancel="close"
   >
     <p class="mb-4 text-muted-foreground">为保护订阅和账号，请验证当前身份后继续操作。</p>
