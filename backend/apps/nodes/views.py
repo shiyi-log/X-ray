@@ -268,7 +268,7 @@ def node_refresh(request, node_id):
     return _operation_response(operation)
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def node_action(request, node_id, action):
     allowed = {"start", "stop", "reboot", "delete", "reinstall", "quarantine"}
     if action not in allowed:

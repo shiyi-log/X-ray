@@ -71,13 +71,6 @@ export const useSessionStore = defineStore('session', {
       }
       return challenge;
     },
-    async stepUp(password: string, code?: string) {
-      const result = await authApi.stepUp(password, code);
-      if (this.session?.authenticated) {
-        this.session = { ...this.session, recent_auth_until: result.recent_auth_until };
-      }
-      return result;
-    },
     async beginTotpSetup(): Promise<TotpSetup> {
       const setup = await authApi.setupTotp(this.sensitive.challengeId);
       this.sensitive.challengeId = setup.challenge_id || this.sensitive.challengeId;
@@ -87,8 +80,9 @@ export const useSessionStore = defineStore('session', {
     },
     async confirmTotp(code: string) {
       const result = await authApi.confirmTotp(this.sensitive.challengeId, code);
-      this.applySession(result);
-      this.sensitive.recoveryCodes = result.recovery_codes || [];
+      const { recovery_codes: recoveryCodes, ...session } = result;
+      this.applySession(session);
+      this.sensitive.recoveryCodes = recoveryCodes || [];
       this.sensitive.challengeId = '';
       this.sensitive.setupSecret = '';
       this.sensitive.setupUri = '';
@@ -96,12 +90,6 @@ export const useSessionStore = defineStore('session', {
     },
     async verifyTotp(code: string) {
       const result = await authApi.verifyTotp(this.sensitive.challengeId, code);
-      this.applySession(result);
-      this.clearSensitive();
-      return result;
-    },
-    async useRecoveryCode(code: string) {
-      const result = await authApi.recovery(this.sensitive.challengeId, code);
       this.applySession(result);
       this.clearSensitive();
       return result;

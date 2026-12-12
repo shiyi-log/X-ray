@@ -43,10 +43,10 @@ const systemInfo: SystemInfo = {
   },
 };
 
-function mountSystemSettings(mfaEnabled = false, recentAuthUntil: string | null = null) {
+function mountSystemSettings(mfaEnabled = false) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useSessionStore().applySession({ authenticated: true, mfa_required: false, mfa_enabled: mfaEnabled, admin: { username: 'admin' }, expires_at: '2035-11-08T16:00:00Z', recent_auth_until: recentAuthUntil });
+  useSessionStore().applySession({ authenticated: true, mfa_required: false, mfa_enabled: mfaEnabled, admin: { username: 'admin' }, expires_at: '2035-11-08T16:00:00Z' });
   return mount(SystemSettings, {
     attachTo: document.body,
     global: { plugins: [pinia], stubs: { transition: false, 'transition-group': false } },
@@ -211,9 +211,8 @@ describe('optional administrator authenticator', () => {
       else {
         const payload = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
         requests.push({ path, body: payload });
-        if (path.endsWith('/step-up')) body = { recent_auth_until: '2035-11-08T15:30:00Z' };
-        else if (path.endsWith('/totp/setup')) body = { challenge_id: '11111111-1111-4111-8111-111111111111', secret: 'test-only-enrollment-key', otpauth_uri: '', expires_at: '2035-11-08T15:30:00Z' };
-        else if (path.endsWith('/totp/confirm')) body = { authenticated: true, mfa_required: false, mfa_enabled: true, admin: { username: 'admin' }, expires_at: '2035-11-08T16:00:00Z', recent_auth_until: '2035-11-08T15:30:00Z', recovery_codes: ['test-only-recovery-code'] };
+        if (path.endsWith('/totp/setup')) body = { challenge_id: '11111111-1111-4111-8111-111111111111', secret: 'test-only-enrollment-key', otpauth_uri: '', expires_at: '2035-11-08T15:30:00Z' };
+        else if (path.endsWith('/totp/confirm')) body = { authenticated: true, mfa_required: false, mfa_enabled: true, admin: { username: 'admin' }, expires_at: '2035-11-08T16:00:00Z', recovery_codes: ['test-only-recovery-code'] };
         else throw new Error('Unexpected authentication request');
       }
       return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -221,41 +220,44 @@ describe('optional administrator authenticator', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('does not force enrollment, verifies an unbound admin with password only, and clears the password', async () => {
+  it('未绑定的管理员可以直接选择绑定，打开设置不会主动发起验证', async () => {
     const wrapper = mountSystemSettings();
     try {
       await flushPromises();
       expect(wrapper.text()).toContain('未绑定验证器，使用密码登录');
-      expect(wrapper.find('input[aria-label="当前动态验证码"]').exists()).toBe(false);
-      expect(requests).toEqual([]);
-      await wrapper.get('input[aria-label="当前管理员密码"]').setValue('test-only-password');
-      await wrapper.get('[data-testid="identity-step-up"]').trigger('submit');
-      await flushPromises();
-      expect(requests).toEqual([{ path: '/api/v1/auth/step-up', body: { password: 'test-only-password' } }]);
-      expect((wrapper.get('input[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
+      expect(wrapper.find('input[autocomplete="current-password"]').exists()).toBe(false);
+      expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(false);
       expect(wrapper.get('[data-testid="begin-optional-totp"]').attributes('disabled')).toBeUndefined();
-      expect(useSessionStore().session?.recent_auth_until).toBe('2035-11-08T15:30:00Z');
-      expect(JSON.stringify({ ...localStorage })).not.toContain('test-only-password');
-      expect(JSON.stringify({ ...sessionStorage })).not.toContain('test-only-password');
+      expect(requests).toEqual([]);
     } finally { wrapper.unmount(); }
   });
 
-  it('requires the current dynamic code with password when an authenticator is bound', async () => {
+  it('已绑定时只显示登录验证说明，不再显示重复验证表单或绑定按钮', async () => {
     const wrapper = mountSystemSettings(true);
     try {
       await flushPromises();
+      expect(wrapper.text()).toContain('已绑定验证器');
       expect(wrapper.find('[data-testid="begin-optional-totp"]').exists()).toBe(false);
-      await wrapper.get('input[aria-label="当前管理员密码"]').setValue('test-only-password');
-      await wrapper.get('input[aria-label="当前动态验证码"]').setValue('123456');
-      await wrapper.get('[data-testid="identity-step-up"]').trigger('submit');
+      expect(wrapper.find('input[autocomplete="current-password"]').exists()).toBe(false);
+      expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(false);
+      expect(requests).toEqual([]);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('登录会话失效后不再提供绑定入口', async () => {
+    const wrapper = mountSystemSettings();
+    try {
       await flushPromises();
-      expect(requests).toEqual([{ path: '/api/v1/auth/step-up', body: { password: 'test-only-password', code: '123456' } }]);
-      expect((wrapper.get('input[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
+      useSessionStore().applySession(null);
+      await flushPromises();
+      expect(wrapper.find('[data-testid="begin-optional-totp"]').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('已绑定验证器');
+      expect(requests).toEqual([]);
     } finally { wrapper.unmount(); }
   });
 
   it('starts enrollment only on explicit action and clears the setup key when cancelled or unmounted', async () => {
-    const wrapper = mountSystemSettings(false, '2035-11-08T15:30:00Z');
+    const wrapper = mountSystemSettings();
     try {
       await flushPromises();
       await wrapper.get('[data-testid="begin-optional-totp"]').trigger('click');
@@ -276,7 +278,7 @@ describe('optional administrator authenticator', () => {
   });
 
   it('confirms the explicit enrollment and removes one-time recovery codes after acknowledgement', async () => {
-    const wrapper = mountSystemSettings(false, '2035-11-08T15:30:00Z');
+    const wrapper = mountSystemSettings();
     try {
       await flushPromises();
       await wrapper.get('[data-testid="begin-optional-totp"]').trigger('click');
@@ -292,6 +294,7 @@ describe('optional administrator authenticator', () => {
       await wrapper.get('[data-testid="acknowledge-optional-totp"]').trigger('click');
       expect(wrapper.text()).not.toContain('test-only-recovery-code');
       expect(useSessionStore().sensitive.recoveryCodes).toEqual([]);
+      expect(useSessionStore().session).not.toHaveProperty('recovery_codes');
     } finally { wrapper.unmount(); }
   });
 });

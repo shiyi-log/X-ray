@@ -26,7 +26,7 @@ function button(root: ReturnType<typeof mount>, text: string) {
 function mountList() {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useSessionStore().applySession({ authenticated: true, mfa_enabled: false, mfa_required: false, admin: { username: 'admin' }, recent_auth_until: null, expires_at: null });
+  useSessionStore().applySession({ authenticated: true, mfa_enabled: false, mfa_required: false, admin: { username: 'admin' }, expires_at: null });
   const router = createRouter({ history: createMemoryHistory(), routes: [] });
   return mount(SubscriptionList, { attachTo: document.body, global: { plugins: [pinia, router], stubs: { transition: false, 'transition-group': false } } });
 }
@@ -34,6 +34,90 @@ function mountList() {
 describe('subscription sensitive actions and link entry', () => {
   beforeEach(() => resetCsrfToken());
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['phone', '/api/v1/subscriptions/subscription-1/'],
+    ['tablet', '/api/v1/access-profiles/profile-2/'],
+  ])('单击删除 %s，直接提交一次并刷新订阅池', async (name, url) => {
+    const requests: string[] = [];
+    let removed = false;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'https://example.test');
+      if (path.pathname.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
+      if (init?.method !== 'GET') {
+        requests.push(path.pathname);
+        expect(init?.method).toBe('DELETE');
+        expect(new Headers(init?.headers).get('Idempotency-Key')).toMatch(/^[a-f0-9-]{36}$/);
+        expect(new Headers(init?.headers).has('X-CSRFToken')).toBe(true);
+        expect(init?.body).toBeUndefined();
+        removed = true;
+        return response({ operation_id: 'op-1', status: 'PENDING', link_revoked: name === 'phone' }, 202);
+      }
+      expect(path.searchParams.get('in_pool')).toBe('true');
+      if (path.pathname === '/api/v1/access-profiles/') {
+        return response(page(removed && name === 'tablet' ? [] : [profile]));
+      }
+      return response(page(removed && name === 'phone' ? [] : [subscription]));
+    }));
+    const wrapper = mountList();
+    try {
+      await flushPromises();
+      const remove = wrapper.get(`button[aria-label="删除订阅${name}"]`);
+      await Promise.all([remove.trigger('click'), remove.trigger('click')]);
+      await flushPromises();
+      expect(requests).toEqual([url]);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(wrapper.get('table').text()).not.toContain(name);
+      expect(wrapper.get('table').text()).toContain(name === 'phone' ? 'tablet' : 'phone');
+      expect(wrapper.text()).toContain('共 1 条记录');
+      expect(wrapper.text().includes('订阅链接已失效')).toBe(name === 'phone');
+      expect(wrapper.get('a[href="/operations/op-1"]').text()).toContain('查看');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('删除末页最后一条后返回上一页，保留其他订阅', async () => {
+    let deleted = false;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://example.test');
+      if (url.pathname.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
+      if (init?.method === 'DELETE') {
+        deleted = true;
+        return response({ operation_id: 'op-last', link_revoked: false }, 202);
+      }
+      if (url.pathname === '/api/v1/access-profiles/') return response(page(deleted ? [] : [profile]));
+      const current = Number(url.searchParams.get('page'));
+      return response({ page: current, items: current === 1 ? [subscription] : [], total: 1, page_size: 1 });
+    }));
+    const wrapper = mountList();
+    try {
+      await flushPromises();
+      await wrapper.get('.ant-pagination-item-2').trigger('click');
+      await flushPromises();
+      await wrapper.get('button[aria-label="删除订阅tablet"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.get('table').text()).toContain('phone');
+      expect(wrapper.text()).toContain('共 1 条记录');
+      expect(wrapper.find('.ant-pagination-item-2').exists()).toBe(false);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('删除失败保留原行并允许重试，不显示二次确认', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      if (path.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
+      if (init?.method === 'DELETE') return response({ code: 'NOT_READY', message: '节点状态未确认' }, 409);
+      return response(page(path.startsWith('/api/v1/access-profiles/') ? [] : [subscription]));
+    }));
+    const wrapper = mountList();
+    try {
+      await flushPromises();
+      await wrapper.get('button[aria-label="删除订阅phone"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.text()).toContain('节点状态未确认');
+      expect(wrapper.get('button[aria-label="删除订阅phone"]').attributes('disabled')).toBeUndefined();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally { wrapper.unmount(); }
+  });
 
   it('shows issued and pending records in the same pool and searches pending names', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -225,7 +309,7 @@ describe('subscription sensitive actions and link entry', () => {
         issued = issuanceWrites > 1;
         return issued
           ? response({ subscription_id: 'new', token: 'fixture-token', url: 'https://example.test/s/fixture', display_once: true })
-          : response({ code: 'STEP_UP_REQUIRED', message: '签发暂不可用' }, 403);
+          : response({ code: 'ACTION_UNAVAILABLE', message: '签发暂不可用' }, 403);
       }
       if (path.startsWith('/api/v1/access-profiles/')) {
         return response(page([issued ? { ...profile, subscription_id: 'new' } : profile]));
@@ -308,14 +392,14 @@ describe('subscription sensitive actions and link entry', () => {
     } finally { wrapper.unmount(); }
   });
 
-  it('still prompts for identity verification when rotation requires it', async () => {
+  it('轮换失败时直接显示失败原因，保留当前会话', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
-      if (path.endsWith('/rotate/')) return response({ code: 'STEP_UP_REQUIRED', message: '请重新验证身份' }, 403);
+      if (path.endsWith('/rotate/')) return response({ code: 'ACTION_UNAVAILABLE', message: '暂时无法轮换' }, 403);
       if (path.endsWith('/auth/session')) return response({
         authenticated: true, mfa_enabled: false, mfa_required: false,
-        admin: { username: 'admin' }, recent_auth_until: null, expires_at: null,
+        admin: { username: 'admin' }, expires_at: null,
       });
       return response(page(path.startsWith('/api/v1/access-profiles/') ? [] : [subscription]));
     }));
@@ -329,7 +413,8 @@ describe('subscription sensitive actions and link entry', () => {
       expect(confirm).toBeDefined();
       confirm!.click();
       await flushPromises();
-      expect(document.querySelector('[aria-label="当前管理员密码"]')).not.toBeNull();
+      expect(document.querySelector('[aria-label="当前管理员密码"]')).toBeNull();
+      expect(wrapper.text()).toContain('暂时无法轮换');
       expect(wrapper.text()).not.toContain('复制订阅链接');
     } finally { wrapper.unmount(); }
   });

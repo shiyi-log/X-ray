@@ -9,7 +9,7 @@ from django.db import IntegrityError
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect
 
-from apps.identity.services import require_admin, require_recent_step_up
+from apps.identity.services import require_admin
 from common.errors import DomainError
 
 
@@ -72,7 +72,7 @@ def error_response(exc: Exception) -> JsonResponse:
     return JsonResponse(payload, status=status)
 
 
-def admin_endpoint(*methods: str, recent: bool = False):
+def admin_endpoint(*methods: str):
     allowed = {value.upper() for value in methods}
 
     def decorator(view: Callable):
@@ -87,8 +87,7 @@ def admin_endpoint(*methods: str, recent: bool = False):
             except Exception as exc:
                 return error_response(exc)
 
-        guarded = require_recent_step_up(execute) if recent else require_admin(execute)
-        return csrf_protect(wraps(view)(guarded))
+        return csrf_protect(require_admin(execute))
 
     return decorator
 

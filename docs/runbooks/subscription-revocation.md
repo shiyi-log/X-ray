@@ -18,8 +18,8 @@
 
 ## 执行顺序
 
-1. 用最近 step-up 创建绑定 profile、状态快照、影响节点和确认文本的短期 ActionPreview。
-2. 提交带 UUID `Idempotency-Key` 的 `subscription.revoke`。同一事务消费预览、将 profile 置为 `REVOKING`、冻结发布、撤销 Token、使当前修订不可用、创建 Operation/outbox 与逐节点状态。
+1. 在订阅池目标行点“删除”直接提交，操作不再弹窗或要求确认文本。已签发记录用 `DELETE /api/v1/subscriptions/{subscription_id}/`，待签发记录用 `DELETE /api/v1/access-profiles/{profile_id}/`。两者均要求有效管理员会话、CSRF 和 UUID `Idempotency-Key`。待签发记录若已签发，服务端拒绝过时的操作，需刷新列表后重新选择。节点清理条件不满足时保留原记录。
+2. 返回 202 时，事务已冻结发布、将访问配置标为 `REVOKING`，创建撤销任务、发件箱事件和逐节点状态。已签发的链接和修订立即失效。未签发记录没有链接，响应为 `link_revoked=false`。点击“查看清理进度”跟踪后续结果。池列表使用 `in_pool=true` 在分页前筛选活动记录，未指定时仍可查历史。迁移 `subscriptions.0007_active_profile_name` 只对活动名称施加唯一约束，重建同名记录获得新 ID，旧链接不会恢复。
 3. worker 捕获旧凭据持续会话证据；共享协议将全部旧共享引用纳入影响集，并为仍有效 profile 生成新代密钥。
 4. 生成不含撤销身份的配置，使用严格递增 generation 调用 `NodeExecutor.apply_config(..., allow_security_rollback=False)`。
 5. 对每个旧 credential_ref 发起全新握手，并关联持续连接关闭证据；同节点/协议/地址族/传输时间窗内的正向控制必须成功。
@@ -27,9 +27,13 @@
 
 OperationStep 只保存节点 ID、generation、布尔结果和计数，不保存原始凭据、订阅正文或 Token。
 
+## 接口兼容与回退
+
+旧接口 `POST /api/v1/access-profiles/{profile_id}/force-revoke/` 仍验证之前创建的预览和确认文本。单个 Token 的撤销也保留预览与确认。删除订阅池中的一条记录不会删除共享池。若新旧记录已重名，不能直接恢复旧的全局名称唯一约束。应用回退时保留数据库、审计与撤销状态。
+
 ## 共享协议影响
 
-固定 Xray 版本下，Shadowsocks endpoint 使用共享密码。撤销任一引用该 endpoint 的 profile 时，旧共享密码对所有 profile 一起失效；仍有效 profile 获得新密码和新 generation，必须刷新订阅或重新导入。危险预览和控制台必须显示完整影响身份清单，不能把共享密码描述成单设备撤销。
+固定 Xray 版本下，Shadowsocks endpoint 使用共享密码。撤销任一引用该 endpoint 的 profile 时，旧共享密码对所有 profile 一起失效；仍有效 profile 获得新密码和新 generation，必须刷新订阅或重新导入。旧版预览列出受影响身份。直接删除仍须通过节点撤销能力检查，不能将共享凭据当成单设备凭据处理。
 
 ## 失败处置
 

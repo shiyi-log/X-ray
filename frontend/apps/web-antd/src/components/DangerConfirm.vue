@@ -16,18 +16,14 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     preview: ActionPreview | null;
-    title?: string;
-    description?: string;
+    title: string;
+    description: string;
     busy?: boolean;
-    errorCode?: string;
     errorMessage?: string;
   }>(),
   {
     busy: false,
-    errorCode: '',
     errorMessage: '',
-    title: '强制撤销访问',
-    description: '链接会立即失效，节点凭据随后逐节点验证。',
   },
 );
 const emit = defineEmits<{
@@ -50,7 +46,7 @@ watch(
 );
 
 const expired = computed(
-  () => !props.preview || now.value >= Date.parse(props.preview.expires_at),
+  () => props.preview !== null && now.value >= Date.parse(props.preview.expires_at),
 );
 const canSubmit = computed(
   () =>
@@ -102,10 +98,7 @@ function submit() {
     </template>
     <Space direction="vertical" class="w-full" :size="16">
       <p class="text-muted-foreground">{{ description }}</p>
-      <Alert v-if="errorCode === 'STEP_UP_REQUIRED'" type="error" show-icon role="alert" message="近期身份验证已过期。请在系统设置重新验证身份后再次操作。">
-        <template #description><a href="/system">前往系统设置验证身份</a></template>
-      </Alert>
-      <Alert v-else-if="errorMessage" type="error" show-icon role="alert" :message="errorMessage" />
+      <Alert v-if="errorMessage" type="error" show-icon role="alert" :message="errorMessage" />
       <Descriptions v-if="preview" bordered :column="1">
         <Descriptions.Item label="目标"><code class="break-all">{{ preview.target_id }}</code></Descriptions.Item>
         <Descriptions.Item label="有效期">
@@ -113,7 +106,7 @@ function submit() {
           <strong v-else>{{ expiryText }}</strong>
         </Descriptions.Item>
       </Descriptions>
-      <Alert v-else type="info" show-icon message="正在生成绑定当前状态的预览..." />
+      <Alert v-else-if="!errorMessage" type="info" show-icon message="正在生成绑定当前状态的预览..." />
       <Alert v-if="impactedProfiles.length" type="warning" show-icon message="共享凭据受影响身份" description="共享协议会轮换同节点凭据，以下有效设备需要重新导入新凭据。" />
       <List v-if="impactedProfiles.length" bordered :data-source="impactedProfiles">
         <template #renderItem="{ item }">
@@ -125,16 +118,16 @@ function submit() {
           </List.Item>
         </template>
       </List>
-      <Form layout="vertical">
+      <Form v-if="preview" layout="vertical">
         <Form.Item>
-          <template #label>输入 <strong>{{ preview?.required_phrase }}</strong> 继续</template>
-          <Input v-model:value="typedPhrase" aria-label="确认文本" autocomplete="off" :disabled="!preview || expired || busy" />
+          <template #label>输入 <strong>{{ preview.required_phrase }}</strong> 继续</template>
+          <Input v-model:value="typedPhrase" aria-label="确认文本" autocomplete="off" :disabled="expired || busy" />
         </Form.Item>
       </Form>
     </Space>
     <template #footer>
       <Space wrap>
-        <Button v-if="expired" @click="emit('refresh')">
+        <Button v-if="expired || (!preview && errorMessage)" :disabled="busy" @click="emit('refresh')">
           <template #icon><RefreshCw :size="16" /></template>
           刷新预览
         </Button>

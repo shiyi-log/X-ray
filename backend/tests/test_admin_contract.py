@@ -24,7 +24,6 @@ def admin_client(db):
     session["admin_id"] = str(admin.pk)
     session["session_version"] = admin.session_version
     session["absolute_expires_at"] = (timezone.now() + timedelta(hours=1)).isoformat()
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
     session.save()
     return client, admin
 

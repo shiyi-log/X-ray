@@ -86,7 +86,6 @@ describe('X-ray Vben route shell', () => {
         mfa_required: false,
         mfa_enabled: false,
         expires_at: null,
-        recent_auth_until: null,
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     ));
@@ -102,7 +101,6 @@ describe('X-ray Vben route shell', () => {
       mfa_enabled: false,
       admin: { username: 'admin' },
       expires_at: null,
-      recent_auth_until: null,
     });
     await router.push('/login');
     expect(router.currentRoute.value.path).toBe('/overview');

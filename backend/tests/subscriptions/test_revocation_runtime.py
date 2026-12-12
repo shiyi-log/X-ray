@@ -303,8 +303,9 @@ def test_default_revocation_executes_real_config_and_keeps_other_profile(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("direct_delete", [False, True])
 def test_profile_force_revoke_api_returns_410_and_preserves_survivor_link_and_counts(
-    admin, shadowsocks_profiles, monkeypatch
+    admin, shadowsocks_profiles, monkeypatch, direct_delete
 ):
     from datetime import timedelta
 
@@ -360,7 +361,6 @@ def test_profile_force_revoke_api_returns_410_and_preserves_survivor_link_and_co
     session["admin_id"] = str(admin.pk)
     session["session_version"] = admin.session_version
     session["absolute_expires_at"] = (timezone.now() + timedelta(hours=1)).isoformat()
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
     session.save()
 
     target_path = f"/s/{target_link.raw_token}"
@@ -368,23 +368,29 @@ def test_profile_force_revoke_api_returns_410_and_preserves_survivor_link_and_co
     assert client.get(target_path).status_code == 200
     assert client.get(survivor_path).status_code == 200
 
-    preview_response = client.post(
-        "/api/v1/operations/previews/",
-        {
-            "kind": "subscription.revoke",
-            "target_id": str(target.pk),
-            "params": {"profile_id": str(target.pk)},
-        },
-        format="json",
-    )
-    assert preview_response.status_code == 201
-    preview = preview_response.json()
-    revoke_response = client.post(
-        f"/api/v1/access-profiles/{target.pk}/force-revoke/",
-        {"preview_id": preview["id"], "confirmation": preview["required_phrase"]},
-        format="json",
-        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
-    )
+    if direct_delete:
+        revoke_response = client.delete(
+            f"/api/v1/subscriptions/{target_link.subscription_id}/",
+            HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+        )
+    else:
+        preview_response = client.post(
+            "/api/v1/operations/previews/",
+            {
+                "kind": "subscription.revoke",
+                "target_id": str(target.pk),
+                "params": {"profile_id": str(target.pk)},
+            },
+            format="json",
+        )
+        assert preview_response.status_code == 201
+        preview = preview_response.json()
+        revoke_response = client.post(
+            f"/api/v1/access-profiles/{target.pk}/force-revoke/",
+            {"preview_id": preview["id"], "confirmation": preview["required_phrase"]},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+        )
     assert revoke_response.status_code == 202
     assert client.get(target_path).status_code == 410
 

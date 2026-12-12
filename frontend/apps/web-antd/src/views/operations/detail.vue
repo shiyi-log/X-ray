@@ -39,13 +39,12 @@ const revocationColumns = [
 ];
 const revocationVerified = computed(
   () =>
+    data.value?.status === 'SUCCEEDED' &&
     revocationStates.value.length > 0 &&
     revocationStates.value.every((item) => item.status === 'VERIFIED_REVOKED'),
 );
-const revocationUnconfirmed = computed(
-  () =>
-    data.value?.kind === 'subscription.revoke' &&
-    (!revocationVerified.value || data.value?.status === 'PARTIALLY_SUCCEEDED'),
+const noCredentialsToRemove = computed(
+  () => data.value?.status === 'SUCCEEDED' && revocationStates.value.length === 0,
 );
 
 async function cancel() {
@@ -91,9 +90,11 @@ async function retry() {
         </Card>
         <Card v-if="data?.kind === 'subscription.revoke'" title="撤销结果" :bordered="false" aria-label="撤销结果">
           <Space direction="vertical" size="middle" class="w-full">
-            <Alert type="success" show-icon message="链接已撤销" description="旧订阅 Token 已永久进入 tombstone。" />
+            <Alert v-if="data.link_revoked === false" type="info" show-icon message="未签发订阅链接" />
+            <Alert v-else type="success" show-icon message="链接已撤销" description="旧订阅链接已永久失效。" />
             <Alert v-if="revocationVerified" type="success" show-icon message="节点访问已验证失效" description="每个目标凭据均有拒绝探测证据。" />
-            <Alert v-else-if="revocationUnconfirmed" type="warning" show-icon message="节点访问撤销未确认" description="系统保持失败关闭；不得视为全部旧凭据已失效。" />
+            <Alert v-else-if="noCredentialsToRemove" type="success" show-icon message="无需清理节点凭据" />
+            <Alert v-else type="warning" show-icon message="节点访问撤销未确认" description="尚未确认所有旧凭据都已失效。" />
             <Table v-if="revocationStates.length" :columns="revocationColumns" :data-source="revocationStates" :pagination="false" :scroll="{ x: 640 }" row-key="node_id" size="small">
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'node_id'">{{ record.node_id }}</template>

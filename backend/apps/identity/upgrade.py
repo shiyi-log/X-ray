@@ -21,8 +21,6 @@ from apps.audit.services import AuditService
 from common.admin_api import admin_endpoint, json_payload
 from common.errors import DomainError
 
-from .services import require_recent_step_up
-
 _VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 _TERMINAL = {"SUCCEEDED", "FAILED"}
 _STATUSES = _TERMINAL | {"QUEUED", "RUNNING"}
@@ -280,7 +278,6 @@ def _write_request(requests, record):
         temporary.unlink(missing_ok=True)
 
 
-@require_recent_step_up
 def _submit(request):
     payload = json_payload(request)
     if set(payload) != {"version", "confirmation"} or payload.get("confirmation") != "确认在线升级":

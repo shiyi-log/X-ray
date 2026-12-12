@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Ellipsis, KeyRound, Plus, RefreshCw, Settings2, ShieldX } from 'lucide-vue-next';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 import { Alert, Button, Card, Dropdown, Input, Menu, Modal, Space, Table, Tag } from 'ant-design-vue';
@@ -20,7 +20,6 @@ import DangerConfirm from '@/components/DangerConfirm.vue';
 import PageState from '@/components/PageState.vue';
 import SecretDelivery from '@/components/SecretDelivery.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
-import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useResource } from '@/composables/useResource';
 import SubscriptionConfiguration from './SubscriptionConfiguration.vue';
 import SubscriptionEditor from './SubscriptionEditor.vue';
@@ -145,35 +144,17 @@ function rowStatus(row: PoolRow) {
     : subscription.status;
 }
 const delivery = ref<SecretDeliveryValue | null>(null);
-type SelectedRevoke =
-  | { kind: 'token'; subscription: Subscription; token: SubscriptionToken }
-  | { kind: 'profile'; subscription: Subscription };
-const selectedRevoke = ref<SelectedRevoke | null>(null);
-const revokeTitle = computed(() =>
-  selectedRevoke.value?.kind === 'profile' ? '强制撤销访问' : '撤销 Token',
-);
-const revokeDescription = computed(() =>
-  selectedRevoke.value?.kind === 'profile'
-    ? '撤销整个访问配置并检查关联节点凭据状态。'
-    : '仅撤销这个 Token，其他 Token 和订阅池保持有效。',
-);
+const selectedRevoke = ref<{ subscription: Subscription; token: SubscriptionToken } | null>(null);
 const preview = ref<ActionPreview | null>(null);
 const dangerOpen = ref(false);
 const dangerBusy = ref(false);
-const dangerErrorCode = ref('');
 const dangerErrorMessage = ref('');
 const actionError = ref('');
-const actionNotice = ref('');
-const stepUpOpen = ref(false);
+const deleted = ref<{ name: string; operationId: string; issued: boolean } | null>(null);
 const linkTarget = ref<Subscription | null>(null);
 
-function identityVerified() {
-  stepUpOpen.value = false;
-  actionError.value = '';
-  actionNotice.value = '身份已验证，请再次点击原操作。';
-}
 function openLinks(item: Subscription) {
-  actionNotice.value = '';
+  deleted.value = null;
   linkTarget.value = item;
 }
 const busyAction = ref('');
@@ -194,13 +175,13 @@ const columns = [
   { title: '流量用量', key: 'usage', width: 115 },
   { title: '节点核对', key: 'node_counts' },
   { title: '发布版本', key: 'revision', width: 140 },
-  { title: '操作', key: 'actions', width: 210 },
+  { title: '操作', key: 'actions', width: 250 },
 ];
 
 async function rotate(item: Subscription) {
   if (busyAction.value) return;
   actionError.value = '';
-  actionNotice.value = '';
+  deleted.value = null;
   busyAction.value = `rotate:${item.id}`;
   try {
     delivery.value = await resourcesApi.rotateSubscription(item.id);
@@ -212,18 +193,15 @@ async function rotate(item: Subscription) {
     await reload();
   } catch (caught) {
     linkTarget.value = null;
-    if (caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
-      actionError.value = '请先验证身份，再重新执行此操作。';
-      stepUpOpen.value = true;
-    } else {
-      actionError.value = caught instanceof Error ? caught.message : '轮换失败';
-    }
+    actionError.value = caught instanceof Error ? caught.message : '轮换失败';
   } finally {
     busyAction.value = '';
   }
 }
 
 async function publish(item: Subscription) {
+  if (busyAction.value) return;
+  deleted.value = null;
   actionError.value = '';
   busyAction.value = `publish:${item.id}`;
   try {
@@ -260,9 +238,9 @@ function tokenPageChanged(subscriptionId: string, pageNumber: number) {
 }
 
 async function issueProfile(profile: AccessProfile) {
-  if (issuingProfileId.value) return;
+  if (issuingProfileId.value || busyAction.value) return;
   actionError.value = '';
-  actionNotice.value = '';
+  deleted.value = null;
   issuingProfileId.value = profile.id;
   try {
     delivery.value = await resourcesApi.issueSubscription(profile.id);
@@ -286,53 +264,54 @@ async function toggleTokens(row: PoolRow) {
   await expandedChanged(!expandedRows.value.includes(row.id), row);
 }
 
+async function deletePoolEntry(row: PoolRow) {
+  if (busyAction.value || issuingProfileId.value || poolLoading.value) return;
+  busyAction.value = `delete:${row.id}`;
+  deleted.value = null;
+  actionError.value = '';
+  const target = row.subscription
+    ? { subscriptionId: row.subscription.id }
+    : { profileId: row.profile.id };
+  try {
+    const result = await resourcesApi.deletePoolEntry(target, crypto.randomUUID());
+    deleted.value = { name: row.name, operationId: result.operation_id, issued: result.link_revoked };
+    expandedRows.value = expandedRows.value.filter((id) => id !== row.id);
+    if (row.subscription) {
+      delete tokenResults.value[row.subscription.id];
+      delete tokenPages.value[row.subscription.id];
+    }
+    await refreshPool();
+  } catch (caught) {
+    actionError.value = caught instanceof Error ? caught.message : '删除订阅失败';
+  } finally {
+    busyAction.value = '';
+  }
+}
+
 async function refreshPreview() {
-  if (!selectedRevoke.value) return;
-  dangerErrorCode.value = '';
-  if (selectedRevoke.value.kind === 'profile') {
-    preview.value = await resourcesApi.createPreview({
-      kind: 'subscription.revoke',
-      target_id: selectedRevoke.value.subscription.profile_id,
-      params: { profile_id: selectedRevoke.value.subscription.profile_id },
+  const target = selectedRevoke.value;
+  if (!target) return;
+  preview.value = null;
+  dangerErrorMessage.value = '';
+  try {
+    const result = await resourcesApi.createPreview({
+      kind: 'subscription.token_revoke',
+      target_id: target.token.id,
+      params: { subscription_id: target.subscription.id, token_id: target.token.id },
     });
-    return;
-  }
-  preview.value = await resourcesApi.createPreview({
-    kind: 'subscription.token_revoke',
-    target_id: selectedRevoke.value.token.id,
-    params: {
-      subscription_id: selectedRevoke.value.subscription.id,
-      token_id: selectedRevoke.value.token.id,
-    },
-  });
-}
-
-async function openTokenRevoke(subscription: Subscription, token: SubscriptionToken) {
-  selectedRevoke.value = { kind: 'token', subscription, token };
-  preview.value = null;
-  dangerOpen.value = true;
-  dangerErrorCode.value = '';
-  dangerErrorMessage.value = '';
-  try {
-    await refreshPreview();
+    if (selectedRevoke.value === target) preview.value = result;
   } catch (caught) {
-    if (caught instanceof ApiError) dangerErrorCode.value = caught.code;
-    dangerErrorMessage.value = caught instanceof Error ? caught.message : '预览失败';
+    if (selectedRevoke.value === target) {
+      dangerErrorMessage.value = caught instanceof Error ? caught.message : '预览失败';
+    }
   }
 }
 
-async function openProfileRevoke(subscription: Subscription) {
-  selectedRevoke.value = { kind: 'profile', subscription };
-  preview.value = null;
+function openTokenRevoke(subscription: Subscription, token: SubscriptionToken) {
+  if (busyAction.value) return;
+  selectedRevoke.value = { subscription, token };
   dangerOpen.value = true;
-  dangerErrorCode.value = '';
-  dangerErrorMessage.value = '';
-  try {
-    await refreshPreview();
-  } catch (caught) {
-    if (caught instanceof ApiError) dangerErrorCode.value = caught.code;
-    dangerErrorMessage.value = caught instanceof Error ? caught.message : '预览失败';
-  }
+  void refreshPreview();
 }
 
 async function confirmRevoke(payload: {
@@ -340,44 +319,25 @@ async function confirmRevoke(payload: {
   confirmation: string;
   idempotency_key: string;
 }) {
-  if (!selectedRevoke.value) return;
+  const target = selectedRevoke.value;
+  if (!target || dangerBusy.value) return;
   dangerBusy.value = true;
-  dangerErrorCode.value = '';
   dangerErrorMessage.value = '';
   try {
-    const target = selectedRevoke.value;
-    if (target.kind === 'profile') {
-      const accepted = await resourcesApi.forceRevoke(
-        target.subscription.profile_id,
-        { preview_id: payload.preview_id, confirmation: payload.confirmation },
-        payload.idempotency_key,
-      );
-      dangerOpen.value = false;
-      await router.push(`/operations/${accepted.operation_id}`);
-    } else {
-      await resourcesApi.revokeSubscriptionToken(
-        target.subscription.id,
-        target.token.id,
-        { preview_id: payload.preview_id, confirmation: payload.confirmation },
-        payload.idempotency_key,
-      );
-      dangerOpen.value = false;
-      await loadTokens(target.subscription.id);
-      await reload();
-    }
+    await resourcesApi.revokeSubscriptionToken(
+      target.subscription.id,
+      target.token.id,
+      { preview_id: payload.preview_id, confirmation: payload.confirmation },
+      payload.idempotency_key,
+    );
+    closeDanger();
+    await loadTokens(target.subscription.id);
+    await reload();
   } catch (caught) {
-    if (caught instanceof ApiError) {
-      dangerErrorCode.value = caught.code;
-      if (caught.status === 409) {
-        dangerErrorMessage.value = '预览已失效，已刷新。请重新核对影响范围并输入确认文本。';
-        try {
-          await refreshPreview();
-        } catch (refreshError) {
-          dangerErrorMessage.value =
-            refreshError instanceof Error ? refreshError.message : '刷新预览失败';
-        }
-      } else {
-        dangerErrorMessage.value = caught.message;
+    if (caught instanceof ApiError && caught.status === 409) {
+      await refreshPreview();
+      if (preview.value) {
+        dangerErrorMessage.value = '预览已刷新，请重新核对并输入确认文本。';
       }
     } else {
       dangerErrorMessage.value = caught instanceof Error ? caught.message : '撤销请求失败';
@@ -391,7 +351,6 @@ function closeDanger() {
   dangerOpen.value = false;
   preview.value = null;
   selectedRevoke.value = null;
-  dangerErrorCode.value = '';
   dangerErrorMessage.value = '';
 }
 </script>
@@ -427,7 +386,12 @@ function closeDanger() {
         </span>
       </div>
       <Alert v-if="actionError" class="mb-4" type="error" show-icon :message="actionError" role="alert" />
-      <Alert v-if="actionNotice" class="mb-4" type="success" show-icon :message="actionNotice" role="status" />
+      <Alert v-if="deleted" class="mb-4" type="success" show-icon role="status">
+        <template #message>
+          已从订阅池删除「{{ deleted.name }}」。{{ deleted.issued ? '订阅链接已失效。' : '' }}
+          <RouterLink :to="`/operations/${deleted.operationId}`">查看清理进度</RouterLink>
+        </template>
+      </Alert>
       <Alert
         v-if="profilesError && !poolError"
         class="mb-4"
@@ -489,46 +453,57 @@ function closeDanger() {
               </Tag>
               <span v-else class="text-muted-foreground">未发布</span>
             </template>
-            <Space v-else-if="column.key === 'actions' && record.subscription" size="small" wrap>
+            <Space v-else-if="column.key === 'actions'" size="small" wrap>
+              <template v-if="record.subscription">
+                <Button
+                  size="small"
+                  type="link"
+                  :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'"
+                  @click="openLinks(record.subscription)"
+                >
+                  订阅链接
+                </Button>
+                <Button size="small" type="link" :disabled="Boolean(busyAction)" @click="openEditor(record.subscription.id)">管理</Button>
+                <Dropdown :trigger="['click']">
+                  <Button size="small" type="text" :aria-label="`${record.name}的更多操作`" title="更多操作">
+                    <template #icon><Ellipsis :size="16" /></template>
+                  </Button>
+                  <template #overlay>
+                    <Menu>
+                      <Menu.Item key="history" @click="toggleTokens(record as PoolRow)">
+                        {{ expandedRows.includes(record.id) ? '收起 Token 历史' : 'Token 历史' }}
+                      </Menu.Item>
+                      <Menu.Item key="publish" :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'" @click="publish(record.subscription)">
+                        发布
+                      </Menu.Item>
+                    </Menu>
+                  </template>
+                </Dropdown>
+              </template>
               <Button
+                v-else
                 size="small"
                 type="link"
-                :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'"
-                @click="openLinks(record.subscription)"
+                :disabled="Boolean(issuingProfileId || busyAction) || record.profile.status !== 'ACTIVE'"
+                :loading="issuingProfileId === record.id"
+                @click="issueProfile(record.profile)"
               >
-                订阅链接
+                <template #icon><KeyRound :size="14" /></template>
+                签发 Token
               </Button>
-              <Button size="small" type="link" @click="openEditor(record.subscription.id)">管理</Button>
-              <Dropdown :trigger="['click']">
-                <Button size="small" type="text" :aria-label="`${record.name}的更多操作`" title="更多操作">
-                  <template #icon><Ellipsis :size="16" /></template>
-                </Button>
-                <template #overlay>
-                  <Menu>
-                    <Menu.Item key="history" @click="toggleTokens(record as PoolRow)">
-                      {{ expandedRows.includes(record.id) ? '收起 Token 历史' : 'Token 历史' }}
-                    </Menu.Item>
-                    <Menu.Item key="publish" :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'" @click="publish(record.subscription)">
-                      发布
-                    </Menu.Item>
-                    <Menu.Item key="revoke" danger :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'" @click="openProfileRevoke(record.subscription)">
-                      强制撤销访问
-                    </Menu.Item>
-                  </Menu>
-                </template>
-              </Dropdown>
+              <Button
+                type="link"
+                size="small"
+                danger
+                :aria-label="`删除订阅${record.name}`"
+                :title="record.subscription ? '立即删除订阅并使链接失效' : '立即删除待签发记录'"
+                :disabled="Boolean(busyAction || issuingProfileId) || poolLoading"
+                :loading="busyAction === `delete:${record.id}`"
+                @click="deletePoolEntry(record as PoolRow)"
+              >
+                删除
+              </Button>
             </Space>
-            <Button
-              v-else-if="column.key === 'actions' && record.profile"
-              size="small"
-              type="link"
-              :disabled="Boolean(issuingProfileId) || record.profile.status !== 'ACTIVE'"
-              :loading="issuingProfileId === record.profile.id"
-              @click="issueProfile(record.profile)"
-            >
-              <template #icon><KeyRound :size="14" /></template>
-              签发 Token
-            </Button>
           </template>
           <template #expandedRowRender="{ record }">
             <div v-if="record.subscription" class="space-y-3">
@@ -569,9 +544,19 @@ function closeDanger() {
     </Card>
     <SubscriptionConfiguration v-if="configurationOpen" @close="setConfiguration(false)" />
     <SubscriptionEditor :open="editorOpen" :subscription-id="editorId" @close="closeEditor" @delivery="delivery = $event" />
-    <DangerConfirm :open="dangerOpen" :title="revokeTitle" :description="revokeDescription" :preview="preview" :busy="dangerBusy" :error-code="dangerErrorCode" :error-message="dangerErrorMessage" @close="closeDanger" @refresh="refreshPreview" @confirm="confirmRevoke" />
+    <DangerConfirm
+      v-if="dangerOpen"
+      :open="true"
+      title="撤销 Token"
+      description="仅撤销这个 Token，其他 Token 和订阅池保持有效。"
+      :preview="preview"
+      :busy="dangerBusy"
+      :error-message="dangerErrorMessage"
+      @close="closeDanger"
+      @refresh="refreshPreview"
+      @confirm="confirmRevoke"
+    />
     <SecretDelivery :open="Boolean(delivery)" :delivery="delivery" @close="delivery = null" />
-    <StepUpDialog v-if="stepUpOpen" :open="stepUpOpen" @close="stepUpOpen = false" @verified="identityVerified" />
     <Modal :open="Boolean(linkTarget)" title="订阅链接" :footer="null" :mask-closable="false" @cancel="!busyAction && (linkTarget = null)">
       <p class="mb-3">订阅链接仅在签发或轮换成功时交付，请在交付窗口复制保存。服务器无法再次读取旧链接。</p>
       <Alert class="mb-4" type="warning" show-icon message="轮换后旧链接将立即失效，已保存旧链接的客户端需要更新。" />

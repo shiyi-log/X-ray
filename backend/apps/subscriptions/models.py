@@ -17,7 +17,7 @@ class AccessProfile(models.Model):
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=120, unique=True)
+    name = models.CharField(max_length=120)
     plan = models.ForeignKey("SubscriptionPlan", null=True, blank=True, on_delete=models.PROTECT)
     expires_at = models.DateTimeField(null=True, blank=True)
     traffic_limit_bytes = models.PositiveBigIntegerField(null=True, blank=True)
@@ -29,6 +29,15 @@ class AccessProfile(models.Model):
     revoked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(status="ACTIVE"),
+                name="unique_active_profile_name",
+            ),
+        ]
 
     def delete(self, *args, **kwargs):
         raise ValidationError("access profiles are retained for revocation history")

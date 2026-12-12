@@ -2,7 +2,6 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 
 import { ApiError } from '@/api/request';
 import { resourcesApi, type SystemInfo } from '@/api/resources';
-import StepUpDialog from '@/components/StepUpDialog.vue';
 
 import NodePoolAutomation from './NodePoolAutomation.vue';
 
@@ -44,7 +43,7 @@ const settings: SystemInfo = {
 function mountSchedule(missingTemplateRegions: string[] = []) {
   return mount(NodePoolAutomation, {
     props: { settings, loading: false, missingTemplateRegions },
-    global: { stubs: { RouterLink: RouterLinkStub, StepUpDialog: true } },
+    global: { stubs: { RouterLink: RouterLinkStub } },
   });
 }
 
@@ -163,7 +162,7 @@ describe('node pool automation settings', () => {
 
   it('keeps the pending settings and allows a retry when saving is rejected', async () => {
     const update = vi.spyOn(resourcesApi, 'updateSystem')
-      .mockRejectedValueOnce(new ApiError(403, { code: 'STEP_UP_REQUIRED', message: '请重新验证身份' }))
+      .mockRejectedValueOnce(new ApiError(403, { code: 'FORBIDDEN', message: '调度更新被拒绝' }))
       .mockResolvedValue({
         ...settings,
         node_daily_restart: { ...settings.node_daily_restart, enabled: true },
@@ -174,7 +173,8 @@ describe('node pool automation settings', () => {
       await wrapper.get('[aria-label="每日重启节点"]').trigger('click');
       await wrapper.get('form').trigger('submit');
       await flushPromises();
-      expect(wrapper.findComponent(StepUpDialog).exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('调度更新被拒绝');
+      expect(wrapper.find('input[autocomplete="current-password"]').exists()).toBe(false);
 
       expect(update).toHaveBeenCalledTimes(1);
       expect(wrapper.text()).toContain('调度设置保存失败，请重试。');

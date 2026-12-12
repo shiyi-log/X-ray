@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { completePartialRevocation, screenshotPath } from './helpers';
+import { completePartialRevocation, deleteIssuedSubscription, screenshotPath } from './helpers';
 
 test('一次性交付在关闭后从 DOM 清除', async ({ page }) => {
   await page.goto('/subscriptions');
@@ -21,7 +21,8 @@ test('一次性交付在关闭后从 DOM 清除', async ({ page }) => {
 test('单个 Token 可独立撤销并保留在 Token 历史中', async ({ page }) => {
   await page.goto('/subscriptions');
   const subscription = page.getByRole('row').filter({ hasText: 'e2e-new-device' });
-  await subscription.getByRole('button', { name: 'Token 历史' }).click();
+  await subscription.getByRole('button', { name: 'e2e-new-device的更多操作' }).click();
+  await page.getByRole('menuitem', { name: 'Token 历史', exact: true }).click();
   const history = page.locator('.ant-table-expanded-row').filter({ hasText: 'Token 历史' });
   const token = history.getByRole('row').filter({ hasText: 'Token #1' });
   await expect(token).toBeVisible();
@@ -39,16 +40,9 @@ test('单个 Token 可独立撤销并保留在 Token 历史中', async ({ page }
   await expect(token.getByText('已撤销')).toBeVisible();
 });
 
-test('危险确认后的 partial result 不宣称全部凭据失效', async ({ page }) => {
+test('订阅直接删除后可查看清理进度，部分完成时不宣称全部凭据失效', async ({ page }) => {
   await page.goto('/subscriptions');
-  const row = page.getByRole('row').filter({ hasText: 'e2e-revocation-device' });
-  await row.getByRole('button', { name: '强制撤销访问' }).click();
-  const dialog = page.getByRole('dialog', { name: '强制撤销访问' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel('确认文本').fill('确认强制撤销');
-  await dialog.getByRole('button', { name: '提交操作' }).click();
-  await expect(page).toHaveURL(/\/operations\/[0-9a-f-]+$/);
-  const operationId = page.url().split('/').pop()!;
+  const operationId = await deleteIssuedSubscription(page, 'e2e-revocation-device');
   completePartialRevocation(operationId);
   await page.reload();
   await expect(page.getByText('链接已撤销', { exact: true })).toBeVisible();

@@ -9,7 +9,7 @@ import { authApi } from '@/api/auth';
 import { ApiError } from '@/api/request';
 import { useSessionStore } from '@/stores/session';
 
-type Phase = 'password' | 'totp' | 'setup' | 'recovery' | 'recovery-codes';
+type Phase = 'password' | 'totp' | 'setup' | 'recovery-codes';
 
 const session = useSessionStore();
 const router = inject(routerKey, undefined);
@@ -30,9 +30,7 @@ const formSchema: VbenFormSchema[] = [
   },
 ];
 const code = ref('');
-const preferRecovery = ref(false);
 const localLoginEnabled = ref(false);
-const localLoginCapabilityLoaded = ref(false);
 const submitting = ref(false);
 const errorMessage = ref('');
 
@@ -41,15 +39,12 @@ onMounted(async () => {
     localLoginEnabled.value = (await authApi.localLoginCapability()).enabled;
   } catch {
     localLoginEnabled.value = false;
-  } finally {
-    localLoginCapabilityLoaded.value = true;
   }
 });
 
 const title = computed(() => {
   if (phase.value === 'setup') return '绑定身份验证器';
   if (phase.value === 'totp') return '输入动态验证码';
-  if (phase.value === 'recovery') return '使用恢复码';
   if (phase.value === 'recovery-codes') return '保存恢复码';
   return '管理员登录';
 });
@@ -76,7 +71,7 @@ async function submitPassword(values: Record<string, unknown>) {
       await session.beginTotpSetup();
       phase.value = 'setup';
     } else {
-      phase.value = preferRecovery.value ? 'recovery' : 'totp';
+      phase.value = 'totp';
     }
   } catch (error) {
     showError(error);
@@ -111,8 +106,6 @@ async function submitSecondFactor() {
         phase.value = 'recovery-codes';
         return;
       }
-    } else if (phase.value === 'recovery') {
-      await session.useRecoveryCode(code.value.trim());
     } else {
       await session.verifyTotp(code.value.trim());
     }
@@ -123,11 +116,6 @@ async function submitSecondFactor() {
   } finally {
     submitting.value = false;
   }
-}
-
-function selectRecovery() {
-  preferRecovery.value = true;
-  phase.value = session.sensitive.challengeId ? 'recovery' : 'password';
 }
 
 async function acknowledgeRecoveryCodes() {
@@ -151,9 +139,9 @@ async function acknowledgeRecoveryCodes() {
       :show-register="false"
       :show-remember-me="false"
       :show-third-party-login="false"
-      :submit-button-text="preferRecovery ? '继续使用恢复码' : '登录'"
+      submit-button-text="登录"
       title="管理员登录"
-      sub-title="使用密码登录；已绑定验证器的账号还需动态验证码。"
+      sub-title="使用密码登录。已绑定验证器的账号还需动态验证码。"
       @submit="submitPassword"
     />
     <template v-else>
@@ -163,11 +151,11 @@ async function acknowledgeRecoveryCodes() {
       </header>
       <Form v-if="phase !== 'recovery-codes'" class="xray-login-step" layout="vertical" :model="{ code }" @finish="submitSecondFactor">
         <Alert v-if="phase === 'setup'" class="mb-4" type="info" message="绑定密钥" :description="session.sensitive.setupSecret" />
-        <Form.Item name="code" :label="phase === 'recovery' ? '恢复码' : '6 位动态验证码'" :rules="[{ required: true, message: '请输入验证码' }]">
+        <Form.Item name="code" label="6 位动态验证码" :rules="[{ required: true, message: '请输入验证码' }]">
           <Input
             v-model:value="code"
-            :data-testid="phase === 'recovery' ? 'recovery-code' : 'totp-code'"
-            :inputmode="phase === 'recovery' ? 'text' : 'numeric'"
+            data-testid="totp-code"
+            inputmode="numeric"
             autocomplete="one-time-code"
           />
         </Form.Item>
@@ -181,7 +169,7 @@ async function acknowledgeRecoveryCodes() {
       </section>
     </template>
     <Button
-      v-if="localLoginCapabilityLoaded && localLoginEnabled && phase !== 'setup' && phase !== 'recovery-codes'"
+      v-if="localLoginEnabled && phase !== 'setup' && phase !== 'recovery-codes'"
       data-testid="local-one-click-login"
       class="mt-4"
       type="link"
@@ -190,16 +178,6 @@ async function acknowledgeRecoveryCodes() {
       @click="submitLocalLogin"
     >
       本地一键登录
-    </Button>
-    <Button
-      v-else-if="localLoginCapabilityLoaded && !localLoginEnabled && phase !== 'setup' && phase !== 'recovery-codes'"
-      data-testid="use-recovery"
-      class="mt-4"
-      type="link"
-      block
-      @click="selectRecovery"
-    >
-      使用恢复码
     </Button>
   </div>
 </template>

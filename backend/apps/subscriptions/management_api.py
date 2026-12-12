@@ -188,8 +188,41 @@ def catalog(request):
     )
 
 
-@admin_endpoint("GET")
+def remove_pool_entry(request, *, subscription_id=None, profile_id=None):
+    from .revocation import RevocationService
+
+    scope = (
+        f"pool:subscription:{subscription_id}"
+        if subscription_id is not None
+        else f"pool:pending:{profile_id}"
+    )
+
+    def remove():
+        operation = RevocationService.remove_from_pool(
+            subscription_id=subscription_id,
+            profile_id=profile_id,
+            key=UUID(request.headers["Idempotency-Key"]),
+            admin=request.xray_admin,
+        )
+        return {
+            "operation_id": str(operation.pk),
+            "status": operation.status,
+            "target_type": operation.target_type,
+            "target_id": str(operation.target_id),
+            "link_revoked": subscription_id is not None,
+        }
+
+    accepted = mutation(request, scope, {}, remove)
+    response = JsonResponse(accepted, status=202)
+    response["Location"] = f"/api/v1/operations/{accepted['operation_id']}/"
+    return response
+
+
+@admin_endpoint("GET", "DELETE")
 def subscription_detail(request, subscription_id):
+    if request.method == "DELETE":
+        return remove_pool_entry(request, subscription_id=subscription_id)
+
     from .models import NodeCredential
     from .serializers import subscription_representation
 
@@ -230,7 +263,7 @@ def subscription_detail(request, subscription_id):
     return JsonResponse(value)
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def assign(request, subscription_id):
     from .access import AccessService
 

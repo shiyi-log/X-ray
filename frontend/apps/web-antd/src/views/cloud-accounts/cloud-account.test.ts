@@ -3,7 +3,6 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { resetCsrfToken } from '@/api/request';
 import { resourcesApi } from '@/api/resources';
-import StepUpDialog from '@/components/StepUpDialog.vue';
 
 import CloudAccounts from './index.vue';
 
@@ -117,7 +116,7 @@ describe('cloud account form with real Ant components', () => {
     }
   });
 
-  it('saves a partial draft credential after step-up and offers validation separately', async () => {
+  it('保存失败会清空草稿凭据，重新填写并提交后可单独验证', async () => {
     const account = {
       id: 'pending-1', name: '待配置账号', provider: 'aliyun_swas',
       external_account_id: '', credential_version: 0,
@@ -130,7 +129,7 @@ describe('cloud account form with real Ant components', () => {
     const validate = vi.spyOn(resourcesApi, 'validateCloudAccount');
     const writes = vi.fn()
       .mockResolvedValueOnce(Response.json({
-        code: 'STEP_UP_REQUIRED', message: '请重新验证身份',
+        code: 'FORBIDDEN', message: '暂时无法保存凭据',
       }, { status: 403 }))
       .mockResolvedValueOnce(Response.json(saved));
     resetCsrfToken();
@@ -140,7 +139,7 @@ describe('cloud account form with real Ant components', () => {
     }));
     const wrapper = mount(CloudAccounts, {
       attachTo: document.body,
-      global: { stubs: { StepUpDialog: true, transition: false, 'transition-group': false } },
+      global: { stubs: { transition: false, 'transition-group': false } },
     });
 
     try {
@@ -153,7 +152,7 @@ describe('cloud account form with real Ant components', () => {
       expect(dialog.get('button[type="submit"]').text()).toBe('保存凭据');
       await inputFor(dialog, 'Secret Key').setValue('fixture-secret-only');
       await dialog.get('form').trigger('submit');
-      await vi.waitFor(() => expect(wrapper.findComponent(StepUpDialog).exists()).toBe(true));
+      await vi.waitFor(() => expect(dialog.text()).toContain('暂时无法保存凭据'));
       const payload = {
         credentials: { access_key_secret: 'fixture-secret-only' },
         expected_version: 0,
@@ -162,9 +161,7 @@ describe('cloud account form with real Ant components', () => {
       expect(writes).toHaveBeenCalledExactlyOnceWith(endpoint, 'PATCH', payload);
       expect(inputFor(dialog, 'Access Key').element.value).toBe('');
       expect(inputFor(dialog, 'Secret Key').element.value).toBe('');
-      wrapper.getComponent(StepUpDialog).vm.$emit('verified');
-      await flushPromises();
-      expect(writes).toHaveBeenCalledTimes(1);
+      expect(dialog.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
       await inputFor(dialog, 'Secret Key').setValue('fixture-secret-only');
       await dialog.get('form').trigger('submit');
       await vi.waitFor(() => expect(writes).toHaveBeenNthCalledWith(2, endpoint, 'PATCH', payload));

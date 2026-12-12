@@ -13,7 +13,7 @@ from common.admin_api import admin_endpoint, json_payload, paginated_response
 from common.errors import DomainError
 
 from .delivery import DeliveryService
-from .management_api import mutation
+from .management_api import mutation, remove_pool_entry
 from .models import AccessProfile, Subscription, SubscriptionToken
 from .policy import update_policy
 from .publishing import Publisher
@@ -101,6 +101,8 @@ def _create_profile(name):
 def profile_collection(request):
     if request.method == "GET":
         values = AccessProfile.objects.select_related("subscription").order_by("name", "pk")
+        if request.GET.get("in_pool") == "true":
+            values = values.filter(status="ACTIVE")
         return paginated_response(request, values, profile_representation)
     payload = json_payload(request)
     name = _profile_name(payload)
@@ -111,8 +113,10 @@ def profile_collection(request):
     return JsonResponse(mutation(request, "profile:create", payload, create), status=201)
 
 
-@admin_endpoint("GET", "PATCH")
+@admin_endpoint("GET", "PATCH", "DELETE")
 def profile_detail(request, profile_id):
+    if request.method == "DELETE":
+        return remove_pool_entry(request, profile_id=profile_id)
     profile = AccessProfile.objects.select_related("subscription").get(pk=profile_id)
     if request.method == "PATCH":
         payload = json_payload(request)
@@ -135,7 +139,7 @@ def issue(request, profile_id):
     )
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def force_revoke(request, profile_id):
     payload = json_payload(request)
     operation = RevocationService.request(
@@ -166,6 +170,8 @@ def subscription_collection(request):
     values = Subscription.objects.select_related(
         "pool", "profile", "current_revision"
     ).order_by("profile__name", "pk")
+    if request.GET.get("in_pool") == "true":
+        values = values.filter(profile__status="ACTIVE")
     if query := request.GET.get("q", "").strip():
         values = values.filter(profile__name__icontains=query)
     return paginated_response(request, values, subscription_representation)
@@ -188,7 +194,7 @@ def _create_subscription(request):
     )
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def rotate(request, subscription_id):
     return _deliver_once(
         request, f"rotate:{subscription_id}", lambda: DeliveryService.rotate(subscription_id)
@@ -230,7 +236,7 @@ def _token_revoke_snapshot(token) -> dict:
     }
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def revoke_token(request, subscription_id, token_id):
     payload = json_payload(request)
     preview_id = payload.get("preview_id")

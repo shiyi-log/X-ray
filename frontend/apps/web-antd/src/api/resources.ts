@@ -282,7 +282,7 @@ export const resourcesApi = {
   retryOperation: (id: string) =>
     apiRequest<Operation>(`/api/v1/operations/${id}/retry/`, json('POST', {})),
   accessProfiles: (page = 1, pageSize = 25) =>
-    apiRequest<Page<AccessProfile>>(`/api/v1/access-profiles/?page=${page}&page_size=${pageSize}`),
+    apiRequest<Page<AccessProfile>>(`/api/v1/access-profiles/?page=${page}&page_size=${pageSize}&in_pool=true`),
   createAccessProfile: (value: string | Record<string, unknown>, key: string = crypto.randomUUID()) =>
     apiRequest<AccessProfile>('/api/v1/access-profiles/', json('POST', typeof value === 'string' ? { name: value } : value, { 'Idempotency-Key': key })),
   updateAccessProfile: (id: string, payload: Record<string, unknown>, key: string = crypto.randomUUID()) =>
@@ -302,7 +302,7 @@ export const resourcesApi = {
       `/api/v1/subscriptions/${subscriptionId}/tokens/${tokenId}/revoke/`,
       json('POST', payload, { 'Idempotency-Key': idempotencyKey }),
     ),
-  subscriptions: (page = 1, q = '') => apiRequest<Page<Subscription>>(`/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}`),
+  subscriptions: (page = 1, q = '') => apiRequest<Page<Subscription>>(`/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}&in_pool=true`),
   createSubscription: (name: string, idempotencyKey: string) =>
     apiRequest<SecretDelivery>('/api/v1/subscriptions/', json('POST', { name }, { 'Idempotency-Key': idempotencyKey })),
   auditEvents: (page = 1, pageSize = 25) =>
@@ -324,13 +324,11 @@ export const resourcesApi = {
       `/api/v1/subscriptions/${subscriptionId}/publish/`,
       json('POST', {}, { 'Idempotency-Key': crypto.randomUUID() }),
     ),
-  forceRevoke: (
-    profileId: string,
-    payload: { preview_id: string; confirmation: string },
-    idempotencyKey: string,
-  ) =>
-    apiRequest<OperationAccepted>(
-      `/api/v1/access-profiles/${profileId}/force-revoke/`,
-      json('POST', payload, { 'Idempotency-Key': idempotencyKey }),
+  deletePoolEntry: (target: { subscriptionId: string } | { profileId: string }, key: string) =>
+    apiRequest<components['schemas']['SubscriptionRevocationAccepted']>(
+      'subscriptionId' in target
+        ? `/api/v1/subscriptions/${target.subscriptionId}/`
+        : `/api/v1/access-profiles/${target.profileId}/`,
+      json('DELETE', undefined, { 'Idempotency-Key': key }),
     ),
 };

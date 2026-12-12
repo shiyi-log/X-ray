@@ -6,7 +6,6 @@ export interface AdminSession {
   mfa_enabled: boolean;
   admin?: { username: string };
   expires_at: string | null;
-  recent_auth_until: string | null;
 }
 
 export interface LoginChallenge {
@@ -46,10 +45,6 @@ export const authApi = {
     post<AuthenticatedSession>('/api/v1/auth/local-login', {}),
   login: (username: string, password: string) =>
     post<PasswordLoginResult>('/api/v1/auth/login', { username, password }),
-  stepUp: (password: string, code?: string) =>
-    post<{ recent_auth_until: string }>('/api/v1/auth/step-up', {
-      password, ...(code ? { code } : {}),
-    }),
   setupTotp: (challengeId?: string) =>
     post<TotpSetup>('/api/v1/auth/totp/setup', challengeId ? { challenge_id: challengeId } : {}),
   confirmTotp: (challengeId: string, code: string) =>
@@ -59,11 +54,6 @@ export const authApi = {
     }),
   verifyTotp: (challengeId: string, code: string) =>
     post<AuthenticatedSession>('/api/v1/auth/totp/verify', {
-      challenge_id: challengeId,
-      code,
-    }),
-  recovery: (challengeId: string, code: string) =>
-    post<AuthenticatedSession>('/api/v1/auth/recovery-code', {
       challenge_id: challengeId,
       code,
     }),

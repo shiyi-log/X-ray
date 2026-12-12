@@ -32,7 +32,8 @@ export interface paths {
         readonly get: operations["access_profiles_retrieve"];
         readonly put?: never;
         readonly post?: never;
-        readonly delete?: never;
+        /** @description 从订阅池移除待签发记录。已签发的记录返回 409，请刷新后按订阅 ID 删除。 */
+        readonly delete: operations["access_profiles_destroy"];
         readonly options?: never;
         readonly head?: never;
         readonly patch: operations["access_profiles_update"];
@@ -480,7 +481,8 @@ export interface paths {
         readonly get: operations["subscriptions_retrieve"];
         readonly put?: never;
         readonly post?: never;
-        readonly delete?: never;
+        /** @description 从订阅池移除已签发记录，立即停用订阅链接，并异步清理关联凭据。 */
+        readonly delete: operations["subscriptions_destroy"];
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
@@ -1146,6 +1148,10 @@ export interface components {
             readonly name?: string;
             readonly traffic_limit_bytes?: number | null;
         };
+        readonly SubscriptionRevocationAccepted: components["schemas"]["OperationAccepted"] & {
+            /** @description 已签发的链接已失效。待签发记录没有链接，返回 false。 */
+            readonly link_revoked: boolean;
+        };
         readonly SubscriptionToken: {
             /** Format: date-time */
             readonly created_at: string;
@@ -1229,7 +1235,7 @@ export interface components {
             readonly otpauth_uri: string;
             readonly secret: string;
         };
-        /** @description An authenticated administrator with fresh step-up may omit challenge_id to begin optional enrollment. An existing password challenge may also be used. */
+        /** @description 已登录管理员可省略 challenge_id 开始绑定，也可使用已有的密码挑战。 */
         readonly TotpSetupRequest: {
             /** Format: uuid */
             readonly challenge_id?: string;
@@ -1253,7 +1259,12 @@ export type $defs = Record<string, never>;
 export interface operations {
     readonly access_profiles_list: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                /** @description 仅显示访问配置为 ACTIVE 的订阅池记录。默认包含撤销历史。 */
+                readonly in_pool?: boolean;
+                readonly page?: number;
+                readonly page_size?: number;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
@@ -1400,6 +1411,76 @@ export interface operations {
             };
         };
     };
+    readonly access_profiles_destroy: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+                readonly "X-CSRFToken": string;
+            };
+            readonly path: {
+                readonly profile_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 202: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SubscriptionRevocationAccepted"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description CSRF 校验失败 */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 订阅池记录不存在 */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readonly access_profiles_update: {
         readonly parameters: {
             readonly query?: never;
@@ -1478,7 +1559,7 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["GenericObject"];
+                    readonly "application/json": components["schemas"]["SubscriptionRevocationAccepted"];
                 };
             };
             /** @description Invalid request */
@@ -1954,7 +2035,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Fresh step-up required */
+            /** @description CSRF 校验失败 */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2277,7 +2358,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Fresh step-up required */
+            /** @description CSRF 校验失败 */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3008,7 +3089,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Recent step-up authentication required */
+            /** @description CSRF 校验失败 */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3077,7 +3158,13 @@ export interface operations {
     };
     readonly subscriptions_list: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                /** @description 仅显示访问配置为 ACTIVE 的订阅池记录。默认包含撤销历史。 */
+                readonly in_pool?: boolean;
+                readonly page?: number;
+                readonly page_size?: number;
+                readonly q?: string;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
@@ -3206,6 +3293,76 @@ export interface operations {
             };
             /** @description Authentication required */
             readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readonly subscriptions_destroy: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+                readonly "X-CSRFToken": string;
+            };
+            readonly path: {
+                readonly subscription_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 202: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SubscriptionRevocationAccepted"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description CSRF 校验失败 */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 订阅池记录不存在 */
+            readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -3475,7 +3632,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Recent step-up authentication required */
+            /** @description CSRF 校验失败 */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3946,7 +4103,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Fresh step-up required */
+            /** @description CSRF 校验失败 */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;

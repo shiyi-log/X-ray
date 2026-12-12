@@ -25,7 +25,7 @@ function requestsFixture({ firstError = '', subscriptionId }: { firstError?: str
     if (path.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
     if (path.endsWith('/session')) return response({
       authenticated: true, mfa_required: false, mfa_enabled: false,
-      admin: { username: 'fixture-admin' }, expires_at: '2035-11-15T12:00:00Z', recent_auth_until: null,
+      admin: { username: 'fixture-admin' }, expires_at: '2035-11-15T12:00:00Z',
     });
     if (method === 'GET') {
       return response({ id: subscriptionId, profile: { id: 'profile', name: 'existing' }, assignments: [], revisions: [] });
@@ -102,7 +102,7 @@ describe('subscription editor', () => {
   });
 
   it('shows a creation error without requesting a password and retries with the same key', async () => {
-    const writes = requestsFixture({ firstError: 'STEP_UP_REQUIRED' });
+    const writes = requestsFixture({ firstError: 'ACTION_UNAVAILABLE' });
     const { wrapper, dialog } = await openEditor();
     try {
       await dialog.get('input').setValue('phone');
