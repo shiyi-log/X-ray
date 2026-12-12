@@ -21,7 +21,7 @@ def overview(request):
         {
             "counts": {
                 "cloud_accounts": CloudAccount.objects.count(),
-                "nodes": ManagedNode.objects.count(),
+                "nodes": ManagedNode.objects.exclude(desired_state="DELETED").count(),
                 "operations_active": Operation.objects.exclude(
                     status__in=Operation.TERMINAL_STATUSES
                 ).count(),

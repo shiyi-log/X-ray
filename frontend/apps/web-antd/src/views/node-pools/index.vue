@@ -90,7 +90,7 @@ async function refreshPage() {
 }
 
 onActivated(() => {
-  if (settings.value) void Promise.all([reload(), systemResource.reload(), accountsResource.reload()]);
+  if (!loadingInstances.value) void refreshPage();
 });
 
 function updateSettings(saved: SystemInfo) {

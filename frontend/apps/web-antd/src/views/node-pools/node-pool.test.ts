@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
+import { h, KeepAlive, nextTick, ref } from 'vue';
 
 import { ApiError } from '@/api/request';
 import {
@@ -43,6 +44,34 @@ describe('node pool region allocation', () => {
     vi.spyOn(resourcesApi, 'nodes').mockResolvedValue({
       items: [], total: 0, page: 1, page_size: 25,
     });
+  });
+
+  it('返回缓存的服务器表时同步更新实例和配置，首次挂载只请求一次', async () => {
+    const active = ref(true);
+    const load = vi.mocked(resourcesApi.nodes).mockResolvedValueOnce({
+      items: [{ id: 'node-1', name: '旧实例', provider: 'aws_lightsail', region: 'us-east-1' } as ManagedNode],
+      total: 1, page: 1, page_size: 100,
+    });
+    const pools = vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 20,
+    });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(NodePools) : null),
+    });
+    try {
+      await flushPromises();
+      expect(load).toHaveBeenCalledExactlyOnceWith(1, 100);
+      expect(pools).toHaveBeenCalledTimes(1);
+      expect(wrapper.text()).toContain('旧实例');
+      active.value = false;
+      await nextTick();
+      active.value = true;
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(pools).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).not.toContain('旧实例');
+      expect(wrapper.text()).toContain('暂无受管 Lightsail 服务器');
+    } finally { wrapper.unmount(); }
   });
 
   it('edits only configured targets and preserves historical and hidden zero allocations', async () => {
