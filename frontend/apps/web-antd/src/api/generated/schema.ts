@@ -447,7 +447,7 @@ export interface paths {
         };
         readonly get: operations["subscriptions_list"];
         readonly put?: never;
-        readonly post?: never;
+        readonly post: operations["subscriptions_create"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -1031,6 +1031,8 @@ export interface components {
         };
         readonly SecretDelivery: {
             readonly display_once: boolean;
+            /** @description Initial published revision. Null while waiting for a node. Omitted on rotation. */
+            readonly published_revision?: number | null;
             /** Format: uuid */
             readonly subscription_id: string;
             readonly token: string;
@@ -2963,6 +2965,59 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["PaginatedSubscriptionList"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readonly subscriptions_create: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AccessProfileCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description OK */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SecretDelivery"];
                 };
             };
             /** @description Invalid request */

@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 
 import { ApiError } from '@/api/request';
 import { resourcesApi, type SystemInfo } from '@/api/resources';
@@ -41,10 +41,10 @@ const settings: SystemInfo = {
   },
 };
 
-function mountSchedule() {
+function mountSchedule(missingTemplateRegions: string[] = []) {
   return mount(NodePoolAutomation, {
-    props: { settings, loading: false },
-    global: { stubs: { StepUpDialog: true } },
+    props: { settings, loading: false, missingTemplateRegions },
+    global: { stubs: { RouterLink: RouterLinkStub, StepUpDialog: true } },
   });
 }
 
@@ -59,7 +59,7 @@ describe('node pool automation settings', () => {
     const wrapper = mountSchedule();
 
     try {
-      await wrapper.get('[aria-label="地址池数量对齐"]').trigger('click');
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
       await wrapper.get('input[aria-label="每日重启时间"]').setValue('05:30');
       expect(wrapper.text()).toContain('可能被自动删除');
       expect(update).not.toHaveBeenCalled();
@@ -76,28 +76,88 @@ describe('node pool automation settings', () => {
     }
   });
 
-  it('keeps a draft when step-up is required and saves only after a second submission', async () => {
+  it('directs the user to configure missing templates and keeps both drafts for one save', async () => {
+    const saved: SystemInfo = {
+      ...settings,
+      node_pool_sync: { ...settings.node_pool_sync, enabled: true },
+      node_daily_restart: { ...settings.node_daily_restart, enabled: true },
+    };
+    const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue(saved);
+    const wrapper = mountSchedule(['ap-southeast-1']);
+
+    try {
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      await wrapper.get('[aria-label="每日重启节点"]').trigger('click');
+      expect(wrapper.text()).toContain('缺少创建模板的地区');
+      expect(wrapper.text()).toContain('新加坡（ap-southeast-1）');
+      expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
+        name: 'subscriptions', query: { config: 'templates' },
+      });
+      expect(wrapper.getComponent(RouterLinkStub).text()).toBe('前往订阅管理配置模板');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('form').trigger('submit');
+      expect(update).not.toHaveBeenCalled();
+
+      await wrapper.setProps({ missingTemplateRegions: [] });
+      expect(wrapper.get('[aria-label="服务器数量对齐"]').attributes('aria-checked')).toBe('true');
+      expect(wrapper.get('[aria-label="每日重启节点"]').attributes('aria-checked')).toBe('true');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(update).toHaveBeenCalledExactlyOnceWith({
+        node_pool_sync_enabled: true,
+        node_daily_restart_enabled: true,
+      });
+      expect(wrapper.emitted('saved')).toEqual([[saved]]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('reports a missing template detected by the server after the page was loaded', async () => {
+    const update = vi.spyOn(resourcesApi, 'updateSystem').mockRejectedValue(new ApiError(400, {
+      code: 'INVALID_REQUEST',
+      message: 'a creation template is required for each allocated region',
+    }));
+    const wrapper = mountSchedule();
+
+    try {
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(update).toHaveBeenCalledOnce();
+      expect(wrapper.text()).toContain('请为有目标台数的地区添加创建模板');
+      expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
+        name: 'subscriptions', query: { config: 'templates' },
+      });
+      expect(wrapper.emitted('saved')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps the pending settings and allows a retry when saving is rejected', async () => {
     const update = vi.spyOn(resourcesApi, 'updateSystem')
       .mockRejectedValueOnce(new ApiError(403, { code: 'STEP_UP_REQUIRED', message: '请重新验证身份' }))
       .mockResolvedValue({
         ...settings,
         node_daily_restart: { ...settings.node_daily_restart, enabled: true },
       });
-    const wrapper = mountSchedule();
+    const wrapper = mountSchedule(['ap-southeast-1']);
 
     try {
       await wrapper.get('[aria-label="每日重启节点"]').trigger('click');
       await wrapper.get('form').trigger('submit');
       await flushPromises();
-      wrapper.getComponent(StepUpDialog).vm.$emit('verified');
-      await flushPromises();
+      expect(wrapper.findComponent(StepUpDialog).exists()).toBe(false);
 
       expect(update).toHaveBeenCalledTimes(1);
+      expect(wrapper.text()).toContain('调度设置保存失败，请重试。');
       expect(wrapper.get('[aria-label="每日重启节点"]').attributes('aria-checked')).toBe('true');
       await wrapper.get('form').trigger('submit');
       await flushPromises();
       expect(update).toHaveBeenCalledTimes(2);
       expect(update).toHaveBeenLastCalledWith({ node_daily_restart_enabled: true });
+      expect(wrapper.emitted('saved')).toHaveLength(1);
     } finally {
       wrapper.unmount();
     }

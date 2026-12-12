@@ -11,7 +11,7 @@ from common.crypto import configured_secret_store
 from common.errors import DomainError
 from common.regions import normalize_region
 from providers.base import AccountIdentity, SecretInput
-from providers.registry import build_read_provider, provider_for_input
+from providers.registry import build_read_provider, provider_for_input, verify_input_identity
 
 from .models import CloudAccount, CloudCredentialVersion
 
@@ -213,7 +213,7 @@ def validate_account(account_id: UUID, *, region: str) -> AccountIdentity:
     version = account.credential_version
     try:
         credentials = _current_credentials(account)
-        identity = reader_for_input(credentials, region).validate_credentials()
+        identity = verify_input_identity(credentials, region)
         with transaction.atomic():
             locked = CloudAccount.objects.select_for_update().get(pk=account_id)
             _require_version(locked, version)

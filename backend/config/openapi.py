@@ -734,6 +734,15 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "token": {"type": "string", "writeOnly": True},
                     "url": {"type": "string", "format": "uri"},
                     "display_once": {"type": "boolean"},
+                    "published_revision": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "nullable": True,
+                        "description": (
+                            "Initial published revision. Null while waiting for a node. "
+                            "Omitted on rotation."
+                        ),
+                    },
                 },
             },
             "SubscriptionTokenRevokeRequest": {
@@ -1014,7 +1023,13 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             )
         },
         "/api/v1/subscriptions/": {
-            "get": _operation("subscriptions_list", response="PaginatedSubscriptionList")
+            "get": _operation("subscriptions_list", response="PaginatedSubscriptionList"),
+            "post": _operation(
+                "subscriptions_create",
+                request="AccessProfileCreate",
+                response="SecretDelivery",
+                status="201",
+            ),
         },
         "/api/v1/subscriptions/{subscription_id}/tokens/": {
             "get": _operation(

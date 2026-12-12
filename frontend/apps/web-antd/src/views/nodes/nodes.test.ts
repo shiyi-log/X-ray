@@ -4,7 +4,6 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import {
   resourcesApi,
   regionLabel,
-  SUPPORTED_REGIONS,
   type ActionPreview,
   type CloudAccount,
   type ManagedNode,
@@ -165,7 +164,7 @@ describe('server management', () => {
     }
   });
 
-  it('opens region allocation as a modal with every supported region initialized to zero', async () => {
+  it('opens the same quantity editor without preallocating other regions', async () => {
     mockNodes();
     const emptyPools = { items: [], total: 0, page: 1, page_size: 20 };
     vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue(emptyPools);
@@ -180,28 +179,25 @@ describe('server management', () => {
 
     try {
       await flushPromises();
-      await wrapper.findAll('button').find((button) => button.text() === '地区分配')!.trigger('click');
+      await wrapper.findAll('button').find((button) => button.text() === '设置台数')!.trigger('click');
       await flushPromises();
       const dialog = new DOMWrapper([...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')]
         .find((item) => item.style.display !== 'none')!);
-      for (const region of SUPPORTED_REGIONS) {
-        expect(dialog.text()).toContain(region);
-      }
-      const quotas = dialog.findAll('input[aria-label$="额度"]');
-      expect(quotas.map((input) => (input.element as HTMLInputElement).value)).toEqual(
-        Array.from({ length: SUPPORTED_REGIONS.length }, () => '0'),
-      );
-      await dialog.get('[aria-label="ap-southeast-1额度"]').setValue('2');
+      expect(dialog.text()).toContain('设置台数');
+      expect(dialog.findAll('input[aria-label$="目标台数"]')).toHaveLength(0);
+      await dialog.get('.ant-select-selector').trigger('mousedown');
+      await dialog.get('[aria-label="添加地区"] input[role="combobox"]').setValue('ap-southeast-1');
+      await flushPromises();
+      const option = [...document.querySelectorAll<HTMLElement>('.ant-select-item-option')]
+        .find((element) => element.textContent?.includes('ap-southeast-1'));
+      expect(option).toBeDefined();
+      option!.click();
+      await flushPromises();
+      await dialog.get('[aria-label="ap-southeast-1目标台数"]').setValue('2');
       await dialog.get('form').trigger('submit');
       await vi.waitFor(() => expect(createPool).toHaveBeenCalledTimes(1));
       expect(createPool).toHaveBeenCalledWith({
-        allocations: [
-          ...SUPPORTED_REGIONS.map((region) => ({
-            region,
-            quota: region === 'ap-southeast-1' ? 2 : 0,
-          })),
-        ],
-        allow_create: true,
+        allocations: [{ region: 'ap-southeast-1', quota: 2 }],
       });
     } finally {
       wrapper.unmount();
@@ -437,7 +433,7 @@ describe('server management', () => {
       const dialog = new DOMWrapper([...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')]
         .find((item) => item.style.display !== 'none')!);
       expect(dialog.text()).toContain('已禁止创建新服务器');
-      expect(dialog.text()).toContain('打开地区分配');
+      expect(dialog.text()).toContain('设置台数');
       expect(dialog.findAll('button').find((button) => button.text().includes('提交创建操作'))!.element.hasAttribute('disabled')).toBe(true);
       expect(createNode).not.toHaveBeenCalled();
     } finally {

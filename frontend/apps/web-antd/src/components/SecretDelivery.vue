@@ -113,6 +113,8 @@ async function copy(label: string, value: string) {
       <p class="text-muted-foreground">关闭或五分钟后清除，之后只能显式轮换。</p>
       <Alert type="warning" show-icon message="Token 与订阅 URL 不会写入浏览器存储，也无法从服务器再次读取。" />
       <Alert v-if="copyError" type="error" :message="copyError" />
+      <Alert v-if="secret.published_revision === null" type="warning" show-icon message="订阅已创建，节点就绪后自动发布。发布前链接暂不可用。" />
+      <Alert v-else-if="typeof secret.published_revision === 'number'" type="success" show-icon message="订阅已发布，链接现在可用。" />
       <Alert type="info" message="统一链接默认返回 Mihomo 配置，包含所有已发布且受支持的协议。" />
       <Descriptions :column="1" bordered layout="vertical">
         <Descriptions.Item label="Token">

@@ -1,4 +1,4 @@
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 
 import {
   resourcesApi,
@@ -9,6 +9,22 @@ import {
 } from '@/api/resources';
 
 import NodePools from './index.vue';
+
+function quantityDialog() {
+  return new DOMWrapper(document.querySelector('[role="dialog"]')!);
+}
+
+async function addRegion(dialog: ReturnType<typeof quantityDialog>, region: string) {
+  const select = dialog.get('.ant-select-selector');
+  await select.trigger('mousedown');
+  await dialog.get('[aria-label="添加地区"] input[role="combobox"]').setValue(region);
+  await flushPromises();
+  const option = [...document.querySelectorAll<HTMLElement>('.ant-select-item-option')]
+    .find((element) => element.textContent?.includes(region));
+  expect(option).toBeDefined();
+  option!.click();
+  await flushPromises();
+}
 
 describe('node pool region allocation', () => {
   beforeEach(() => {
@@ -27,7 +43,7 @@ describe('node pool region allocation', () => {
     });
   });
 
-  it('loads and preserves existing per-region allocations when saving', async () => {
+  it('edits only configured targets and preserves historical and hidden zero allocations', async () => {
     expect(SUPPORTED_REGIONS).toContain('eu-west-1');
 
     const page: Page<NodePool> = {
@@ -39,6 +55,7 @@ describe('node pool region allocation', () => {
         allocations: [
           { region: 'ap-southeast-1', quota: 2, used: 1, available: 1 },
           { region: 'af-south-1', quota: 2, used: 1, available: 1 },
+          { region: 'eu-west-1', quota: 0, used: 0, available: 0 },
         ],
       }],
       total: 1,
@@ -64,25 +81,25 @@ describe('node pool region allocation', () => {
       expect(wrapper.text()).not.toContain('0/1');
       expect(wrapper.text()).not.toContain('暂停创建');
       expect(wrapper.get('[aria-label="允许创建服务器"]').attributes('aria-checked')).toBe('false');
-      await wrapper.findAll('button').find((item) => item.text() === '地区分配')!.trigger('click');
+      expect(wrapper.find('[aria-label="批量地区分配"]').exists()).toBe(false);
+      expect(wrapper.find('[aria-label^="编辑地区"]').exists()).toBe(false);
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
-      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      expect(dialog.text()).toContain('地区分配');
+      const dialog = quantityDialog();
+      expect(dialog.text()).toContain('设置台数');
       expect(dialog.text()).toContain('非洲（南非）（af-south-1）（历史地区）');
-      expect(SUPPORTED_REGIONS.every((region) => dialog.text().includes(region))).toBe(true);
-      expect(dialog.text()).not.toContain('名称');
-      expect((dialog.get('[aria-label="允许创建服务器"]').element as HTMLButtonElement).getAttribute('aria-checked')).toBe('false');
+      expect(dialog.findAll('input[aria-label$="目标台数"]')).toHaveLength(2);
+      expect(dialog.find('[aria-label="允许创建服务器"]').exists()).toBe(false);
+      await dialog.get('[aria-label="ap-southeast-1目标台数"]').setValue('4');
+      expect(updatePool).not.toHaveBeenCalled();
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(updatePool).toHaveBeenCalledTimes(1));
       expect(updatePool).toHaveBeenCalledWith('pool-1', {
         allocations: [
-          ...SUPPORTED_REGIONS.map((region) => ({
-            region,
-            quota: region === 'ap-southeast-1' ? 2 : 0,
-          })),
+          { region: 'ap-southeast-1', quota: 4 },
           { region: 'af-south-1', quota: 2 },
+          { region: 'eu-west-1', quota: 0 },
         ],
-        allow_create: false,
       });
       expect(createPool).not.toHaveBeenCalled();
     } finally {
@@ -108,26 +125,17 @@ describe('node pool region allocation', () => {
 
     try {
       await flushPromises();
-      await wrapper.findAll('button').find((item) => item.text() === '地区分配')!.trigger('click');
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
-      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      expect(SUPPORTED_REGIONS.every((region) => dialog.text().includes(region))).toBe(true);
-      const inputs = dialog.findAll('input[aria-label$="额度"]');
-      expect(inputs.map((input) => (input.element as HTMLInputElement).value)).toEqual(
-        Array.from({ length: SUPPORTED_REGIONS.length }, () => '0'),
-      );
-      await dialog.get('[aria-label="ap-southeast-1额度"]').setValue('3');
-      await dialog.get('[aria-label="允许创建服务器"]').trigger('click');
+      const dialog = quantityDialog();
+      expect(dialog.findAll('input[aria-label$="目标台数"]')).toHaveLength(0);
+      expect(dialog.get('.ant-modal-footer button.ant-btn-primary').attributes('disabled')).toBeDefined();
+      await addRegion(dialog, 'ap-southeast-1');
+      await dialog.get('[aria-label="ap-southeast-1目标台数"]').setValue('3');
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(createPool).toHaveBeenCalledTimes(1));
       expect(createPool).toHaveBeenCalledWith({
-        allocations: [
-          ...SUPPORTED_REGIONS.map((region) => ({
-            region,
-            quota: region === 'ap-southeast-1' ? 3 : 0,
-          })),
-        ],
-        allow_create: false,
+        allocations: [{ region: 'ap-southeast-1', quota: 3 }],
       });
       expect(updatePool).not.toHaveBeenCalled();
     } finally {
@@ -147,8 +155,7 @@ describe('node pool region allocation', () => {
       allocations: [{ region: 'us-east-1', quota: 2, used: 0, available: 2 }],
     };
     const pools = vi.spyOn(resourcesApi, 'nodePools')
-      .mockResolvedValueOnce({ items: [initialPool], total: 1, page: 1, page_size: 20 })
-      .mockResolvedValue({ items: [savedPool], total: 1, page: 1, page_size: 20 });
+      .mockResolvedValue({ items: [initialPool], total: 1, page: 1, page_size: 20 });
     const updatePool = vi.spyOn(resourcesApi, 'updateNodePool')
       .mockRejectedValueOnce(new Error('暂时无法保存'))
       .mockResolvedValue(savedPool);
@@ -159,22 +166,22 @@ describe('node pool region allocation', () => {
 
     try {
       await flushPromises();
-      await wrapper.findAll('button').find((item) => item.text() === '地区分配')!.trigger('click');
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
-      let dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      await dialog.get('[aria-label="us-east-1额度"]').setValue('2');
+      let dialog = quantityDialog();
+      await dialog.get('[aria-label="us-east-1目标台数"]').setValue('2');
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(dialog.text()).toContain('暂时无法保存'));
-      expect((dialog.get('[aria-label="us-east-1额度"]').element as HTMLInputElement).value).toBe('2');
-      expect(pools).toHaveBeenCalledTimes(1);
+      expect((dialog.get('[aria-label="us-east-1目标台数"]').element as HTMLInputElement).value).toBe('2');
+      expect(pools).toHaveBeenCalledTimes(2);
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
-      await vi.waitFor(() => expect(pools).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(pools).toHaveBeenCalledTimes(3));
       expect(updatePool).toHaveBeenCalledTimes(2);
-      await wrapper.findAll('button').find((item) => item.text() === '地区分配')!.trigger('click');
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
-      dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      dialog = quantityDialog();
       expect(dialog.text()).not.toContain('暂时无法保存');
-      expect((dialog.get('[aria-label="us-east-1额度"]').element as HTMLInputElement).value).toBe('2');
+      expect((dialog.get('[aria-label="us-east-1目标台数"]').element as HTMLInputElement).value).toBe('2');
     } finally {
       wrapper.unmount();
     }
@@ -201,7 +208,8 @@ describe('node pool region allocation', () => {
     const wrapper = mount(NodePools);
     try {
       await flushPromises();
-      expect(wrapper.get('h1').text()).toBe('地址池');
+      expect(wrapper.get('h1').text()).toBe('服务器表');
+      expect(wrapper.find('[aria-label="刷新服务器表"]').exists()).toBe(true);
       expect(wrapper.text()).toContain('地区配置');
       expect(wrapper.text()).toContain('单台月费上限（美元）');
       expect(wrapper.text()).toContain('自动调度');
@@ -213,6 +221,34 @@ describe('node pool region allocation', () => {
       expect(wrapper.text()).not.toContain('SWAS fixture');
       expect(resourcesApi.nodes).toHaveBeenCalledWith(2, 100);
       expect(update).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('asks for templates only in missing regions with positive targets', async () => {
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [{
+        id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 2,
+        allow_create: true, used: 0, available: 2,
+        allocations: [
+          { region: 'ap-southeast-1', quota: 2 },
+          { region: 'us-east-1', quota: 0 },
+        ],
+      }],
+      total: 1, page: 1, page_size: 20,
+    });
+    const wrapper = mount(NodePools, { global: { stubs: { RouterLink: RouterLinkStub } } });
+
+    try {
+      await flushPromises();
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      const hint = wrapper.findAll('.ant-alert').find((alert) => alert.text().includes('缺少创建模板'));
+      expect(hint?.text()).toContain('新加坡（ap-southeast-1）');
+      expect(hint?.text()).not.toContain('us-east-1');
+      expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
+        name: 'subscriptions', query: { config: 'templates' },
+      });
     } finally {
       wrapper.unmount();
     }
@@ -236,11 +272,12 @@ describe('node pool region allocation', () => {
     const wrapper = mount(NodePools, { attachTo: document.body });
     try {
       await flushPromises();
-      expect(wrapper.get('button[aria-label="移除地区 新加坡（ap-southeast-1）"]').attributes('disabled')).toBeDefined();
-      await wrapper.get('button[aria-label="移除地区 北弗吉尼亚（us-east-1）"]').trigger('click');
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
+      const dialog = quantityDialog();
+      expect(dialog.get('button[aria-label="移除地区 新加坡（ap-southeast-1）"]').attributes('disabled')).toBeDefined();
+      await dialog.get('button[aria-label="移除地区 北弗吉尼亚（us-east-1）"]').trigger('click');
       expect(update).not.toHaveBeenCalled();
-      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(update).toHaveBeenCalledWith('pool-1', {
         allocations: [{ region: 'ap-southeast-1', quota: 2 }],
@@ -276,15 +313,15 @@ describe('node pool region allocation', () => {
     const wrapper = mount(NodePools, { attachTo: document.body });
     try {
       await flushPromises();
-      await wrapper.get('button[aria-label="编辑地区 新加坡（ap-southeast-1）"]').trigger('click');
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
-      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      await dialog.get('input[aria-label="地区目标台数"]').setValue('4');
+      const dialog = quantityDialog();
+      await dialog.get('input[aria-label="ap-southeast-1目标台数"]').setValue('0');
       expect(update).not.toHaveBeenCalled();
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await vi.waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith('pool-1', {
         allocations: [
-          { region: 'ap-southeast-1', quota: 4 },
+          { region: 'ap-southeast-1', quota: 0 },
           { region: 'us-east-1', quota: 5 },
         ],
       }));
@@ -315,10 +352,10 @@ describe('node pool region allocation', () => {
     const wrapper = mount(NodePools, { attachTo: document.body });
     try {
       await flushPromises();
-      await wrapper.get('button[aria-label="编辑地区 新加坡（ap-southeast-1）"]').trigger('click');
+      await wrapper.get('[aria-label="设置台数"]').trigger('click');
       await flushPromises();
-      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      await dialog.get('input[aria-label="地区目标台数"]').setValue('4');
+      const dialog = quantityDialog();
+      await dialog.get('input[aria-label="ap-southeast-1目标台数"]').setValue('4');
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await flushPromises();
       expect(nodePools).toHaveBeenCalledTimes(2);

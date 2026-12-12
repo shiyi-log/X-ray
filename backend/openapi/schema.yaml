@@ -1179,6 +1179,48 @@ paths:
                 $ref: '#/components/schemas/ApiError'
       security:
       - cookieAuth: []
+    post:
+      operationId: subscriptions_create
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretDelivery'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessProfileCreate'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/subscriptions/{subscription_id}/tokens/:
     get:
       operationId: subscription_tokens_list
@@ -3117,6 +3159,12 @@ components:
           format: uri
         display_once:
           type: boolean
+        published_revision:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Initial published revision. Null while waiting for a node.
+            Omitted on rotation.
     SubscriptionTokenRevokeRequest:
       type: object
       required:

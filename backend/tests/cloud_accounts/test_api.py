@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.cloud_accounts.models import CloudAccount
+from apps.identity.models import ProviderIdentityNetworkSetting
 from common.errors import DomainError
 from common.regions import DEFAULT_REGION
 from providers.base import AccountIdentity
@@ -122,7 +123,7 @@ def test_pending_account_can_be_verified_then_enabled(authenticated_client, monk
     reader = Mock()
     reader.validate_credentials.return_value = identity
     read_provider = Mock(return_value=reader)
-    monkeypatch.setattr("apps.cloud_accounts.services.reader_for_input", read_provider)
+    monkeypatch.setattr("providers.registry._provider_for_credentials", read_provider)
     credentials = {"access_key_id": "fixture-a", "secret_access_key": "fixture-b"}
     created = client.post("/api/v1/cloud-accounts/", {"credentials": credentials}, format="json")
     assert created.status_code == 201
@@ -134,7 +135,7 @@ def test_pending_account_can_be_verified_then_enabled(authenticated_client, monk
     verified = client.post(f"{detail}validate/", {}, format="json")
     assert verified.status_code == 200
     assert verified.json()["external_account_id"] == identity.external_account_id
-    assert read_provider.call_args.args[0].fields == credentials
+    assert read_provider.call_args.args[2].fields == credentials
     assert read_provider.call_args.args[1] == DEFAULT_REGION
     enabled = client.patch(detail, {"enabled": True}, format="json")
     assert enabled.status_code == 200
@@ -147,6 +148,91 @@ def test_pending_account_can_be_verified_then_enabled(authenticated_client, monk
     assert stored.credential_versions.get(
         version=stored.credential_version
     ).identity_verified_at == identity.verified_at
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("provider", "secret_field"),
+    [("aws_lightsail", "secret_access_key"), ("aliyun_swas", "access_key_secret")],
+)
+def test_manual_verification_uses_official_provider_with_network_switch_off(
+    authenticated_client, monkeypatch, provider, secret_field
+):
+    client, _ = authenticated_client
+    ProviderIdentityNetworkSetting.objects.create(enabled=False)
+    reader = Mock()
+    identity = AccountIdentity(provider, "111111111111", "fixture", timezone.now())
+    reader.validate_credentials.return_value = identity
+    factory = Mock(return_value=reader)
+    monkeypatch.setattr("providers.registry._provider_for_credentials", factory)
+    credentials = {"access_key_id": "fixture-a", secret_field: "fixture-b"}
+    created = client.post(
+        "/api/v1/cloud-accounts/", {"provider": provider, "credentials": credentials}, format="json"
+    )
+    assert created.status_code == 201
+    detail = f"/api/v1/cloud-accounts/{created.json()['id']}/"
+    assert APIClient().post(f"{detail}validate/", {}, format="json").status_code == 401
+    csrf_client = APIClient(enforce_csrf_checks=True)
+    csrf_client.cookies = client.cookies
+    assert csrf_client.post(f"{detail}validate/", {}, format="json").status_code == 403
+    factory.assert_not_called()
+
+    verified = client.post(f"{detail}validate/", {}, format="json")
+    assert verified.status_code == 200
+    assert verified.json()["external_account_id"] == identity.external_account_id
+    reader.validate_credentials.assert_called_once_with()
+    assert factory.call_args.args[1] == DEFAULT_REGION
+    assert factory.call_args.args[2].fields == credentials
+    account = CloudAccount.objects.get(pk=created.json()["id"])
+    assert account.last_validation_code == "OK"
+    assert account.enabled is False
+    assert account.credential_versions.get(version=2).identity_verified_at == identity.verified_at
+
+    rotation = client.post(
+        f"{detail}rotate-credentials/",
+        {"provider": provider, "credentials": credentials, "expected_version": 2},
+        format="json",
+    )
+    assert rotation.status_code == 503
+    assert rotation.json()["code"] == "CLOUD_NETWORK_DISABLED"
+    assert factory.call_count == 1
+    assert ProviderIdentityNetworkSetting.objects.get().enabled is False
+
+
+@pytest.mark.django_db
+def test_manual_verification_of_custom_endpoint_requires_network_setting(
+    authenticated_client, monkeypatch
+):
+    client, _ = authenticated_client
+    setting = ProviderIdentityNetworkSetting.objects.create(enabled=False)
+    reader = Mock()
+    reader.validate_credentials.return_value = AccountIdentity(
+        "aliyun_swas", "111111111111", "fixture", timezone.now()
+    )
+    factory = Mock(return_value=reader)
+    monkeypatch.setattr("providers.registry._provider_for_credentials", factory)
+    credentials = {
+        "access_key_id": "fixture-a",
+        "access_key_secret": "fixture-b",
+        "endpoint": "custom.invalid",
+    }
+    created = client.post(
+        "/api/v1/cloud-accounts/",
+        {"provider": "aliyun_swas", "credentials": credentials},
+        format="json",
+    )
+    assert created.status_code == 201
+    validate_url = f"/api/v1/cloud-accounts/{created.json()['id']}/validate/"
+
+    denied = client.post(validate_url, {}, format="json")
+    assert denied.status_code == 503
+    assert denied.json()["code"] == "CLOUD_NETWORK_DISABLED"
+    factory.assert_not_called()
+
+    setting.enabled = True
+    setting.save(update_fields=["enabled"])
+    assert client.post(validate_url, {}, format="json").status_code == 200
+    assert factory.call_args.args[2].fields["endpoint"] == "custom.invalid"
 
 
 @pytest.mark.django_db
@@ -210,7 +296,7 @@ def test_pending_credentials_can_be_completed_offline(authenticated_client, monk
     endpoint = f"{detail}draft-credentials/"
     original = account.credential_versions.get(version=1).encrypted_credentials
     reader = Mock(side_effect=DomainError("CLOUD_PROVIDER_ERROR", "offline", status_code=502))
-    monkeypatch.setattr("apps.cloud_accounts.services.reader_for_input", reader)
+    monkeypatch.setattr("providers.registry._provider_for_credentials", reader)
 
     empty_save = client.patch(endpoint, {"credentials": {}, "expected_version": 1}, format="json")
     assert empty_save.status_code == 200
@@ -233,7 +319,7 @@ def test_pending_credentials_can_be_completed_offline(authenticated_client, monk
 
     failed = client.post(f"{detail}validate/", {}, format="json")
     assert failed.status_code == 502
-    assert reader.call_args.args[0].fields == {**credentials, "secret_access_key": "fixture-secret"}
+    assert reader.call_args.args[2].fields == {**credentials, "secret_access_key": "fixture-secret"}
     account.refresh_from_db()
     assert account.credential_version == 2
     assert account.last_validation_code == "CLOUD_PROVIDER_ERROR"
@@ -304,9 +390,9 @@ def test_replacing_both_draft_keys_removes_previous_token(
     )
     assert update.status_code == 200
     reader = Mock(side_effect=DomainError("CLOUD_PROVIDER_ERROR", "offline", status_code=502))
-    monkeypatch.setattr("apps.cloud_accounts.services.reader_for_input", reader)
+    monkeypatch.setattr("providers.registry._provider_for_credentials", reader)
     assert client.post(f"{detail}validate/", {}, format="json").status_code == 502
-    assert reader.call_args.args[0].fields == replacement
+    assert reader.call_args.args[2].fields == replacement
 
 
 @pytest.mark.django_db

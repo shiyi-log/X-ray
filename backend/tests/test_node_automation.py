@@ -22,9 +22,6 @@ def system_client(admin, settings):
     assert client.post(
         "/api/v1/auth/local-login", {}, format="json", HTTP_HOST="127.0.0.1"
     ).status_code == 200
-    session = client.session
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
-    session.save()
     return client
 
 
@@ -110,15 +107,58 @@ def test_automation_rejects_invalid_values(system_client, field, value):
 
 
 @pytest.mark.django_db
-def test_enabling_destructive_automation_requires_recent_step_up(system_client):
-    session = system_client.session
-    session.pop("recent_auth_until", None)
-    session.save()
-    response = system_client.patch(
-        "/api/v1/system", {"node_pool_sync_enabled": True}, format="json"
+def test_automation_and_templates_can_be_saved_repeatedly_without_step_up(
+    system_client, cloud_account
+):
+    NodePool.objects.create(name="saved-schedule", region="us-east-1", quota=1)
+    template = {
+        "region": "us-east-1",
+        "cloud_account_id": str(cloud_account.pk),
+        "plan_id": "nano",
+        "image_id": "debian-12",
+    }
+    assert not system_client.session.get("recent_auth_until")
+    first = system_client.patch(
+        "/api/v1/system",
+        {
+            "node_pool_sync_enabled": True,
+            "node_pool_sync_creation_templates": [template],
+            "node_daily_restart_enabled": True,
+        },
+        format="json",
     )
-    assert response.status_code == 403
-    assert response.json()["code"] == "STEP_UP_REQUIRED"
+    updated_template = {**template, "plan_id": "micro"}
+    second = system_client.patch(
+        "/api/v1/system",
+        {
+            "node_pool_sync_creation_templates": [updated_template],
+            "node_daily_restart_time": "06:00",
+        },
+        format="json",
+    )
+    assert first.status_code == second.status_code == 200
+    saved = system_client.get("/api/v1/system").json()
+    assert saved["node_pool_sync"]["creation_templates"] == [updated_template]
+    assert saved["node_daily_restart"]["time"] == "06:00"
+    assert not Operation.objects.exists()
+
+
+@pytest.mark.django_db
+def test_saving_automation_still_requires_admin_and_csrf(system_client):
+    payload = {"node_daily_restart_enabled": True}
+    system_client.credentials()
+    missing_csrf = system_client.patch("/api/v1/system", payload, format="json")
+    assert missing_csrf.status_code == 403
+    assert missing_csrf.json()["code"] == "CSRF_FAILED"
+
+    anonymous = APIClient(enforce_csrf_checks=True)
+    csrf = anonymous.get("/api/v1/auth/csrf").json()["csrf_token"]
+    denied = anonymous.patch(
+        "/api/v1/system", payload, format="json", HTTP_X_CSRFTOKEN=csrf
+    )
+    assert denied.status_code == 401
+    assert denied.json()["code"] == "AUTH_REQUIRED"
+    assert system_client.get("/api/v1/system").json()["node_daily_restart"]["enabled"] is False
 
 
 @pytest.mark.django_db

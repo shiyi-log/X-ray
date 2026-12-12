@@ -4,11 +4,15 @@ import { computed, shallowRef, watch } from 'vue';
 import { Alert, Button, Card, Input, Switch } from 'ant-design-vue';
 
 import { ApiError } from '@/api/request';
-import { resourcesApi, type SystemInfo } from '@/api/resources';
+import { regionLabel, resourcesApi, type SystemInfo } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
-import StepUpDialog from '@/components/StepUpDialog.vue';
 
-const props = defineProps<{ settings: SystemInfo | null; loading: boolean; error?: string }>();
+const props = defineProps<{
+  settings: SystemInfo | null;
+  loading: boolean;
+  error?: string;
+  missingTemplateRegions: readonly string[];
+}>();
 const emit = defineEmits<{ retry: []; saved: [settings: SystemInfo] }>();
 
 const poolSync = computed(() => props.settings?.node_pool_sync);
@@ -19,13 +23,13 @@ const restartTime = shallowRef('');
 const restartTimezone = shallowRef('');
 const saving = shallowRef(false);
 const saveError = shallowRef('');
-const stepUpOpen = shallowRef(false);
-const identityVerified = shallowRef(false);
+const serverMissingTemplates = shallowRef(false);
 
 watch(() => poolSync.value?.enabled, (value) => { poolEnabled.value = value ?? false; }, { immediate: true });
 watch(() => restart.value?.enabled, (value) => { restartEnabled.value = value ?? false; }, { immediate: true });
 watch(() => restart.value?.time, (value) => { restartTime.value = value ?? ''; }, { immediate: true });
 watch(() => restart.value?.timezone, (value) => { restartTimezone.value = value ?? ''; }, { immediate: true });
+watch(() => props.missingTemplateRegions, () => { serverMissingTemplates.value = false; });
 
 const patch = computed(() => {
   const changes: Parameters<typeof resourcesApi.updateSystem>[0] = {};
@@ -40,8 +44,14 @@ const patch = computed(() => {
   return changes;
 });
 
-const editable = computed(() => !props.loading && !saving.value && !stepUpOpen.value);
+const editable = computed(() => !props.loading && !saving.value);
 const hasChanges = computed(() => Object.keys(patch.value).length > 0);
+const templateRegions = computed(() => poolEnabled.value ? props.missingTemplateRegions.map(regionLabel) : []);
+const templateMessage = computed(() => {
+  if (templateRegions.value.length) return `缺少创建模板的地区：${templateRegions.value.join('、')}`;
+  if (poolEnabled.value && serverMissingTemplates.value) return '请为有目标台数的地区添加创建模板';
+  return '';
+});
 
 function validTimezone(value: string) {
   if (!value) return false;
@@ -54,9 +64,9 @@ function validTimezone(value: string) {
 }
 
 async function save() {
-  if (!editable.value || !hasChanges.value) return;
+  if (!editable.value || !hasChanges.value || templateRegions.value.length) return;
   saveError.value = '';
-  identityVerified.value = false;
+  serverMissingTemplates.value = false;
   const changes = patch.value;
 
   if (changes.node_daily_restart_time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(restartTime.value)) {
@@ -72,21 +82,18 @@ async function save() {
   try {
     emit('saved', await resourcesApi.updateSystem(changes));
   } catch (caught) {
-    if (caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
-      stepUpOpen.value = true;
-      saveError.value = '保存此调度设置需要验证身份。请验证后再次保存。';
+    if (caught instanceof ApiError && caught.code === 'INVALID_REQUEST'
+      && caught.message === 'a creation template is required for each allocated region') {
+      serverMissingTemplates.value = true;
+    } else if (caught instanceof ApiError && caught.code === 'INVALID_REQUEST'
+      && caught.message === 'pool synchronization requires an existing pool with creation enabled') {
+      saveError.value = '请先配置服务器地区并开启「允许创建服务器」。';
     } else {
       saveError.value = '调度设置保存失败，请重试。';
     }
   } finally {
     saving.value = false;
   }
-}
-
-function confirmIdentity() {
-  stepUpOpen.value = false;
-  saveError.value = '';
-  identityVerified.value = true;
 }
 </script>
 
@@ -107,7 +114,7 @@ function confirmIdentity() {
       <form class="space-y-3" @submit.prevent="save">
         <div class="schedule-row">
           <div>
-            <p class="font-medium">地址池数量对齐</p>
+            <p class="font-medium">服务器数量对齐</p>
             <p class="text-xs text-muted-foreground">
               每 {{ poolSync?.interval_minutes }} 分钟按各地区目标台数补齐或缩容。
             </p>
@@ -115,9 +122,15 @@ function confirmIdentity() {
           <Switch
             v-model:checked="poolEnabled"
             :disabled="!editable"
-            aria-label="地址池数量对齐"
+            aria-label="服务器数量对齐"
           />
         </div>
+
+        <Alert v-if="templateMessage" :message="templateMessage" type="warning" show-icon>
+          <template #description>
+            <RouterLink :to="{ name: 'subscriptions', query: { config: 'templates' } }">前往订阅管理配置模板</RouterLink>
+          </template>
+        </Alert>
 
         <Alert
           v-if="poolEnabled && !poolSync?.enabled"
@@ -154,9 +167,8 @@ function confirmIdentity() {
         </div>
 
         <Alert v-if="saveError" :message="saveError" type="error" show-icon />
-        <Alert v-if="identityVerified" message="身份已验证，请再次保存。" type="info" show-icon />
         <Button
-          :disabled="!editable || !hasChanges"
+          :disabled="!editable || !hasChanges || !!templateRegions.length"
           :loading="saving"
           html-type="submit"
           type="primary"
@@ -165,13 +177,6 @@ function confirmIdentity() {
         </Button>
       </form>
     </PageState>
-
-    <StepUpDialog
-      v-if="stepUpOpen"
-      :open="true"
-      @close="stepUpOpen = false"
-      @verified="confirmIdentity"
-    />
   </Card>
 </template>
 

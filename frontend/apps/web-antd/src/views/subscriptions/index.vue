@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { KeyRound, Plus, Settings, RefreshCw, RotateCw, Send, ShieldX } from 'lucide-vue-next';
-import { useRouter } from 'vue-router';
+import { Ellipsis, KeyRound, Plus, RefreshCw, Settings2, ShieldX } from 'lucide-vue-next';
+import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
-import { Alert, Button, Card, Input, Modal, Space, Table, Tag } from 'ant-design-vue';
+import { Alert, Button, Card, Dropdown, Input, Menu, Modal, Space, Table, Tag } from 'ant-design-vue';
 
 import {
   resourcesApi,
@@ -22,43 +22,115 @@ import SecretDelivery from '@/components/SecretDelivery.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useResource } from '@/composables/useResource';
+import SubscriptionConfiguration from './SubscriptionConfiguration.vue';
 import SubscriptionEditor from './SubscriptionEditor.vue';
 
 const editorOpen = ref(false);
 const editorId = ref<string>();
 function openEditor(id?: string) { editorId.value = id; editorOpen.value = true; }
 const router = useRouter();
-function usage(item: Subscription) {
-  const p = item.policy;
-  if (!p?.usage_updated_at) return '尚未采集';
-  return `已用 ${((p.upload_bytes + p.download_bytes) / 2 ** 30).toFixed(3)} GiB`;
+const route = useRoute();
+const configurationOpen = computed(() => route?.name === 'subscriptions' && route.query.config === 'templates');
+
+function setConfiguration(open: boolean) {
+  void router.replace({ name: 'subscriptions', query: { ...route.query, config: open ? 'templates' : undefined } });
 }
+
+type PoolRow = { id: string; name: string } & (
+  | { subscription: Subscription; profile: null }
+  | { subscription: null; profile: AccessProfile }
+);
+
 const page = ref(1);
 const search = ref('');
-const { data, loading, error, reload } = useResource(() => resourcesApi.subscriptions(page.value, search.value));
-function pageChanged(value: {current?: number}) { page.value = value.current || 1; void reload(); }
-function searchSubscriptions() { page.value = 1; void reload(); }
-const empty = computed(() => !data.value?.items.length);
-const profilePage = ref(1);
+const query = ref('');
+const { data, loading, error, reload } = useResource(
+  () => resourcesApi.subscriptions(page.value, query.value),
+);
 const {
-  data: profilesData,
+  data: pending,
   loading: profilesLoading,
   error: profilesError,
   reload: reloadProfiles,
-} = useResource(() => resourcesApi.accessProfiles(profilePage.value));
-const unissuedProfiles = computed(() =>
-  (profilesData.value?.items || []).filter((profile) => !profile.subscription_id),
-);
+} = useResource(loadPendingProfiles);
+const poolLoading = computed(() => loading.value || profilesLoading.value);
+const poolError = computed(() => error.value || (data.value?.total ? '' : profilesError.value));
+const matchingPending = computed(() => {
+  if (profilesError.value) return [];
+  const normalized = query.value.toLowerCase();
+  const issuedIds = new Set(data.value?.items.map((item) => item.profile_id));
+  return (pending.value || []).filter((profile) =>
+    !issuedIds.has(profile.id) && profile.name.toLowerCase().includes(normalized));
+});
+const pageSize = computed(() => data.value?.page_size || 25);
+const poolTotal = computed(() => (data.value?.total || 0) + matchingPending.value.length);
+const rows = computed<PoolRow[]>(() => {
+  if (!data.value) return [];
+  const { items, total } = data.value;
+  const start = Math.max(0, (data.value.page - 1) * pageSize.value - total);
+  const pendingSlice = matchingPending.value.slice(start, start + pageSize.value - items.length);
+  return [
+    ...items.map((subscription) => ({
+      id: subscription.profile_id, name: subscription.profile_name, subscription, profile: null,
+    })),
+    ...pendingSlice.map((profile) => ({ id: profile.id, name: profile.name, subscription: null, profile })),
+  ];
+});
 const issuingProfileId = ref('');
-const profileColumns = [
-  { title: '访问配置', key: 'name', dataIndex: 'name' },
-  { title: '状态', key: 'status', dataIndex: 'status' },
-  { title: '活动凭据', key: 'credential_count', dataIndex: 'credential_count' },
-  { title: '操作', key: 'actions' },
-];
-function profilePageChanged(value: {current?: number}) {
-  profilePage.value = value.current || 1;
-  void reloadProfiles();
+
+async function loadPendingProfiles(): Promise<AccessProfile[]> {
+  const first = await resourcesApi.accessProfiles(1, 100);
+  const profiles = new Map(first.items.map((profile) => [profile.id, profile]));
+  const pageCount = Math.ceil(first.total / Math.max(1, first.page_size));
+  for (let current = 2; current <= pageCount; current += 1) {
+    const result = await resourcesApi.accessProfiles(current, first.page_size);
+    for (const profile of result.items) profiles.set(profile.id, profile);
+  }
+  return [...profiles.values()].filter((profile) => !profile.subscription_id);
+}
+
+async function refreshPool() {
+  await Promise.all([reload(), reloadProfiles()]);
+  if (poolError.value) return;
+  const lastPage = Math.max(1, Math.ceil(poolTotal.value / pageSize.value));
+  if (page.value > lastPage) {
+    page.value = lastPage;
+    await reload();
+  }
+}
+
+function closeEditor() {
+  editorOpen.value = false;
+  void refreshPool();
+}
+
+function pageChanged(value: {current?: number}) {
+  page.value = value.current || 1;
+  void reload();
+}
+
+function searchSubscriptions(value: string) {
+  page.value = 1;
+  query.value = value.trim();
+  void reload();
+}
+
+function usage(row: PoolRow) {
+  const policy = row.subscription?.policy ?? row.profile;
+  if (!policy?.usage_updated_at) return '尚未采集';
+  const bytes = (policy.upload_bytes ?? 0) + (policy.download_bytes ?? 0);
+  return `${(bytes / 2 ** 30).toFixed(3)} GiB`;
+}
+
+function rowStatus(row: PoolRow) {
+  const { subscription, profile } = row;
+  if (!subscription) return profile.status === 'ACTIVE' ? 'NOT_ISSUED' : profile.status;
+  if (subscription.profile_status && subscription.profile_status !== 'ACTIVE') {
+    return subscription.profile_status;
+  }
+  return subscription.status === 'ACTIVE'
+    ? subscription.current_token_status || subscription.status
+    : subscription.status;
 }
 const delivery = ref<SecretDeliveryValue | null>(null);
 type SelectedRevoke =
@@ -83,14 +155,6 @@ const actionNotice = ref('');
 const stepUpOpen = ref(false);
 const linkTarget = ref<Subscription | null>(null);
 
-function handleActionError(caught: unknown, fallback: string) {
-  if (caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
-    actionError.value = '请先验证身份，再重新执行此操作。';
-    stepUpOpen.value = true;
-  } else {
-    actionError.value = caught instanceof Error ? caught.message : fallback;
-  }
-}
 function identityVerified() {
   stepUpOpen.value = false;
   actionError.value = '';
@@ -113,14 +177,12 @@ const tokenColumns = [
   { title: '操作', key: 'actions' },
 ];
 const columns = [
-  { title: 'Token', key: 'profile_name', dataIndex: 'profile_name' },
-  { title: '状态', key: 'status', dataIndex: 'status' },
-  { title: '流量', key: 'usage' },
+  { title: '订阅名称', key: 'name', dataIndex: 'name', width: 220 },
+  { title: '状态', key: 'status', width: 110 },
+  { title: '流量用量', key: 'usage', width: 115 },
   { title: '节点核对', key: 'node_counts' },
-  { title: '修订', key: 'current_revision', dataIndex: 'current_revision' },
-  { title: '格式', key: 'formats', dataIndex: 'formats' },
-  { title: '可用', key: 'revision_usable', dataIndex: 'revision_usable' },
-  { title: '操作', key: 'actions' },
+  { title: '发布版本', key: 'revision', width: 140 },
+  { title: '操作', key: 'actions', width: 210 },
 ];
 
 async function rotate(item: Subscription) {
@@ -131,14 +193,19 @@ async function rotate(item: Subscription) {
   try {
     delivery.value = await resourcesApi.rotateSubscription(item.id);
     linkTarget.value = null;
-    if (expandedRows.value.includes(item.id)) {
+    if (expandedRows.value.includes(item.profile_id)) {
       tokenPages.value = { ...tokenPages.value, [item.id]: 1 };
       await loadTokens(item.id, 1);
     }
     await reload();
   } catch (caught) {
     linkTarget.value = null;
-    handleActionError(caught, '轮换失败');
+    if (caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
+      actionError.value = '请先验证身份，再重新执行此操作。';
+      stepUpOpen.value = true;
+    } else {
+      actionError.value = caught instanceof Error ? caught.message : '轮换失败';
+    }
   } finally {
     busyAction.value = '';
   }
@@ -187,23 +254,24 @@ async function issueProfile(profile: AccessProfile) {
   issuingProfileId.value = profile.id;
   try {
     delivery.value = await resourcesApi.issueSubscription(profile.id);
-    await Promise.all([reloadProfiles(), reload()]);
+    await refreshPool();
   } catch (caught) {
-    handleActionError(caught, 'Token 签发失败');
+    actionError.value = caught instanceof Error ? caught.message : 'Token 签发失败';
   } finally {
     issuingProfileId.value = '';
   }
 }
 
-async function expandedChanged(expanded: boolean, item: Subscription) {
+async function expandedChanged(expanded: boolean, row: PoolRow) {
+  if (!row.subscription) return;
   expandedRows.value = expanded
-    ? [...new Set([...expandedRows.value, item.id])]
-    : expandedRows.value.filter((id) => id !== item.id);
-  if (expanded) await loadTokens(item.id);
+    ? [...new Set([...expandedRows.value, row.id])]
+    : expandedRows.value.filter((id) => id !== row.id);
+  if (expanded) await loadTokens(row.subscription.id);
 }
 
-async function toggleTokens(item: Subscription) {
-  await expandedChanged(!expandedRows.value.includes(item.id), item);
+async function toggleTokens(row: PoolRow) {
+  await expandedChanged(!expandedRows.value.includes(row.id), row);
 }
 
 async function refreshPreview() {
@@ -317,87 +385,150 @@ function closeDanger() {
 </script>
 
 <template>
-  <Page title="订阅池" description="统一订阅链接与 Token 生命周期">
+  <Page title="订阅池">
     <template #title><h1 class="mb-2 text-lg font-semibold">订阅池</h1></template>
     <template #extra>
       <Space>
-        <Button type="primary" @click="openEditor()"><template #icon><Plus :size="16" /></template>创建订阅</Button>
-        <Button title="刷新" aria-label="刷新" @click="reload">
+        <Button aria-label="订阅管理配置" @click="setConfiguration(true)">
+          <template #icon><Settings2 :size="16" /></template>
+          配置
+        </Button>
+        <Button title="刷新订阅池" aria-label="刷新订阅池" :loading="poolLoading" @click="refreshPool">
           <template #icon><RefreshCw :size="17" /></template>
         </Button>
+        <Button type="primary" @click="openEditor()"><template #icon><Plus :size="16" /></template>创建订阅</Button>
       </Space>
     </template>
-    <Input.Search v-model:value="search" class="mb-4 max-w-sm" placeholder="搜索 Token 对应的访问配置" allow-clear @search="searchSubscriptions" />
-    <PageState :loading="loading" :error="error" :empty="false" @retry="reload">
+    <Card :bordered="false">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Input.Search
+          v-model:value="search"
+          class="w-full sm:max-w-80"
+          aria-label="搜索订阅名称"
+          placeholder="搜索订阅名称"
+          :disabled="poolLoading"
+          allow-clear
+          @search="searchSubscriptions"
+        />
+        <span v-if="!poolLoading && !poolError && !profilesError && poolTotal" class="text-sm text-muted-foreground tabular-nums" role="status">
+          共 {{ poolTotal }} 条记录
+        </span>
+      </div>
       <Alert v-if="actionError" class="mb-4" type="error" show-icon :message="actionError" role="alert" />
       <Alert v-if="actionNotice" class="mb-4" type="success" show-icon :message="actionNotice" role="status" />
-      <Alert v-if="empty" class="mb-4" type="info" show-icon message="当前没有已签发的 Token。" />
-      <Alert class="mb-4" type="info" show-icon message="所有 Token 集中在同一个订阅池。统一链接默认提供包含全部已发布协议的 Mihomo 配置；每个 Token 都可以单独撤销。" />
-      <Card :bordered="false">
+      <Alert
+        v-if="profilesError && !poolError"
+        class="mb-4"
+        type="warning"
+        show-icon
+        message="待签发记录加载失败，请刷新订阅池。"
+        role="alert"
+      />
+      <PageState
+        :loading="poolLoading"
+        :error="poolError"
+        :empty="!rows.length"
+        :empty-text="query ? '未找到匹配的订阅' : '暂无订阅，可创建第一个订阅'"
+        @retry="refreshPool"
+      >
         <Table
           :columns="columns"
-          :data-source="data?.items || []"
+          :data-source="rows"
           row-key="id"
+          :show-expand-column="false"
+          :row-expandable="(record) => Boolean(record.subscription)"
           :expanded-row-keys="expandedRows"
-          :pagination="{current: page, pageSize: 25, total: data?.total || 0, showSizeChanger: false}"
+          :pagination="{current: page, pageSize, total: poolTotal, showSizeChanger: false, hideOnSinglePage: true}"
           :scroll="{ x: 'max-content' }"
+          size="middle"
           @change="pageChanged"
           @expand="expandedChanged"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'profile_name'">
-              <strong class="block font-medium">Token #{{ record.token_epoch }}</strong>
-              <span class="block text-muted-foreground">{{ record.profile_name }}</span>
-              <small class="text-muted-foreground">{{ record.id }}</small>
+            <template v-if="column.key === 'name'">
+              <strong class="block font-semibold">{{ record.name }}</strong>
+              <span v-if="record.subscription" class="block text-xs text-muted-foreground">Token #{{ record.subscription.token_epoch }}</span>
+              <span v-else-if="record.profile?.credential_count" class="block text-xs text-muted-foreground">活动凭据 {{ record.profile.credential_count }}</span>
             </template>
-            <StatusBadge v-else-if="column.key === 'status'" :value="record.current_token_status || record.status" />
-            <template v-else-if="column.key === 'usage'">{{ usage(record as Subscription) }}</template>
-            <Space v-else-if="column.key === 'node_counts' && record.node_counts" size="small" wrap>
-              <span>已分配 {{ record.node_counts.assigned }} / {{ record.node_counts.expected }}</span>
-              <span>健康 {{ record.node_counts.ready }}</span>
-              <span>已发布 {{ record.node_counts.published }}</span>
-              <Tag :color="record.node_counts.mismatch ? 'error' : 'success'">
-                {{ record.node_counts.mismatch ? '节点不匹配' : '节点一致' }}
+            <StatusBadge v-else-if="column.key === 'status'" :value="rowStatus(record as PoolRow)" />
+            <span v-else-if="column.key === 'usage'" class="tabular-nums">{{ usage(record as PoolRow) }}</span>
+            <Space v-else-if="column.key === 'node_counts' && record.subscription?.node_counts" size="small" wrap>
+              <span>已分配 {{ record.subscription.node_counts.assigned }} / {{ record.subscription.node_counts.expected }}</span>
+              <span>健康 {{ record.subscription.node_counts.ready }}</span>
+              <span>已发布 {{ record.subscription.node_counts.published }}</span>
+              <Tag :color="record.subscription.node_counts.mismatch ? 'error' : 'success'">
+                {{ record.subscription.node_counts.mismatch ? '节点不匹配' : '节点一致' }}
               </Tag>
             </Space>
-            <span v-else-if="column.key === 'node_counts'" class="text-muted-foreground">未核对</span>
-            <template v-else-if="column.key === 'current_revision'">{{ record.current_revision || '-' }}</template>
-            <template v-else-if="column.key === 'formats'">{{ record.formats?.join(' / ') || '-' }}</template>
-            <StatusBadge v-else-if="column.key === 'revision_usable'" :value="record.revision_usable" />
-            <Space v-else-if="column.key === 'actions'" wrap>
-              <Button type="link" :disabled="Boolean(busyAction) || record.status !== 'ACTIVE'" @click="openLinks(record as Subscription)">
-                <template #icon><KeyRound :size="14" /></template>订阅链接
+            <span v-else-if="column.key === 'node_counts'" class="text-muted-foreground">{{ record.subscription ? '未核对' : '—' }}</span>
+            <template v-else-if="column.key === 'revision'">
+              <div v-if="record.subscription?.current_revision" class="space-y-1">
+                <div>版本 {{ record.subscription.current_revision }}</div>
+                <Space size="small" wrap class="text-xs text-muted-foreground">
+                  <span>{{ record.subscription.formats?.join(' / ') }}</span>
+                  <Tag v-if="!record.subscription.revision_usable" color="warning">暂不可用</Tag>
+                </Space>
+              </div>
+              <Tag
+                v-else-if="record.subscription?.status === 'ACTIVE' && record.subscription.current_token_status === 'ACTIVE' && (!record.subscription.profile_status || record.subscription.profile_status === 'ACTIVE')"
+                color="processing"
+              >
+                等待节点就绪
+              </Tag>
+              <span v-else class="text-muted-foreground">未发布</span>
+            </template>
+            <Space v-else-if="column.key === 'actions' && record.subscription" size="small" wrap>
+              <Button
+                size="small"
+                type="link"
+                :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'"
+                @click="openLinks(record.subscription)"
+              >
+                订阅链接
               </Button>
-              <Button type="link" @click="openEditor(record.id)"><template #icon><Settings :size="14" /></template>管理</Button>
-              <Button type="link" :loading="tokenLoading[record.id]" @click="toggleTokens(record as Subscription)">
-                <template #icon><KeyRound :size="14" /></template>
-                Token 历史
-              </Button>
-              <Button type="link" :disabled="Boolean(busyAction) || record.status !== 'ACTIVE'" :loading="busyAction === `rotate:${record.id}`" @click="openLinks(record as Subscription)">
-                <template #icon><RotateCw :size="14" /></template>
-                轮换 Token
-              </Button>
-              <Button type="link" :disabled="Boolean(busyAction) || record.status !== 'ACTIVE'" :loading="busyAction === `publish:${record.id}`" @click="publish(record as Subscription)">
-                <template #icon><Send :size="14" /></template>
-                发布
-              </Button>
-              <Button type="link" danger :disabled="Boolean(busyAction) || record.status !== 'ACTIVE'" @click="openProfileRevoke(record as Subscription)">
-                <template #icon><ShieldX :size="14" /></template>
-                强制撤销访问
-              </Button>
+              <Button size="small" type="link" @click="openEditor(record.subscription.id)">管理</Button>
+              <Dropdown :trigger="['click']">
+                <Button size="small" type="text" :aria-label="`${record.name}的更多操作`" title="更多操作">
+                  <template #icon><Ellipsis :size="16" /></template>
+                </Button>
+                <template #overlay>
+                  <Menu>
+                    <Menu.Item key="history" @click="toggleTokens(record as PoolRow)">
+                      {{ expandedRows.includes(record.id) ? '收起 Token 历史' : 'Token 历史' }}
+                    </Menu.Item>
+                    <Menu.Item key="publish" :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'" @click="publish(record.subscription)">
+                      发布
+                    </Menu.Item>
+                    <Menu.Item key="revoke" danger :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'" @click="openProfileRevoke(record.subscription)">
+                      强制撤销访问
+                    </Menu.Item>
+                  </Menu>
+                </template>
+              </Dropdown>
             </Space>
+            <Button
+              v-else-if="column.key === 'actions' && record.profile"
+              size="small"
+              type="link"
+              :disabled="Boolean(issuingProfileId) || record.profile.status !== 'ACTIVE'"
+              :loading="issuingProfileId === record.profile.id"
+              @click="issueProfile(record.profile)"
+            >
+              <template #icon><KeyRound :size="14" /></template>
+              签发 Token
+            </Button>
           </template>
           <template #expandedRowRender="{ record }">
-            <div class="space-y-3">
+            <div v-if="record.subscription" class="space-y-3">
               <strong class="block">Token 历史</strong>
               <Table
                 :columns="tokenColumns"
-                :data-source="tokensFor(record.id)"
-                :loading="tokenLoading[record.id]"
+                :data-source="tokensFor(record.subscription.id)"
+                :loading="tokenLoading[record.subscription.id]"
                 row-key="id"
-                :pagination="{current: tokenPages[record.id] || 1, pageSize: tokenResults[record.id]?.page_size || 25, total: tokenResults[record.id]?.total || 0, showSizeChanger: false, simple: true}"
+                :pagination="{current: tokenPages[record.subscription.id] || 1, pageSize: tokenResults[record.subscription.id]?.page_size || 25, total: tokenResults[record.subscription.id]?.total || 0, showSizeChanger: false, simple: true}"
                 size="small"
-                @change="(value) => tokenPageChanged(record.id, value.current || 1)"
+                @change="(value) => tokenPageChanged(record.subscription.id, value.current || 1)"
               >
                 <template #bodyCell="{ column, record: token }">
                   <template v-if="column.key === 'token_epoch'">
@@ -411,7 +542,7 @@ function closeDanger() {
                     v-else-if="column.key === 'actions' && token.status === 'ACTIVE'"
                     type="link"
                     danger
-                    @click="openTokenRevoke(record as Subscription, token as SubscriptionToken)"
+                    @click="openTokenRevoke(record.subscription, token as SubscriptionToken)"
                   >
                     <template #icon><ShieldX :size="14" /></template>
                     撤销此 Token
@@ -422,43 +553,10 @@ function closeDanger() {
             </div>
           </template>
         </Table>
-      </Card>
-      <section class="mt-6">
-        <h2 class="mb-3 text-base font-semibold">待签发 Token</h2>
-        <PageState :loading="profilesLoading" :error="profilesError" :empty="false" @retry="reloadProfiles">
-          <Card :bordered="false">
-            <Table
-              :columns="profileColumns"
-              :data-source="unissuedProfiles"
-              row-key="id"
-              :pagination="{current: profilePage, pageSize: profilesData?.page_size || 25, total: profilesData?.total || 0, showSizeChanger: false}"
-              :scroll="{ x: 'max-content' }"
-              @change="profilePageChanged"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'name'">
-                  <strong class="block font-medium">{{ record.name }}</strong>
-                  <small class="text-muted-foreground">{{ record.id }}</small>
-                </template>
-                <StatusBadge v-else-if="column.key === 'status'" :value="record.status" />
-                <template v-else-if="column.key === 'credential_count'">{{ record.credential_count }}</template>
-                <Button
-                  v-else-if="column.key === 'actions' && !record.subscription_id"
-                  type="link"
-                  :disabled="Boolean(issuingProfileId) || record.status !== 'ACTIVE'"
-                  :loading="issuingProfileId === record.id"
-                  @click="issueProfile(record as AccessProfile)"
-                >
-                  <template #icon><KeyRound :size="14" /></template>
-                  签发 Token
-                </Button>
-              </template>
-            </Table>
-          </Card>
-        </PageState>
-      </section>
-    </PageState>
-    <SubscriptionEditor :open="editorOpen" :subscription-id="editorId" @close="editorOpen = false" @saved="reload" @delivery="delivery = $event" />
+      </PageState>
+    </Card>
+    <SubscriptionConfiguration v-if="configurationOpen" @close="setConfiguration(false)" />
+    <SubscriptionEditor :open="editorOpen" :subscription-id="editorId" @close="closeEditor" @delivery="delivery = $event" />
     <DangerConfirm :open="dangerOpen" :title="revokeTitle" :description="revokeDescription" :preview="preview" :busy="dangerBusy" :error-code="dangerErrorCode" :error-message="dangerErrorMessage" @close="closeDanger" @refresh="refreshPreview" @confirm="confirmRevoke" />
     <SecretDelivery :open="Boolean(delivery)" :delivery="delivery" @close="delivery = null" />
     <StepUpDialog v-if="stepUpOpen" :open="stepUpOpen" @close="stepUpOpen = false" @verified="identityVerified" />

@@ -303,6 +303,8 @@ export const resourcesApi = {
       json('POST', payload, { 'Idempotency-Key': idempotencyKey }),
     ),
   subscriptions: (page = 1, q = '') => apiRequest<Page<Subscription>>(`/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}`),
+  createSubscription: (name: string, idempotencyKey: string) =>
+    apiRequest<SecretDelivery>('/api/v1/subscriptions/', json('POST', { name }, { 'Idempotency-Key': idempotencyKey })),
   auditEvents: () => apiRequest<Page<AuditEvent>>('/api/v1/audit-events/'),
   createPreview: (payload: Record<string, unknown>) =>
     apiRequest<ActionPreview>('/api/v1/operations/previews/', json('POST', payload)),

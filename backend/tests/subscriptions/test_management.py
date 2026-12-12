@@ -2,15 +2,16 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from django.test import Client, override_settings
+from django.test import Client, RequestFactory, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.identity.models import SuperAdmin
 from apps.nodes.models import NodeProtocol
+from apps.operations.models import Operation
 from apps.subscriptions.access import AccessService, build_node_config
 from apps.subscriptions.credentials import CredentialService
-from apps.subscriptions.models import AccessProfile
+from apps.subscriptions.models import AccessProfile, Subscription, SubscriptionMutation
 from apps.subscriptions.policy import UsageService, quota_state, update_policy
 from apps.subscriptions.publishing import Publisher
 from apps.subscriptions.tokens import TokenService
@@ -111,6 +112,153 @@ def test_issue_assigns_all_publishable_protocols_without_protocol_ui(ready_node,
         second.pk,
     }
     assert profile.node_credentials.filter(revoked_at__isnull=True).count() == 2
+
+
+@pytest.mark.django_db
+def test_create_subscription_publishes_automatically_after_node_sync(
+    ready_node, authenticated, monkeypatch
+):
+    from apps.subscriptions.public_views import public_subscription
+
+    client, _admin = authenticated
+    ready_node.raw_cloud_state = "running"
+    ready_node.save(update_fields=["raw_cloud_state"])
+    NodeProtocol.objects.create(node=ready_node, protocol="vless", port=18447)
+    payload = {"name": "direct-publication"}
+
+    response = write(client, "/api/v1/subscriptions/", payload)
+    assert response.status_code == 201
+    assert response["Cache-Control"] == "no-store"
+    delivery = response.json()
+    assert delivery["published_revision"] is None
+    subscription = Subscription.objects.get(
+        pk=delivery["subscription_id"], profile__name=payload["name"]
+    )
+    download_request = RequestFactory().get("/")
+    assert public_subscription(download_request, delivery["token"]).status_code == 503
+
+    class Transport:
+        def apply(self, request):
+            return {
+                "applied_generation": request["generation"],
+                "config_test_passed": True,
+                "service_restarted": True,
+            }
+
+    monkeypatch.setattr(
+        "apps.nodes.probes.configured_health_probe",
+        lambda: lambda _node: {
+            "accepted": True,
+            "positive_control": True,
+            "fresh_connection": True,
+        },
+    )
+    operation = Operation.objects.get(kind="node.access_sync", target_id=ready_node.pk)
+    AccessService.sync(operation.pk, transport_factory=lambda _: Transport())
+    subscription.refresh_from_db()
+    assert subscription.current_revision.number == 1
+    assert subscription.current_revision.usable
+    published = public_subscription(download_request, delivery["token"])
+    assert published.status_code == 200
+    assert b"proxies:" in published.content
+
+
+@pytest.mark.django_db
+def test_create_subscription_is_idempotent_without_recent_identity(authenticated):
+    client, _admin = authenticated
+    path = "/api/v1/subscriptions/"
+    payload = {"name": "one-subscription"}
+    key = uuid4()
+    session = client.session
+    session.pop("recent_auth_until")
+    session.save()
+    created = write(client, path, payload, key)
+    assert created.status_code == 201
+    delivery = created.json()
+    subscription_id = delivery["subscription_id"]
+    assert delivery["published_revision"] is None
+    replay = write(client, path, payload, key)
+    assert replay.status_code == 409
+    assert replay.json()["code"] == "SECRET_ALREADY_DELIVERED"
+    assert delivery["token"] not in replay.content.decode()
+    assert write(client, path, {"name": "other"}, key).json()["code"] == "IDEMPOTENCY_CONFLICT"
+    assert Subscription.objects.filter(profile__name=payload["name"]).count() == 1
+    assert SubscriptionMutation.objects.get(pk=key).result == {"subscription_id": subscription_id}
+    rotation = write(client, f"/api/v1/subscriptions/{subscription_id}/rotate/", {})
+    assert rotation.status_code == 403
+    assert rotation.json()["code"] == "STEP_UP_REQUIRED"
+
+
+@pytest.mark.django_db
+def test_first_issue_does_not_require_recent_identity(authenticated):
+    client, _admin = authenticated
+    session = client.session
+    session.pop("recent_auth_until")
+    session.save()
+    profile = AccessProfile.objects.create(name="pending-first-issue")
+    response = write(client, f"/api/v1/access-profiles/{profile.pk}/subscription/", {})
+    assert response.status_code == 201
+    assert response["Cache-Control"] == "no-store"
+
+
+@pytest.mark.django_db
+def test_create_subscription_still_requires_admin_and_csrf(authenticated):
+    client, _admin = authenticated
+    client.handler.enforce_csrf_checks = True
+    path = "/api/v1/subscriptions/"
+    payload = {"name": "protected-create"}
+    missing_csrf = write(client, path, payload)
+    assert missing_csrf.status_code == 403
+    assert missing_csrf.json()["code"] == "CSRF_FAILED"
+
+    anonymous = APIClient(enforce_csrf_checks=True)
+    csrf = anonymous.get("/api/v1/auth/csrf").json()["csrf_token"]
+    denied = anonymous.post(
+        path, payload, format="json", HTTP_X_CSRFTOKEN=csrf, HTTP_IDEMPOTENCY_KEY=str(uuid4())
+    )
+    assert denied.status_code == 401
+    assert denied.json()["code"] == "AUTH_REQUIRED"
+    assert not AccessProfile.objects.filter(name=payload["name"]).exists()
+
+
+@pytest.mark.django_db
+def test_create_subscription_rolls_back_profile_on_assignment_failure(authenticated, monkeypatch):
+    from common.errors import DomainError
+
+    client, _admin = authenticated
+    path = "/api/v1/subscriptions/"
+    payload = {"name": "creation-rollback"}
+    key = uuid4()
+
+    def fail(*args, **kwargs):
+        raise DomainError("ASSIGNMENT_FAILED", "协议分配失败", status_code=409)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(AccessService, "assign", staticmethod(fail))
+        assert write(client, path, payload, key).json()["code"] == "ASSIGNMENT_FAILED"
+    assert not AccessProfile.objects.filter(name=payload["name"]).exists()
+    assert not SubscriptionMutation.objects.filter(pk=key).exists()
+    assert write(client, path, payload, key).status_code == 201
+
+
+@pytest.mark.django_db
+def test_issue_publishes_an_existing_profile_with_ready_credentials(
+    publishable_subscription, authenticated
+):
+    from apps.subscriptions.public_views import public_subscription
+
+    client, _admin = authenticated
+    _issued, _subscription, node, credential = publishable_subscription
+    profile = AccessProfile.objects.create(name="ready-to-publish")
+    credential.profile = profile
+    credential.save(update_fields=["profile"])
+
+    response = write(client, f"/api/v1/access-profiles/{profile.pk}/subscription/", {})
+    assert response.status_code == 201
+    assert response.json()["published_revision"] == 1
+    assert not Operation.objects.filter(kind="node.access_sync", target_id=node.pk).exists()
+    download = public_subscription(RequestFactory().get("/"), response.json()["token"])
+    assert download.status_code == 200
 
 
 @pytest.mark.django_db

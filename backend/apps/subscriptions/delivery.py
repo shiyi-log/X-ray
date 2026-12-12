@@ -25,12 +25,17 @@ class DeliveryService:
         with transaction.atomic():
             issued = TokenService.issue(profile_id)
             if admin is not None:
-                # A newly delivered subscription includes every currently publishable
-                # profile-scoped protocol. Explicit assignment remains available for
-                # legacy callers, but the subscription UI no longer needs it.
                 from .access import AccessService
+                from .publishing import NoPublishableEndpoints, Publisher
 
-                AccessService.assign(profile_id, protocol_ids=None, admin=admin)
+                sync_operations = AccessService.assign(profile_id, protocol_ids=None, admin=admin)
+                # 新凭据由访问同步下发，节点通过探测后会自动发布。
+                # 已有凭据通过校验的历史配置可在本次请求内发布。
+                if not sync_operations:
+                    try:
+                        Publisher.publish(issued.subscription_id)
+                    except NoPublishableEndpoints:
+                        pass
             return cls._receipt(issued, kind="ISSUE")
 
     @classmethod

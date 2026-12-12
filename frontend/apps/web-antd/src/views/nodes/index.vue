@@ -231,7 +231,7 @@ async function openAllocationEditor() {
     allocationPool.value = page.items[0] ?? null;
     allocationOpen.value = true;
   } catch (caught) {
-    allocationError.value = caught instanceof Error ? caught.message : '地区分配加载失败';
+    allocationError.value = caught instanceof Error ? caught.message : '目标台数加载失败';
   } finally {
     allocationLoading.value = false;
   }
@@ -242,7 +242,7 @@ async function allocationSaved() {
     const page = await resourcesApi.nodePools();
     allocationPool.value = page.items[0] ?? null;
   } catch {
-    allocationError.value = '地区额度已保存，重新读取配置失败';
+    allocationError.value = '目标台数已保存，重新读取配置失败';
   }
 }
 
@@ -308,11 +308,11 @@ async function accountChanged(value: unknown) {
 async function createNode() {
   if (saving.value) return;
   if (poolGateState.value === 'disabled') {
-    formError.value = '地区设置已禁止创建服务器，请先调整地区设置';
+    formError.value = '请在服务器表的自动调度中开启「允许创建服务器」。';
     return;
   }
   if (poolGateState.value !== 'ready') {
-    formError.value = '尚未配置地区额度，请先完成地区分配';
+    formError.value = '请先设置地区和目标台数。';
     return;
   }
   const selectedRegion = regionOptions.value.find((option) => option.value === form.region);
@@ -449,7 +449,7 @@ function closeDelete() {
         </Button>
         <Button :loading="allocationLoading" @click="openAllocationEditor">
           <template #icon><MapPin :size="16" /></template>
-          地区分配
+          设置台数
         </Button>
         <Button type="primary" @click="openCreate">
           <template #icon><Plus :size="16" /></template>
@@ -517,15 +517,15 @@ function closeDelete() {
           type="warning"
           show-icon
           message="已禁止创建新服务器"
-          description="现有服务器不受影响。请在地区设置中重新允许创建。"
+          description="请在服务器表的自动调度中开启「允许创建服务器」。"
         />
         <Alert
           v-else-if="poolGateState === 'unconfigured'"
           class="mb-4"
           type="info"
           show-icon
-          message="尚未配置地区额度"
-          description="创建服务器前，需要先在地区设置中分配额度。"
+          message="尚未设置目标台数"
+          description="创建服务器前，请先设置地区和目标台数。"
         />
         <Button
           v-if="poolGateState === 'disabled' || poolGateState === 'unconfigured'"
@@ -533,7 +533,7 @@ function closeDelete() {
           type="link"
           @click="openAllocationEditor"
         >
-          打开地区分配
+          设置台数
         </Button>
         <FormItem label="云账号" name="account_id" :rules="[{ required: true, message: '请选择云账号' }]">
           <Select v-model:value="form.account_id" :options="accountOptions" aria-label="云账号" :loading="poolGateState === 'loading'" placeholder="请选择" @change="accountChanged" />

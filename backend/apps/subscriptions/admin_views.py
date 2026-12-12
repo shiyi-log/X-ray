@@ -33,7 +33,7 @@ def _uuid(value, field: str) -> UUID:
         raise ValueError(f"{field} must be a UUID") from exc
 
 
-def _secret_response(issued, request) -> JsonResponse:
+def _secret_response(issued, request, *, include_publication=False) -> JsonResponse:
     base = getattr(settings, "XRAY_PUBLIC_SUBSCRIPTION_BASE_URL", "") or request.build_absolute_uri(
         "/"
     ).rstrip("/")
@@ -48,21 +48,23 @@ def _secret_response(issued, request) -> JsonResponse:
     ):
         raise ValueError("invalid public subscription base URL")
     base = base.rstrip("/")
-    response = JsonResponse(
-        {
-            "subscription_id": str(issued.subscription_id),
-            "token": issued.raw_token,
-            "url": f"{base}/s/{issued.raw_token}",
-            "display_once": True,
-        },
-        status=201,
-    )
+    payload = {
+        "subscription_id": str(issued.subscription_id),
+        "token": issued.raw_token,
+        "url": f"{base}/s/{issued.raw_token}",
+        "display_once": True,
+    }
+    if include_publication:
+        payload["published_revision"] = Subscription.objects.values_list(
+            "current_revision__number", flat=True
+        ).get(pk=issued.subscription_id)
+    response = JsonResponse(payload, status=201)
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
     return response
 
 
-def _deliver_once(request, scope, deliver):
+def _deliver_once(request, scope, deliver, *, payload=None, include_publication=False):
     # Store only non-secret delivery metadata. A replay can never recover a token.
     issued = None
 
@@ -72,12 +74,26 @@ def _deliver_once(request, scope, deliver):
         return {"subscription_id": str(issued.subscription_id)}
 
     with transaction.atomic():
-        mutation(request, scope, {}, action)
+        mutation(request, scope, payload if payload is not None else {}, action)
         if issued is None:
             raise DomainError(
                 "SECRET_ALREADY_DELIVERED", "已交付，请使用已保存链接或显式轮换", status_code=409
             )
-        return _secret_response(issued, request)
+        return _secret_response(issued, request, include_publication=include_publication)
+
+
+def _profile_name(payload):
+    if set(payload) != {"name"}:
+        raise ValueError("subscription creation accepts only name")
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ValueError("name is required")
+    return name
+
+
+def _create_profile(name):
+    profile = AccessProfile(name=name)
+    return update_policy(profile, {"name": name})
 
 
 @admin_endpoint("GET", "POST")
@@ -86,18 +102,10 @@ def profile_collection(request):
         values = AccessProfile.objects.select_related("subscription").order_by("name", "pk")
         return paginated_response(request, values, profile_representation)
     payload = json_payload(request)
-    if set(payload) != {"name"}:
-        raise ValueError("subscription creation accepts only name")
-    name = str(payload.get("name") or "").strip()
-    if not name:
-        raise ValueError("name is required")
+    name = _profile_name(payload)
 
     def create():
-        profile = AccessProfile(name=name)
-        # New subscriptions are intentionally unlimited; legacy policy fields
-        # remain available only on the detail PATCH path for compatibility.
-        update_policy(profile, {"name": name})
-        return profile_representation(profile)
+        return profile_representation(_create_profile(name))
 
     return JsonResponse(mutation(request, "profile:create", payload, create), status=201)
 
@@ -116,12 +124,13 @@ def profile_detail(request, profile_id):
     return JsonResponse(profile_representation(profile))
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def issue(request, profile_id):
     return _deliver_once(
         request,
         f"issue:{profile_id}",
         lambda: DeliveryService.issue(profile_id, admin=request.xray_admin),
+        include_publication=True,
     )
 
 
@@ -149,8 +158,32 @@ def force_revoke(request, profile_id):
     return response
 
 
-@admin_endpoint("GET")
 def subscription_collection(request):
+    if request.method == "POST":
+        return _create_subscription(request)
+    return _list_subscriptions(request)
+
+
+@admin_endpoint("POST")
+def _create_subscription(request):
+    payload = json_payload(request)
+    name = _profile_name(payload)
+
+    def create_and_issue():
+        profile = _create_profile(name)
+        return DeliveryService.issue(profile.pk, admin=request.xray_admin)
+
+    return _deliver_once(
+        request,
+        "subscription:create",
+        create_and_issue,
+        payload=payload,
+        include_publication=True,
+    )
+
+
+@admin_endpoint("GET")
+def _list_subscriptions(request):
     values = Subscription.objects.select_related(
         "pool", "profile", "current_revision"
     ).order_by("profile__name", "pk")

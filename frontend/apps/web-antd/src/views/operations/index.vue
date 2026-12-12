@@ -24,7 +24,7 @@ const columns = [
 </script>
 
 <template>
-  <Page title="操作中心" description="所有副作用操作的持久状态">
+  <Page title="操作中心" description="查看已提交的操作和执行进度">
     <template #title>
       <h1 class="mb-2 text-lg font-semibold">操作中心</h1>
     </template>
@@ -34,7 +34,13 @@ const columns = [
       </Button>
     </template>
     <Card :bordered="false">
-      <PageState :loading="loading" :error="error" :empty="empty" empty-text="暂无操作" @retry="reload">
+      <PageState
+        :loading="loading"
+        :error="error"
+        :empty="empty"
+        empty-text="暂无已提交的操作。调度任务提交后会显示在这里，设置变更可在审计日志查看。"
+        @retry="reload"
+      >
         <Table :columns="columns" :data-source="data?.items || []" :pagination="false" :scroll="{ x: 1000 }" row-key="id">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'operation'">

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from functools import wraps
 
 from django.conf import settings
@@ -241,46 +240,6 @@ def system(request):
         }
         with transaction.atomic():
             if automation_values:
-                current = node_automation_settings()
-                pool_enabled = payload.get(
-                    "node_pool_sync_enabled", current["node_pool_sync"]["enabled"]
-                )
-                restart_enabled = payload.get(
-                    "node_daily_restart_enabled", current["node_daily_restart"]["enabled"]
-                )
-                automation_sensitive = (
-                    pool_enabled
-                    and bool(
-                        {
-                            "node_pool_sync_enabled",
-                            "node_pool_sync_interval_minutes",
-                            "node_pool_sync_creation_templates",
-                        }
-                        & automation_values.keys()
-                    )
-                ) or (
-                    restart_enabled
-                    and bool(
-                        {
-                            "node_daily_restart_enabled",
-                            "node_daily_restart_time",
-                            "node_daily_restart_timezone",
-                        }
-                        & automation_values.keys()
-                    )
-                )
-                if automation_sensitive:
-                    recent = request.session.get("recent_auth_until")
-                    try:
-                        valid_recent_auth = bool(
-                            recent and datetime.now().astimezone() < datetime.fromisoformat(recent)
-                        )
-                    except ValueError:
-                        valid_recent_auth = False
-                    if not valid_recent_auth:
-                        raise DomainError(
-                            "STEP_UP_REQUIRED", "请重新验证身份", status_code=403, retryable=True
-                        )
                 set_node_automation_settings(actor=request.xray_admin, values=automation_values)
             if "provider_identity_network_enabled" in payload:
                 enabled = payload["provider_identity_network_enabled"]
