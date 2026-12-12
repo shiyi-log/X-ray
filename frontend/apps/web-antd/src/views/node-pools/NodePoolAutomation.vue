@@ -12,6 +12,7 @@ const props = defineProps<{
   loading: boolean;
   error?: string;
   missingTemplateRegions: readonly string[];
+  invalidTemplateRegions?: readonly string[];
 }>();
 const emit = defineEmits<{ retry: []; saved: [settings: SystemInfo] }>();
 
@@ -46,10 +47,13 @@ const patch = computed(() => {
 
 const editable = computed(() => !props.loading && !saving.value);
 const hasChanges = computed(() => Object.keys(patch.value).length > 0);
-const templateRegions = computed(() => poolEnabled.value ? props.missingTemplateRegions.map(regionLabel) : []);
+const blockEnabling = computed(() => patch.value.node_pool_sync_enabled === true
+  && Boolean(props.missingTemplateRegions.length || props.invalidTemplateRegions?.length));
 const templateMessage = computed(() => {
-  if (templateRegions.value.length) return `缺少创建模板的地区：${templateRegions.value.join('、')}`;
-  if (poolEnabled.value && serverMissingTemplates.value) return '请为有目标台数的地区添加创建模板';
+  if (!poolEnabled.value) return '';
+  if (props.missingTemplateRegions.length) return `缺少创建模板的地区：${props.missingTemplateRegions.map(regionLabel).join('、')}`;
+  if (props.invalidTemplateRegions?.length) return `创建模板的云账号不可用：${props.invalidTemplateRegions.map(regionLabel).join('、')}`;
+  if (serverMissingTemplates.value) return '请为有目标台数的地区添加创建模板';
   return '';
 });
 
@@ -64,7 +68,7 @@ function validTimezone(value: string) {
 }
 
 async function save() {
-  if (!editable.value || !hasChanges.value || templateRegions.value.length) return;
+  if (!editable.value || !hasChanges.value || blockEnabling.value) return;
   saveError.value = '';
   serverMissingTemplates.value = false;
   const changes = patch.value;
@@ -168,7 +172,7 @@ async function save() {
 
         <Alert v-if="saveError" :message="saveError" type="error" show-icon />
         <Button
-          :disabled="!editable || !hasChanges || !!templateRegions.length"
+          :disabled="!editable || !hasChanges || blockEnabling"
           :loading="saving"
           html-type="submit"
           type="primary"

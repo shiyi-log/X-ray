@@ -181,6 +181,67 @@ describe('订阅管理配置的模板池', () => {
     }
   });
 
+  it('标明停用账号并原位替换模板，保存失败后保留草稿和其他地区', async () => {
+    const disabled = { ...lightsail, id: 'old-account', name: '旧账号', enabled: false };
+    const original = { ...singapore, cloud_account_id: disabled.id };
+    const other: CreationTemplates[number] = { ...singapore, region: 'ap-northeast-1' };
+    vi.mocked(resourcesApi.cloudAccounts).mockResolvedValue({
+      items: [disabled, lightsail], total: 2, page: 1, page_size: 2,
+    });
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([original, other]));
+    const update = vi.spyOn(resourcesApi, 'updateSystem')
+      .mockRejectedValueOnce(new Error('暂时无法保存'))
+      .mockResolvedValueOnce(systemInfo([singapore, other]));
+    const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
+
+    try {
+      expect(configuration().text()).toContain('云账号已停用');
+      await configuration().get('button[aria-label="编辑 ap-southeast-1 创建模板"]').trigger('click');
+      expect(selectField(wrapper, '创建模板地区').props('disabled')).toBe(true);
+      await choose(wrapper, '创建模板云账号', lightsail.id);
+      expect(selectField(wrapper, '创建模板套餐').props('value')).toBe(original.plan_id);
+      expect(selectField(wrapper, '创建模板镜像').props('value')).toBe(original.image_id);
+      const save = configuration().get('button[aria-label="保存模板修改"]');
+      await save.trigger('click');
+      await flushPromises();
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [singapore, other] });
+      expect(configuration().text()).toContain('暂时无法保存');
+      expect(configuration().text()).toContain('云账号已停用');
+      expect(selectField(wrapper, '创建模板云账号').props('value')).toBe(lightsail.id);
+      await save.trigger('click');
+      await flushPromises();
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [singapore, other] });
+      expect(configuration().text()).not.toContain('云账号已停用');
+      expect(configuration().find('button[aria-label="添加创建模板"]').exists()).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('显示缺失和未验证账号，取消编辑不提交草稿', async () => {
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([
+      { ...singapore, cloud_account_id: 'missing' },
+      { ...singapore, region: 'ap-northeast-1', cloud_account_id: pending.id },
+    ]));
+    const update = vi.spyOn(resourcesApi, 'updateSystem');
+    const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
+    try {
+      expect(configuration().text()).toContain('云账号不存在');
+      expect(configuration().text()).toContain('云账号未验证');
+      await configuration().get('button[aria-label="编辑 ap-southeast-1 创建模板"]').trigger('click');
+      await choose(wrapper, '创建模板云账号', lightsail.id);
+      await choose(wrapper, '创建模板预设', 'lightsail-micro');
+      await configuration().get('button[aria-label="取消编辑"]').trigger('click');
+      expect(update).not.toHaveBeenCalled();
+      expect(selectField(wrapper, '创建模板地区').props('disabled')).toBe(false);
+      expect(selectField(wrapper, '创建模板套餐').props('value')).toBeUndefined();
+      expect(configuration().text()).toContain('云账号不存在');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps the template visible when deletion fails', async () => {
     vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([singapore]));
     vi.spyOn(resourcesApi, 'updateSystem').mockRejectedValue(new Error('模板删除失败'));

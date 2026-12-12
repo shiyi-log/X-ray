@@ -1143,6 +1143,10 @@ class NodeLifecycle:
         is_daily_restart = daily_restart_phase is not None
         is_daily_restart_start = kind == "start" and daily_restart_phase == "start"
         requires_health_check = kind == "reboot" or is_daily_restart_start
+
+        from .automation import dynamic_ipv4_addresses, validate_automated_restart
+
+        previous_ipv4 = dynamic_ipv4_addresses(node)
         if kind in {"start", "stop", "reboot"} and automation is not None:
             policy_version = (
                 automation.get("policy_version") if isinstance(automation, dict) else None
@@ -1159,9 +1163,7 @@ class NodeLifecycle:
                 error_code = "AUTOMATED_RESTART_POLICY_INVALID"
             else:
                 try:
-                    from .automation import validate_automated_restart
-
-                    validate_automated_restart(operation, node, policy_version)
+                    previous_ipv4 = validate_automated_restart(operation, node, policy_version)
                 except DomainError as exc:
                     error_code = exc.code
                 except Exception:
@@ -1177,6 +1179,16 @@ class NodeLifecycle:
                 )
                 self._finish(claim, status="FAILED", error_code=error_code)
                 return None
+            if kind == "stop":
+                self._record_step(
+                    operation,
+                    name="cloud.stop.automation_preflight",
+                    status="CONFIRMED",
+                    evidence={
+                        "external_id": node.external_id,
+                        "previous_ipv4": list(previous_ipv4),
+                    },
+                )
         if kind == "reboot" or is_daily_restart:
             with transaction.atomic():
                 locked_node = ManagedNode.objects.select_for_update().get(pk=node.pk)
@@ -1407,16 +1419,6 @@ class NodeLifecycle:
             kind
         )
         if tracks_provider_operation:
-            previous_ipv4 = tuple(
-                sorted(
-                    str(address.get("value"))
-                    for address in node.addresses or []
-                    if isinstance(address, dict)
-                    and address.get("value")
-                    and address.get("kind") == "dynamic"
-                    and address.get("family", 4) == 4
-                )
-            )
             require_ipv4_change = (
                 kind == "start"
                 and bool(previous_ipv4)

@@ -572,7 +572,11 @@ def schedule_daily_node_restart():
                         "blocked": "RESTART_RECOVERY_REQUIRED",
                         "node_id": str(node.pk),
                     }
-                start_automation = {**stop_automation, "phase": "start"}
+                start_automation = {
+                    **stop_automation,
+                    "phase": "start",
+                    "stop_operation_id": str(latest_stop.pk),
+                }
                 start_operation = OperationService.submit(
                     kind="node.start",
                     target_id=node.pk,
