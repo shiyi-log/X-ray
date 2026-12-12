@@ -11,8 +11,8 @@ step-up，未绑定时重新验证密码，已绑定时验证密码与 TOTP。�
 
 ## 当前源码
 
-2026-12-12：源码回到 Python/Django + Vue/Vben 版本 `v0.14.12`，历史基准为
-`ad90a0f4c5d58adab703ecfe25bf268321f5e44a`。此变更仅恢复源码，CI 继续只运行源码验证。
+当前版本为 `v0.0.1`。应用使用 Python/Django 与 Vue/Vben，恢复的历史源码基准为
+`ad90a0f4c5d58adab703ecfe25bf268321f5e44a`（旧版 `v0.14.12`）。CI 继续只运行源码验证。
 历史发布、部署和验收记录见 [版本记录](docs/version-record.md) 和
 [进度记录](docs/progress.md)。
 

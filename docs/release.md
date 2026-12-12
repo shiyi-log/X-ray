@@ -16,12 +16,13 @@ deploy/scripts/release.sh \
 
 ## GitHub 版本发布与前端热更新
 
-向 `main` 合并后，在 `VERSION` 与前端包版本一致的提交上创建不可变标签
-`v0.14.5`。`.github/workflows/release.yml` 会校验标签与版本、打包
-`installer/`、生成 `SHA256SUMS`，并创建 GitHub Release。安装器远程入口和
-`XRAY_INSTALLER_REF` 必须使用同一个标签；不要改成 `main` 或 `latest`。
-当前仓库为 public，匿名 raw GitHub 下载可使用固定版本标签；不能把个人访问令牌
-写进脚本、命令行参数、日志或 URL。
+在 `main` 合入版本变更且源码 CI 通过后，给该提交创建与 `VERSION` 一致的不可变附注标签。
+对该提交的干净源码副本运行 `scripts/package-installer-release.sh`，生成安装器归档、
+发布清单和 `SHA256SUMS`，校验后上传到 GitHub Release。发布工作流保持停用。
+
+安装器入口与 `XRAY_INSTALLER_REF` 固定到同一发布标签。公开仓库支持匿名下载，命令、
+日志与 URL 禁止保存访问凭据。本项目当前从 `v0.0.1` 开始新版本序列，旧标签保留作为历史。
+已部署环境的升级仍然使用独立受信任版本目录。
 
 管理台前端使用同源 `HEAD /` 请求比较 `ETag`/`Last-Modified`。生产切换到新的
 不可变 frontend 镜像后，已打开的管理台会提示刷新；这只代表浏览器静态包热更新，

@@ -35,6 +35,10 @@ def test_installer_release_package_contains_only_publishable_assets(tmp_path: Pa
 
     with tarfile.open(archive, "r:gz") as bundle:
         names = set(bundle.getnames())
+        for basename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            member = bundle.extractfile(f"xray-installer-{VERSION}/{basename}")
+            assert member is not None
+            assert member.read() == (ROOT / basename).read_bytes()
     assert f"xray-installer-{VERSION}/installer/one-click.sh" in names
     assert f"xray-installer-{VERSION}/installer/manifest.json" in names
     assert not any(".env" in name or "archive/" in name for name in names)
