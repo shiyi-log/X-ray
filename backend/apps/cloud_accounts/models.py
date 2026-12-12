@@ -15,7 +15,7 @@ class CloudAccount(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
     provider = models.CharField(max_length=32, choices=PROVIDER_CHOICES)
-    external_account_id = models.CharField(max_length=160)
+    external_account_id = models.CharField(max_length=160, null=True, blank=True)
     credential_version = models.PositiveIntegerField(default=1)
     enabled = models.BooleanField(default=True)
     validated_at = models.DateTimeField(null=True, blank=True)
@@ -52,7 +52,7 @@ class CloudCredentialVersion(models.Model):
     )
     version = models.PositiveIntegerField()
     encrypted_credentials = models.JSONField()
-    identity_verified_at = models.DateTimeField()
+    identity_verified_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -21,15 +21,21 @@ def fake_reader(monkeypatch):
     return reader
 
 
+def create_verified_account(name, credentials):
+    account = create_account(name=name, credentials=SecretInput(credentials.provider, {}))
+    return rotate_credentials(
+        account.pk, credentials=credentials, region="ap-northeast-1", expected_version=0
+    )
+
+
 @pytest.mark.django_db
 def test_create_and_rotate_retain_old_encrypted_version(fake_reader):
-    account = create_account(
+    account = create_verified_account(
         name="test",
         credentials=SecretInput(
             "aws_lightsail",
             {"access_key_id": "TEST-A", "secret_access_key": "TEST-B"},
         ),
-        region="ap-northeast-1",
     )
     old = account.credential_versions.get(version=1).encrypted_credentials
     fake_reader.validate_credentials.return_value = AccountIdentity(
@@ -51,10 +57,9 @@ def test_create_and_rotate_retain_old_encrypted_version(fake_reader):
 
 @pytest.mark.django_db
 def test_rotation_cannot_change_cloud_identity(fake_reader):
-    account = create_account(
+    account = create_verified_account(
         name="test",
         credentials=SecretInput("aws_lightsail", {"access_key_id": "A", "secret_access_key": "B"}),
-        region="ap-northeast-1",
     )
     original = account.credential_versions.get(version=1)
     fake_reader.validate_credentials.return_value = AccountIdentity(
@@ -78,18 +83,16 @@ def test_rotation_cannot_change_cloud_identity(fake_reader):
 
 @pytest.mark.django_db
 def test_credential_ciphertext_is_bound_to_account_and_version(fake_reader):
-    first = create_account(
+    first = create_verified_account(
         name="first",
         credentials=SecretInput("aws_lightsail", {"access_key_id": "A", "secret_access_key": "B"}),
-        region="ap-northeast-1",
     )
     fake_reader.validate_credentials.return_value = AccountIdentity(
         "aws_lightsail", "222222222222", "principal-2", django_timezone.now()
     )
-    second = create_account(
+    second = create_verified_account(
         name="second",
         credentials=SecretInput("aws_lightsail", {"access_key_id": "C", "secret_access_key": "D"}),
-        region="ap-northeast-1",
     )
     envelope = first.credential_versions.get(version=1).encrypted_credentials
     with pytest.raises(ValueError, match="authentication failed"):
@@ -102,10 +105,9 @@ def test_credential_ciphertext_is_bound_to_account_and_version(fake_reader):
 
 @pytest.mark.django_db
 def test_credential_version_is_immutable(fake_reader):
-    account = create_account(
+    account = create_verified_account(
         name="test",
         credentials=SecretInput("aws_lightsail", {"access_key_id": "A", "secret_access_key": "B"}),
-        region="ap-northeast-1",
     )
     record = account.credential_versions.get(version=1)
     record.encrypted_credentials = {"changed": True}

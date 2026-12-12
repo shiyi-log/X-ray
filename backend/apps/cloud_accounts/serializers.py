@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from common.regions import normalize_region
+from providers.base import SecretInput
 
 from .models import CloudAccount
 
@@ -23,7 +23,7 @@ class CloudAccountSerializer:
             "id": str(account.pk),
             "name": account.name,
             "provider": account.provider,
-            "external_account_id": account.external_account_id,
+            "external_account_id": account.external_account_id or "",
             "credential_version": account.credential_version,
             "enabled": account.enabled,
             "validated_at": account.validated_at.isoformat() if account.validated_at else None,
@@ -31,18 +31,18 @@ class CloudAccountSerializer:
         }
 
     @classmethod
-    def validate_create(cls, payload: dict) -> tuple[str, str, dict]:
+    def validate_create(cls, payload: dict) -> tuple[str, SecretInput]:
         allowed = {"name", "provider", "credentials", "region"}
-        unknown = set(payload) - allowed
-        if unknown:
-            raise ValueError(f"unsupported fields: {sorted(unknown)}")
+        if set(payload) - allowed:
+            raise ValueError("请求包含不支持的字段")
         name = str(payload.get("name") or "").strip()
-        provider = str(payload.get("provider") or "")
-        credentials = payload.get("credentials")
-        region = normalize_region(payload.get("region"))
-        if not name or not provider or not isinstance(credentials, dict):
-            raise ValueError("name, provider and credentials are required")
-        return name, region, {"provider": provider, "fields": credentials}
+        provider = str(payload.get("provider") or "").strip() or "aws_lightsail"
+        fields = payload.get("credentials")
+        if fields is None:
+            fields = {}
+        if not isinstance(fields, dict):
+            raise ValueError("云凭据必须为对象")
+        return name, SecretInput(provider=provider, fields=fields)
 
     @classmethod
     def validate_patch(cls, payload: dict) -> dict:

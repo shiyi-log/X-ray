@@ -8867,3 +8867,24 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - 按用户指定的 `0.0.1` 版本序列发布。以受保护远端 `main@ee54445` 为代码基准，统一应用、后端和前端包、OpenAPI 及安装器固定引用。源码 CI 和固定 Xray 运行时不变，打包归档继续保留现有 MPL 许可并随附项目许可及第三方声明。
 - 已验证基准源码 CI 48944537579，私有源码导出的锁文件、验收矩阵、类型生成、来源边界及静态打包用例均通过。打包回归在实现前复现许可缺失和旧安装器引用，随后 3 项检查通过；未执行安装器或数据库集成。新增验收条目只记录源码基线，历史验收条目保留。
 - 版本提交仍须通过保护规则和本提交源码 CI。拟以已合并提交创建不可变附注标签，发布校验过的安装器归档、清单及 SHA-256。仅执行 GitHub 发布，新版本编号不用于对旧系列的生产自动升级。
+
+## 2026-12-12T17:42:08+08:00 — 添加云账号与验证解耦
+
+- 用户要求移除截图中添加云账号的门禁。起点为 `main@57ee032`，已有本地台账和进度追加。已核对仓库入口、约定、技能、近期台账与进度、差异，以及云账号接口、服务、模型、提供商和测试。截图用于定位问题。
+- 范围为 Django 与 Vue 的云账号新增和后续显式验证。新增只写本地资料，允许空名称、空凭据和部分凭据，保存时不访问云端。未核验记录先停用，凭据通过既有存储加密，云身份在显式验证或轮换时绑定。支持厂商和请求字段类型按数据契约处理，管理员会话、CSRF、近期身份验证及云操作授权按现有规则执行。
+- 风险包括历史账号兼容、未核验账号被作业选中、重复云身份绑定，以及并发验证覆盖最新凭据。验证仅使用 Fake 云和一次性 SQLite。当前本地运行、真实云、SSH、生产与发布不在本轮范围。回退为撤销本轮源码和契约变更。迁移回退涉及新增未核验记录，实际数据库须保留并独立评估。
+
+## 2026-12-12T17:48:11+08:00 — 添加云账号最终源码验证
+
+- 保留原有工作树记录。在 `main@57ee032` 上修改云账号模型、序列化、接口和服务、凭据加载、前端页面及请求、测试、OpenAPI 和开发说明，新增 `cloud_accounts/0003_allow_unverified_accounts.py`。旧调用可继续提交 `region`，新增忽略该字段。验证和补充凭据可单独指定区域，留空沿用新加坡默认值。空名称用“未命名云账号”，名称沿用 120 字符存储上限。空凭据为版本 0，部分和完整凭据通过原加密存储保存。首次验证生成新的已核验凭据版本，保留原版本。重复云身份只在绑定时返回冲突。
+- Python 3.13.18 在一次性内存 SQLite、Fake 提供商和临时依赖下执行 `python -m pytest -p django -p no:cacheprovider -q --tb=short --ds=cloud_test_settings backend/tests/cloud_accounts backend/tests/test_region_defaults.py backend/tests/test_system_gate_settings.py backend/tests/providers`。仅新增 API 测试在实现前退出 1（6 项预期失败，4 项通过），修复后最终组合退出 0（74 项通过）。覆盖空、部分和完整凭据、保存无云请求、重复草稿、加密版本、验证、启用、重复身份、历史版本与认证。临时测试配置补齐回环 Host 后，修正了先前组合的 4 项夹具错误（退出 1）。源码 CI 的 5 份无服务测试退出 0（19 项）。Ruff 首次报告两处超长行（1），修正后退出 0。Python `compileall`、Django `check` 和 `makemigrations --check --dry-run` 退出 0。
+- 后端锁定全量安装离线缺 SDK 缓存（1），联网重试下载 Aiohttp 超时（2）。初次离线选包缺少依赖（1），部分组合缺少 SDK（2）。最终用缓存版本装入隔离测试工具和 SDK（0），其中 Django 5.2.19、Celery 5.6.3、cryptography 46.0.2、PyYAML 6.0.4、boto3/botocore 1.43.123 和 aiohttp 3.13.5 用于本轮测试。根和后端 `uv lock --check --offline` 退出 0，依赖锁未改。
+- 在一次性 SQLite 从 `0002` 插入已有账号和凭据版本，再迁移到 `0003`，保留旧标识和核验时间，同时允许多个空身份草稿并拒绝重复已绑定身份，退出 0。两次 `manage.py spectacular --validate`、生成比对和 `pnpm generate:api` 均退出 0。
+- Node 22.23.3 的授权源码快照中，`pnpm install --offline --frozen-lockfile` 退出 0。前端先行聚焦用例退出 1（两项被必填规则拦截），修复中消除 Ant 按钮空格断言和 ESLint 换行问题（各 1），最终 `vitest run --config apps/web-antd/vitest.config.ts cloud-account.test.ts`（6 项）、`pnpm run test:unit`（22 个文件，128 项）、`pnpm run lint`、`pnpm run typecheck`、`pnpm run build` 均退出 0。更新生成类型后 `pnpm run typecheck` 再次退出 0。`pnpm install --offline --frozen-lockfile --lockfile-only --ignore-scripts` 核验 33 个工作区，退出 0。
+- `bash scripts/check-boundary.sh`、`git diff --check`、`git diff --cached --check`、三份锁文件差异检查和 `git status --short --branch` 退出 0。Gitleaks 8.30.1 扫描工作树差异及新增迁移，使用 100% 脱敏，退出 0，无命中。来源、许可、CI 和发布配置无变更。原有管理运行记录保留。无提交、发布、实际面板更新、现有数据库迁移、真实云、SSH、生产和实机浏览器验收。完整 PostgreSQL/Redis 集成及仓库全历史扫描未运行。回退本轮源码时保留审计和数据，如已产生待验证记录需先评估该迁移的逆向约束。
+
+## 2026-12-12T17:50:26+08:00 — 云账号改动合并及 v0.0.2 发布范围
+
+- 用户授权将云账号改动合入保护的 `main` 并发布新版。起点 `57ee032`，与 GitHub 主分支一致。已核对仓库入口、约定、技能、工作树、上一版标签与正式 Release、主分支检查规则、安装器打包脚本和现行版本字段。沿用新序列，选择下一个补丁版本 `v0.0.2`。
+- 将云账号改动和版本字段纳入同一候选。已有本地运行和管理员记录排除在提交外。当前 checkout 继续使用 `main`。通过已存在且已合并的远端 Codex 分支送审，使用正常快进推送和受保护的 PR 合并。审核按独立 Codex、Shiyi PR Agent、源码 CI 的门禁验证准确提交。合入且主分支源码 CI 通过后，发布不可变附注标签和经校验的三项安装器资产。
+- 云账号迁移仅在隔离 SQLite 验证。范围排除实际面板更新、镜像发布、生产、真实数据库、真实云和 SSH。风险含候选分支漂移、跨版本数据库兼容和远端上传中断。回退依据上一版 `v0.0.1` 和反向源码提交，保留标签、已持久化凭据与账号，运行环境回退另行确认。

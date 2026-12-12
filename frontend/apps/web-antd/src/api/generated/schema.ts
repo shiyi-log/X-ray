@@ -711,8 +711,10 @@ export interface components {
             readonly target_type: string;
         };
         readonly CloudAccount: {
+            /** @description Zero when no credentials are stored. */
             readonly credential_version: number;
             readonly enabled: boolean;
+            /** @description Empty until the cloud identity is verified. */
             readonly external_account_id?: string;
             /** Format: uuid */
             readonly id: string;
@@ -722,6 +724,20 @@ export interface components {
             readonly provider: "aws_lightsail" | "aliyun_swas";
             /** Format: date-time */
             readonly validated_at?: string | null;
+        };
+        /** @description Saves a disabled account locally without contacting the provider. */
+        readonly CloudAccountCreate: {
+            readonly credentials?: {
+                readonly [key: string]: string;
+            } | null;
+            readonly name?: string;
+            /**
+             * @default aws_lightsail
+             * @enum {string}
+             */
+            readonly provider: "aws_lightsail" | "aliyun_swas";
+            /** @deprecated */
+            readonly region?: string;
         };
         readonly CloudAccountPatch: {
             readonly enabled?: boolean;
@@ -1931,7 +1947,7 @@ export interface operations {
         };
         readonly requestBody: {
             readonly content: {
-                readonly "application/json": components["schemas"]["GenericObject"];
+                readonly "application/json": components["schemas"]["CloudAccountCreate"];
             };
         };
         readonly responses: {

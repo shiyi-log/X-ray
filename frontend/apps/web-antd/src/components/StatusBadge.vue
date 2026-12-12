@@ -9,6 +9,7 @@ const normalized = computed(() =>
 const statusLabels: Record<string, string> = {
   UNKNOWN: '未知',
   UNVERIFIED: '状态待确认',
+  CLOUD_ACCOUNT_UNVERIFIED: '待验证',
   NOT_FOUND: '云端不存在',
   PENDING: '待处理',
   CREATING: '创建中',
@@ -69,7 +70,7 @@ const label = computed(() => statusLabels[normalized.value] ?? normalized.value)
 const color = computed(() => {
   if (['READY', 'OPEN', 'ACTIVE', 'NORMAL', 'SUCCEEDED', 'SUPPORTED', 'OK', 'TRUE', 'RUNNING', 'REBOOTED'].includes(normalized.value)) return 'success';
   if (['FAILED', 'ERROR', 'TERMINATED', 'NOT_FOUND', 'REVOKED', 'UNSUPPORTED', 'REVOCATION_UNCONFIRMED', 'ISOLATION_UNCONFIRMED', 'FALSE'].includes(normalized.value)) return 'error';
-  if (['PENDING', 'CREATING', 'STARTING', 'STOPPING', 'REBOOTING', 'SHUTTING_DOWN', 'TERMINATING', 'DELETING', 'RETRY_PENDING', 'REVOKING', 'UNVERIFIED', 'MAINTENANCE', 'QUARANTINED'].includes(normalized.value)) return 'warning';
+  if (['PENDING', 'CREATING', 'STARTING', 'STOPPING', 'REBOOTING', 'SHUTTING_DOWN', 'TERMINATING', 'DELETING', 'RETRY_PENDING', 'REVOKING', 'UNVERIFIED', 'CLOUD_ACCOUNT_UNVERIFIED', 'MAINTENANCE', 'QUARANTINED'].includes(normalized.value)) return 'warning';
   return 'default';
 });
 </script>

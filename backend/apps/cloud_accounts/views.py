@@ -86,12 +86,8 @@ def collection(request):
         )
     if request.method == "POST":
         try:
-            name, region, raw = CloudAccountSerializer.validate_create(_payload(request))
-            account = create_account(
-                name=name,
-                region=region,
-                credentials=SecretInput(provider=raw["provider"], fields=raw["fields"]),
-            )
+            name, credentials = CloudAccountSerializer.validate_create(_payload(request))
+            account = create_account(name=name, credentials=credentials)
             return JsonResponse(CloudAccountSerializer.to_representation(account), status=201)
         except (DomainError, ValueError) as exc:
             return _error(exc)
@@ -138,6 +134,8 @@ def validate(request, account_id):
                 "verified_at": identity.verified_at.isoformat(),
             }
         )
+    except CloudAccount.DoesNotExist:
+        return _error(DomainError("NOT_FOUND", "云账号不存在", status_code=404))
     except (DomainError, ValueError) as exc:
         return _error(exc)
 
@@ -159,6 +157,8 @@ def rotate(request, account_id):
             expected_version=payload.get("expected_version"),
         )
         return JsonResponse(CloudAccountSerializer.to_representation(account))
+    except CloudAccount.DoesNotExist:
+        return _error(DomainError("NOT_FOUND", "云账号不存在", status_code=404))
     except (DomainError, ValueError) as exc:
         return _error(exc)
 
@@ -187,5 +187,7 @@ def capability_list(request, account_id):
                 ]
             }
         )
+    except CloudAccount.DoesNotExist:
+        return _error(DomainError("NOT_FOUND", "云账号不存在", status_code=404))
     except (DomainError, ValueError) as exc:
         return _error(exc)

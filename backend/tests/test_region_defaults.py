@@ -48,8 +48,8 @@ def test_all_current_aws_lightsail_regions_are_accepted_for_manual_allocation():
     } <= set(SUPPORTED_REGIONS)
 
 
-def test_cloud_account_create_accepts_blank_region_and_uses_singapore():
-    name, region, raw = CloudAccountSerializer.validate_create(
+def test_cloud_account_create_accepts_legacy_region_field():
+    name, credentials = CloudAccountSerializer.validate_create(
         {
             "name": "demo",
             "provider": "aws_lightsail",
@@ -58,8 +58,7 @@ def test_cloud_account_create_accepts_blank_region_and_uses_singapore():
         }
     )
     assert name == "demo"
-    assert region == DEFAULT_REGION
-    assert raw["provider"] == "aws_lightsail"
+    assert credentials.provider == "aws_lightsail"
 
 
 @pytest.mark.django_db

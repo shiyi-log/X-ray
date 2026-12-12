@@ -61,6 +61,8 @@ class ReadOnlyProviderProxy:
 def _credentials_from_envelope(account, version: int | None = None) -> SecretInput:
     selected = version or account.credential_version
     record = account.credential_versions.get(version=selected)
+    if record.identity_verified_at is None:
+        raise DomainError("CLOUD_ACCOUNT_UNVERIFIED", "请先验证云账号", status_code=409)
     payload = configured_secret_store().decrypt(
         record.encrypted_credentials,
         purpose="control.cloud_credentials",
@@ -94,6 +96,8 @@ def build_read_provider(
     from apps.cloud_accounts.models import CloudAccount
 
     account = CloudAccount.objects.get(pk=account_id)
+    if not account.external_account_id:
+        raise DomainError("CLOUD_ACCOUNT_UNVERIFIED", "请先验证云账号", status_code=409)
     ref = AccountRef(
         account.id,
         account.provider,
@@ -118,6 +122,8 @@ def build_write_provider(
     account = CloudAccount.objects.get(pk=account_id)
     if not account.enabled:
         raise DomainError("CLOUD_ACCOUNT_DISABLED", "云账号已停用", status_code=409)
+    if not account.external_account_id:
+        raise DomainError("CLOUD_ACCOUNT_UNVERIFIED", "请先验证云账号", status_code=409)
     selected = credential_version or account.credential_version
     ref = AccountRef(account.id, account.provider, account.external_account_id, selected)
     return _provider_for_credentials(

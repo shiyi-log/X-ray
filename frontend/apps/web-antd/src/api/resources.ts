@@ -233,6 +233,14 @@ export const resourcesApi = {
     apiRequest<CloudAccount>('/api/v1/cloud-accounts/', json('POST', payload)),
   updateCloudAccount: (id: string, payload: { enabled: boolean }) =>
     apiRequest<CloudAccount>(`/api/v1/cloud-accounts/${id}/`, json('PATCH', payload)),
+  validateCloudAccount: (id: string, payload: { region: string }) =>
+    apiRequest<{ external_account_id: string; principal_id: string; verified_at: string }>(
+      `/api/v1/cloud-accounts/${id}/validate/`, json('POST', payload),
+    ),
+  rotateCloudAccountCredentials: (id: string, payload: {
+    provider: CloudAccount['provider']; region: string;
+    credentials: Record<string, string>; expected_version: number;
+  }) => apiRequest<CloudAccount>(`/api/v1/cloud-accounts/${id}/rotate-credentials/`, json('POST', payload)),
   capabilities: (id: string) =>
     apiRequest<{ items: Capability[] }>(`/api/v1/cloud-accounts/${id}/capabilities/`),
   nodePools: () => apiRequest<Page<NodePool>>('/api/v1/node-pools/'),

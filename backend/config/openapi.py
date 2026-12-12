@@ -206,11 +206,38 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "id": {"type": "string", "format": "uuid"},
                     "name": {"type": "string"},
                     "provider": {"type": "string", "enum": ["aws_lightsail", "aliyun_swas"]},
-                    "external_account_id": {"type": "string"},
-                    "credential_version": {"type": "integer"},
+                    "external_account_id": {
+                        "type": "string",
+                        "description": "Empty until the cloud identity is verified.",
+                    },
+                    "credential_version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Zero when no credentials are stored.",
+                    },
                     "enabled": {"type": "boolean"},
                     "validated_at": {"type": "string", "format": "date-time", "nullable": True},
                     "last_validation_code": {"type": "string"},
+                },
+            },
+            "CloudAccountCreate": {
+                "type": "object",
+                "description": "Saves a disabled account locally without contacting the provider.",
+                "additionalProperties": False,
+                "properties": {
+                    "name": {"type": "string"},
+                    "provider": {
+                        "type": "string",
+                        "enum": ["aws_lightsail", "aliyun_swas"],
+                        "default": "aws_lightsail",
+                    },
+                    "credentials": {
+                        "type": "object",
+                        "nullable": True,
+                        "writeOnly": True,
+                        "additionalProperties": {"type": "string"},
+                    },
+                    "region": {"type": "string", "deprecated": True},
                 },
             },
             "CloudAccountPatch": {
@@ -811,7 +838,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             "post": _operation(
                 "cloud_accounts_create",
                 response="CloudAccount",
-                request="GenericObject",
+                request="CloudAccountCreate",
                 status="201",
             ),
         },
