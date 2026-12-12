@@ -44,7 +44,7 @@ test('管理员从会话恢复完成一次性交付与部分撤销全流程', as
     await page.getByRole('button', { name: '创建订阅' }).click();
     const createDialog = page.getByRole('dialog', { name: '创建订阅' });
     await createDialog.getByLabel('名称').fill(profileName);
-    await createDialog.getByRole('button', { name: '保存订阅' }).click();
+    await createDialog.getByRole('button', { name: '创建并发布' }).click();
     const delivery = page.getByRole('dialog', { name: '一次性交付' });
     deliveredToken = (await delivery.locator('code').first().textContent()) || '';
     expect(deliveredToken).toHaveLength(43);
@@ -72,7 +72,8 @@ test('管理员从会话恢复完成一次性交付与部分撤销全流程', as
     await page.getByRole('button', { name: '刷新' }).click();
     await expect(subscriptionRow).toBeVisible();
 
-    await subscriptionRow.getByRole('button', { name: '强制撤销访问' }).click();
+    await subscriptionRow.getByRole('button', { name: `${profileName}的更多操作`, exact: true }).click();
+    await page.getByRole('menuitem', { name: '强制撤销访问', exact: true }).click();
     const revokeDialog = page.getByRole('dialog', { name: '强制撤销访问' });
     await revokeDialog.getByLabel('确认文本').fill('确认强制撤销');
     await revokeDialog.getByRole('button', { name: '提交操作' }).click();

@@ -18,7 +18,7 @@
 
 ## 本地边界
 
-默认 `XRAY_ENABLE_PROVIDER_NETWORK=0`，账号创建/验证会以 `CLOUD_NETWORK_DISABLED` 失败；只有显式授权环境才允许尝试 SDK 网络调用。所有本地契约测试注入 Mock/Stub client，未读取 AWS profile、阿里云默认凭据链或实例元数据。
+添加账号和补充凭据在本地加密保存。管理员手动验证凭据时可访问云厂商官方身份服务。默认 `XRAY_ENABLE_PROVIDER_NETWORK=0`，凭据轮换和使用自定义端点的验证会返回 `CLOUD_NETWORK_DISABLED`。所有本地契约测试注入模拟客户端，未读取 AWS profile、阿里云默认凭据链或实例元数据。
 
 官方参考：
 

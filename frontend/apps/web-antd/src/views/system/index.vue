@@ -5,7 +5,7 @@ import { Page } from '@vben/common-ui';
 
 import { Alert, Button, Card, Descriptions, DescriptionsItem, Input, InputNumber, Space, Switch, Tag } from 'ant-design-vue';
 
-import { regionLabel, resourcesApi, type NodePoolCreationTemplate } from '@/api/resources';
+import { resourcesApi } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import SecuritySettings from './SecuritySettings.vue';
@@ -20,11 +20,6 @@ const savingDailyRestart = ref(false);
 const savingUsageSync = ref(false);
 const statusSyncInterval = ref(60);
 const poolSyncInterval = ref(15);
-const poolTemplates = ref<NodePoolCreationTemplate[]>([]);
-const templateRegion = ref('');
-const templateCloudAccountId = ref('');
-const templatePlanId = ref('');
-const templateImageId = ref('');
 const dailyRestartTime = ref('04:00');
 const dailyRestartTimezone = ref('Asia/Shanghai');
 const usageSyncInterval = ref(1);
@@ -37,11 +32,9 @@ watch(
   { immediate: true },
 );
 watch(
-  () => data.value?.node_pool_sync,
+  () => data.value?.node_pool_sync?.interval_minutes,
   (value) => {
-    if (!value) return;
-    poolSyncInterval.value = value.interval_minutes;
-    poolTemplates.value = value.creation_templates.map((template) => ({ ...template }));
+    if (typeof value === 'number') poolSyncInterval.value = value;
   },
   { immediate: true },
 );
@@ -106,16 +99,14 @@ async function updateAutomation(
   patch: Parameters<typeof resourcesApi.updateSystem>[0],
   saving: typeof savingPoolSync,
   errorMessage: string,
-): Promise<boolean> {
-  if (saving.value || !data.value) return false;
+) {
+  if (saving.value || !data.value) return;
   saving.value = true;
   updateError.value = '';
   try {
     data.value = await resourcesApi.updateSystem(patch);
-    return true;
   } catch (caught) {
     updateError.value = caught instanceof Error ? caught.message : errorMessage;
-    return false;
   } finally {
     saving.value = false;
   }
@@ -125,53 +116,20 @@ function handlePoolSyncChange(checked: unknown) {
   if (typeof checked === 'boolean') void updateAutomation(
     { node_pool_sync_enabled: checked },
     savingPoolSync,
-    '地址池同步设置保存失败',
+    '服务器数量对齐设置保存失败',
   );
 }
 
 function savePoolSyncInterval() {
   const value = Number(poolSyncInterval.value);
   if (!Number.isInteger(value) || value < 5 || value > 1440) {
-    updateError.value = '地址池同步间隔必须为 5 到 1440 分钟';
+    updateError.value = '服务器同步间隔必须为 5 到 1440 分钟';
     return;
   }
   void updateAutomation(
     { node_pool_sync_interval_minutes: value },
     savingPoolSync,
-    '地址池同步设置保存失败',
-  );
-}
-
-async function addPoolTemplate() {
-  const template = {
-    region: templateRegion.value.trim(),
-    cloud_account_id: templateCloudAccountId.value.trim(),
-    plan_id: templatePlanId.value.trim(),
-    image_id: templateImageId.value.trim(),
-  };
-  if (Object.values(template).some((value) => !value)) {
-    updateError.value = '创建模板的地区、云账号、套餐和镜像均不能为空';
-    return;
-  }
-  const nextTemplates = [...poolTemplates.value, template];
-  const saved = await updateAutomation(
-    { node_pool_sync_creation_templates: nextTemplates },
-    savingPoolSync,
-    '地址池创建模板保存失败',
-  );
-  if (!saved) return;
-  templateRegion.value = '';
-  templateCloudAccountId.value = '';
-  templatePlanId.value = '';
-  templateImageId.value = '';
-}
-
-async function removePoolTemplate(index: number) {
-  const nextTemplates = poolTemplates.value.filter((_template, itemIndex) => itemIndex !== index);
-  await updateAutomation(
-    { node_pool_sync_creation_templates: nextTemplates },
-    savingPoolSync,
-    '地址池创建模板保存失败',
+    '服务器数量对齐设置保存失败',
   );
 }
 
@@ -264,7 +222,7 @@ function saveStatusSyncInterval() {
               <span v-if="!data?.csrf_trusted_origins?.length">未配置</span>
             </Space>
           </DescriptionsItem>
-          <DescriptionsItem label="云身份校验联网">
+          <DescriptionsItem label="凭据轮换及自定义端点联网">
             <Space wrap>
               <StatusBadge :value="data?.provider_identity_network?.enabled" />
               <span>来源：{{ networkSettingSource }}</span>
@@ -272,7 +230,7 @@ function saveStatusSyncInterval() {
                 :checked="data?.provider_identity_network?.enabled"
                 :loading="savingNetworkSetting"
                 :disabled="loading || savingNetworkSetting || !data"
-                aria-label="云身份校验联网"
+                aria-label="凭据轮换及自定义端点联网"
                 @change="handleNetworkSettingChange"
               />
             </Space>
@@ -303,14 +261,14 @@ function saveStatusSyncInterval() {
               最近排程：{{ data?.node_status_sync?.last_scheduled_at ? new Date(data.node_status_sync.last_scheduled_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '尚未运行' }}
             </div>
           </DescriptionsItem>
-          <DescriptionsItem label="地址池数量对齐">
+          <DescriptionsItem label="服务器数量对齐">
             <Space wrap>
               <StatusBadge :value="data?.node_pool_sync?.enabled" />
               <Switch
                 :checked="data?.node_pool_sync?.enabled"
                 :loading="savingPoolSync"
                 :disabled="loading || savingPoolSync || !data"
-                aria-label="地址池数量对齐"
+                aria-label="服务器数量对齐"
                 @change="handlePoolSyncChange"
               />
               <span>重复时间</span>
@@ -320,27 +278,13 @@ function saveStatusSyncInterval() {
                 :max="1440"
                 :precision="0"
                 :disabled="loading || savingPoolSync || !data"
-                aria-label="地址池同步间隔（分钟）"
+                aria-label="服务器同步间隔（分钟）"
                 addon-after="分钟"
               />
-              <Button :loading="savingPoolSync" :disabled="loading || !data" @click="savePoolSyncInterval">保存地址池间隔</Button>
+              <Button :loading="savingPoolSync" :disabled="loading || !data" @click="savePoolSyncInterval">保存服务器同步间隔</Button>
             </Space>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <Input v-model:value="templateRegion" aria-label="创建模板地区" placeholder="地区，例如 ap-southeast-1" />
-              <Input v-model:value="templateCloudAccountId" aria-label="创建模板云账号 ID" placeholder="云账号 ID" />
-              <Input v-model:value="templatePlanId" aria-label="创建模板套餐 ID" placeholder="套餐 ID" />
-              <Input v-model:value="templateImageId" aria-label="创建模板镜像 ID" placeholder="镜像 ID" />
-              <Button :loading="savingPoolSync" :disabled="loading || !data" @click="addPoolTemplate">添加创建模板</Button>
-            </div>
-            <div v-for="(template, index) in poolTemplates" :key="`${template.region}-${index}`" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <Tag>{{ regionLabel(template.region) }}</Tag>
-              <span>账号：{{ template.cloud_account_id }}</span>
-              <span>套餐：{{ template.plan_id }}</span>
-              <span>镜像：{{ template.image_id }}</span>
-              <Button type="link" danger :disabled="savingPoolSync" @click="removePoolTemplate(index)">删除</Button>
-            </div>
             <div class="mt-2 text-xs text-muted-foreground">
-              最近排程：{{ data?.node_pool_sync?.last_scheduled_at ? new Date(data.node_pool_sync.last_scheduled_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '尚未运行' }}；创建必须使用这里明确配置的云账号、套餐和镜像。
+              最近排程：{{ data?.node_pool_sync?.last_scheduled_at ? new Date(data.node_pool_sync.last_scheduled_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '尚未运行' }}
             </div>
           </DescriptionsItem>
           <DescriptionsItem label="每日服务器重启">
@@ -388,8 +332,8 @@ function saveStatusSyncInterval() {
           type="warning"
           show-icon
           role="note"
-          message="此设置只控制云账号身份校验时的联网请求，不授予云资源写入权限。"
-          description="启用后，后续新增、轮换或重新验证云账号凭据时可请求云厂商身份信息；资源创建、启停和删除仍须通过独立的云操作授权流程。"
+          message="手动验证可直接访问云厂商官方身份服务。此开关控制凭据轮换及自定义端点联网，不授予云资源写入权限。"
+          description="资源创建、启停和删除仍须通过独立的云操作授权流程。"
         />
         <Alert
           class="mt-3"
@@ -397,7 +341,7 @@ function saveStatusSyncInterval() {
           show-icon
           role="note"
           message="自动运维会提交云资源操作"
-          description="启用地址池对齐或每日重启前请确认配额、资源归属和订阅影响；缩容按地区删除最早创建的服务器，后台仍会执行目标重验和云端读回。"
+          description="启用服务器数量对齐或每日重启前请确认配额、资源归属和订阅影响。缩容按地区删除最早创建的服务器，后台会重新验证目标并读取云端状态。"
         />
         <Alert
           class="mt-3"

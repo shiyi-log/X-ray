@@ -237,21 +237,21 @@ export const resourcesApi = {
     apiRequest<{ external_account_id: string; principal_id: string; verified_at: string }>(
       `/api/v1/cloud-accounts/${id}/validate/`, json('POST', payload),
     ),
-  rotateCloudAccountCredentials: (id: string, payload: {
-    provider: CloudAccount['provider']; region: string;
-    credentials: Record<string, string>; expected_version: number;
-  }) => apiRequest<CloudAccount>(`/api/v1/cloud-accounts/${id}/rotate-credentials/`, json('POST', payload)),
+  saveDraftCloudAccountCredentials: (id: string, payload: components['schemas']['DraftCloudCredentialsPatch']) =>
+    apiRequest<CloudAccount>(`/api/v1/cloud-accounts/${id}/draft-credentials/`, json('PATCH', payload)),
   capabilities: (id: string) =>
     apiRequest<{ items: Capability[] }>(`/api/v1/cloud-accounts/${id}/capabilities/`),
-  nodePools: () => apiRequest<Page<NodePool>>('/api/v1/node-pools/'),
+  nodePools: () => apiRequest<Page<NodePool> & { allocation_write_guard?: boolean }>('/api/v1/node-pools/'),
   createNodePool: (payload: {
     allocations: { region: string; quota: number }[];
     allow_create?: boolean;
+    create_only?: boolean;
   }) =>
     apiRequest<NodePool>('/api/v1/node-pools/', json('POST', payload)),
   updateNodePool: (id: string, payload: {
     allocations?: { region: string; quota: number }[];
     allow_create?: boolean;
+    expected_allocations?: { region: string; quota: number; used: number }[];
   }) =>
     apiRequest<NodePool>(`/api/v1/node-pools/${id}/`, json('PATCH', payload)),
   nodes: (page = 1, pageSize = 25) =>
@@ -305,6 +305,8 @@ export const resourcesApi = {
       json('POST', payload, { 'Idempotency-Key': idempotencyKey }),
     ),
   subscriptions: (page = 1, q = '') => apiRequest<Page<Subscription>>(`/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}`),
+  createSubscription: (name: string, idempotencyKey: string) =>
+    apiRequest<SecretDelivery>('/api/v1/subscriptions/', json('POST', { name }, { 'Idempotency-Key': idempotencyKey })),
   auditEvents: () => apiRequest<Page<AuditEvent>>('/api/v1/audit-events/'),
   createPreview: (payload: Record<string, unknown>) =>
     apiRequest<ActionPreview>('/api/v1/operations/previews/', json('POST', payload)),

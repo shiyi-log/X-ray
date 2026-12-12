@@ -7,6 +7,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.identity.services import require_admin, require_recent_step_up
+from common.admin_api import admin_endpoint
 from common.errors import DomainError
 from common.regions import normalize_region
 from providers.base import SecretInput
@@ -17,6 +18,7 @@ from .services import (
     capabilities,
     create_account,
     rotate_credentials,
+    save_draft_credentials,
     set_account_enabled,
     validate_account,
 )
@@ -161,6 +163,19 @@ def rotate(request, account_id):
         return _error(DomainError("NOT_FOUND", "云账号不存在", status_code=404))
     except (DomainError, ValueError) as exc:
         return _error(exc)
+
+
+@admin_endpoint("PATCH", recent=True)
+def draft_credentials(request, account_id):
+    payload = _payload(request)
+    fields = payload.get("credentials")
+    expected = payload.get("expected_version")
+    if set(payload) - {"credentials", "expected_version"} or not isinstance(fields, dict):
+        raise ValueError("请求字段不受支持，云凭据必须为对象")
+    if type(expected) is not int or expected < 0:
+        raise ValueError("云凭据版本必须为非负整数")
+    account = save_draft_credentials(account_id, fields=fields, expected_version=expected)
+    return JsonResponse(CloudAccountSerializer.to_representation(account))
 
 
 @require_GET

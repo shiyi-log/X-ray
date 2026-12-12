@@ -33,17 +33,21 @@ test('creates and revokes a subscription link without storing its one-time token
     const url = new URL(request.url());
     const path = url.pathname;
     let body: unknown;
+    let status = 200;
     if (path === '/api/v1/auth/session') body = { authenticated: true, admin: { username: 'fixture-admin' }, mfa_required: false };
     else if (path === '/api/v1/auth/csrf') body = { csrf_token: 'fixture-csrf' };
     else if (request.method() === 'GET' && path === '/api/v1/subscriptions/') body = { items: created ? [{ ...subscription, current_token_status: revoked ? 'REVOKED' : 'ACTIVE' }] : [], page: 1, page_size: 25, total: created ? 1 : 0 };
     else if (request.method() === 'GET' && path === '/api/v1/access-profiles/') body = { items: [], page: 1, page_size: 25, total: 0 };
-    else if (request.method() === 'POST' && path === '/api/v1/access-profiles/') {
+    else if (request.method() === 'POST' && path === '/api/v1/subscriptions/') {
       expect(request.headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/);
-      expect(request.postDataJSON().name).toBe(profile.name);
-      writes.push('create'); body = profile;
-    } else if (path.endsWith('/subscription/')) {
-      writes.push('issue'); created = true;
-      body = { subscription_id: subscription.id, token: 'fixture-memory-only', url: 'https://example.test/s/fixture-only', display_once: true };
+      expect(request.postDataJSON()).toEqual({ name: profile.name });
+      writes.push('create');
+      created = true;
+      status = 201;
+      body = {
+        subscription_id: subscription.id, token: 'fixture-memory-only',
+        url: 'https://example.test/s/fixture-only', display_once: true, published_revision: null,
+      };
     } else if (request.method() === 'GET' && path === `/api/v1/subscriptions/${subscription.id}/tokens/`) {
       body = {
         items: [{ ...token, status: revoked ? 'REVOKED' : 'ACTIVE', revoked_at: revoked ? '2026-11-06T08:05:00Z' : null }],
@@ -69,7 +73,7 @@ test('creates and revokes a subscription link without storing its one-time token
       revoked = true;
       body = { ...token, status: 'REVOKED', revoked_at: '2026-11-06T08:05:00Z', is_current: false };
     } else throw new Error(`Unexpected test API route ${path}`);
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await page.goto('/subscriptions');
   await expect(page.getByRole('heading', { name: '订阅池', exact: true })).toBeVisible();
@@ -77,19 +81,21 @@ test('creates and revokes a subscription link without storing its one-time token
   await page.getByRole('button', { name: '创建订阅', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '创建订阅', exact: true });
   await editor.getByLabel('名称', { exact: true }).fill(profile.name);
-  await editor.getByRole('button', { name: '保存订阅', exact: true }).click();
+  await editor.getByRole('button', { name: '创建并发布', exact: true }).click();
   const delivery = page.getByRole('dialog', { name: '一次性交付', exact: false });
+  await expect(delivery.getByText('订阅已创建，节点就绪后自动发布。发布前链接暂不可用。', { exact: true })).toBeVisible();
   await expect(delivery.getByText('fixture-memory-only', { exact: true })).toBeVisible();
   await delivery.getByRole('button', { name: '我已安全保存并关闭' }).click();
   await expect(page.getByText('尚未采集', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Token 历史', exact: true }).click();
+  await page.getByRole('button', { name: `${profile.name}的更多操作`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Token 历史', exact: true }).click();
   await page.getByRole('button', { name: '撤销此 Token', exact: true }).click();
   const revokeDialog = page.getByRole('dialog');
   await expect(revokeDialog).toBeVisible();
   await revokeDialog.getByLabel('确认文本', { exact: true }).fill(preview.required_phrase);
   await revokeDialog.getByTestId('danger-submit').click();
   await expect(page.getByRole('button', { name: '撤销此 Token', exact: true })).toHaveCount(0);
-  expect(writes).toEqual(['create', 'issue', 'preview', 'revoke']);
+  expect(writes).toEqual(['create', 'preview', 'revoke']);
   const browserValues = await page.evaluate(() => JSON.stringify([Object.values(localStorage), Object.values(sessionStorage)]));
   expect(browserValues).not.toContain('fixture-memory-only');
   expect(browserValues).not.toContain('fixture-only');

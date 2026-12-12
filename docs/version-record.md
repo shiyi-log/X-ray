@@ -59,3 +59,12 @@ P6 本地镜像 ID：backend `sha256:c219bc15b6abbe24e40be12aec723d63c5b3183e74b
 2. 数据库只允许向前兼容迁移；回退应用不能恢复已撤销 Token、凭据或云资源状态。
 3. 生产发布回退只切换已验证镜像；若迁移不可逆，先进入维护模式并执行对应恢复演练。
 4. 恢复环境默认 `MAINTENANCE`，订阅返回 503，worker 禁止云写，直到审计追平和凭据轮换完成。
+
+
+## 2026-12-12 新版本序列 v0.0.2
+
+云账号可以离线保存，名称及凭据可留空。待验证记录可以单独验证或补充凭据，身份核验通过后可启用。[PR #8](https://github.com/shiyi-log/X-ray/pull/8)
+
+合并提交为 `c6a136a19724380484b4c4a810d9ad48e27e174f`。附注标签对象为 `0c4bba332ef5014c1d75b4128a9ef9946f9d163a`，已向 GitHub 发布并验证安装器、清单和 `SHA256SUMS` 的公开下载字节。主分支源码 CI 及验证命令见进度与台账。[正式发布](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.2) · [源码 CI](https://github.com/shiyi-log/X-ray/actions/runs/48960365880)
+
+新增 `cloud_accounts.0003_allow_unverified_accounts`，已在一次性 SQLite 验证旧账号及凭据版本保留。实际运行环境迁移和部署尚未执行。回退参考 `v0.0.1`，保留当前数据库架构、审计和云状态。

@@ -71,3 +71,30 @@ release.sh 返回失败时，只恢复前一份配置，结果为 FAILED /
 ROLLBACK_REQUIRED，不声称服务已自动恢复。运维人员必须按历史镜像和生产
 读回确定应用回退。数据库、撤销墓碑、安全事件、凭据和云操作状态不反向
 恢复。预置下一版本应使用新目录；不要覆盖已经执行过的发布快照。
+
+## 本机 OrbStack 和 SQLite
+
+`local_runner.py` 为本机 Compose 提供独立的执行路径。它只处理指定项目中已登记的版本，
+要求本机已经准备按完整 `sha256:` 镜像 ID 固定的前后端镜像。GitHub Release 提供版本信息，
+本机候选清单由宿主管理。升级使用本机已有镜像。
+
+本机服务使用原有 Compose 文件、固定的升级挂载文件及执行器管理的 `active.compose.json`。
+最后一个文件记录当前版本、镜像 ID 和当前 SQLite 命名卷。用相同的三份文件管理该项目，
+让手动维护和面板升级指向同一个数据库。API 只写 `requests/`，只读挂载结果及版本目录。
+执行器和 Docker 访问留在宿主。API 可配置 `XRAY_UPGRADE_HEARTBEAT_SECONDS=45`，
+心跳过期时暂停接收新任务，已有结果仍可查询。
+
+用登录用户的 macOS LaunchAgent 定期运行一次队列检查，并让它和本地 Docker 使用相同上下文。
+调用时传入宿主保存的升级根目录和本机执行器配置文件。
+
+```sh
+python3 deploy/upgrade/local_runner.py --root /absolute/upgrade --config /absolute/local-config.json --once
+```
+
+执行器暂停旧 API 和 Web 后，以 SQLite 备份接口生成并校验独立备份，
+在新的命名卷中迁移备份副本。候选 API 和 Web 核验成功后再开放入口。
+开放前遇到可捕获的错误时，执行器以原镜像和原卷恢复服务。执行器中断或入口开始切换后
+发生异常时需要核对候选和原库，保留候选卷以防遗漏已经接受的写入。
+用 `history/<请求 UUID>/backup/SHA256SUMS` 核对备份，
+`previous.compose.json` 和 `candidate.compose.json` 记录两组运行资料。
+备份和历史文件留在用户私有目录。

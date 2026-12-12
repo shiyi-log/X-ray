@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: X-ray Manager API
-  version: 0.0.2
+  version: 0.0.3
   description: Private administrator API. Secrets are write-only or delivered once.
 paths:
   /api/v1/auth/session:
@@ -384,6 +384,55 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/cloud-accounts/{account_id}/draft-credentials/:
+    patch:
+      operationId: cloud_accounts_save_draft_credentials
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccount'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: Fresh step-up required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftCloudCredentialsPatch'
+      parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/node-pools/:
     get:
       operationId: node_pools_list
@@ -436,7 +485,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '409':
-          description: Conflict
+          description: Node pool already exists
           content:
             application/json:
               schema:
@@ -514,7 +563,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '409':
-          description: Conflict
+          description: Node pool allocations changed
           content:
             application/json:
               schema:
@@ -526,7 +575,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/NodePoolPatchRequest'
       parameters:
       - name: pool_id
         in: path
@@ -1130,6 +1179,48 @@ paths:
                 $ref: '#/components/schemas/ApiError'
       security:
       - cookieAuth: []
+    post:
+      operationId: subscriptions_create
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretDelivery'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessProfileCreate'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/subscriptions/{subscription_id}/tokens/:
     get:
       operationId: subscription_tokens_list
@@ -2109,6 +2200,24 @@ components:
         region:
           type: string
           deprecated: true
+    DraftCloudCredentialsPatch:
+      type: object
+      description: Saves unverified credentials locally without calling the provider.
+      additionalProperties: false
+      required:
+      - credentials
+      - expected_version
+      properties:
+        credentials:
+          type: object
+          writeOnly: true
+          description: Partial updates retain omitted or blank fields. Providing both
+            primary keys replaces the stored credential set.
+          additionalProperties:
+            type: string
+        expected_version:
+          type: integer
+          minimum: 0
     CloudAccountPatch:
       type: object
       additionalProperties: false
@@ -2305,6 +2414,9 @@ components:
           minimum: 1
         allow_create:
           type: boolean
+        create_only:
+          type: boolean
+          description: When true, a pool that already exists causes a conflict.
       anyOf:
       - required:
         - allocations
@@ -2312,6 +2424,62 @@ components:
         - region
       - required:
         - quota
+    NodePoolPatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        allocations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/NodePoolAllocationInput'
+        region:
+          type: string
+          enum:
+          - ap-east-1
+          - ap-northeast-1
+          - ap-northeast-2
+          - ap-south-1
+          - ap-southeast-1
+          - ap-southeast-2
+          - ap-southeast-3
+          - ap-southeast-5
+          - ca-central-1
+          - eu-central-1
+          - eu-north-1
+          - eu-south-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - sa-east-1
+          - us-east-1
+          - us-east-2
+          - us-west-2
+        quota:
+          type: integer
+          minimum: 1
+        allow_create:
+          type: boolean
+        expected_allocations:
+          type: array
+          minItems: 1
+          description: Previous allocation snapshot. Requires allocations.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - region
+            - quota
+            - used
+            properties:
+              region:
+                type: string
+              quota:
+                type: integer
+                minimum: 0
+              used:
+                type: integer
+                minimum: 0
     NodeCreateRequest:
       type: object
       required:
@@ -3050,6 +3218,12 @@ components:
           format: uri
         display_once:
           type: boolean
+        published_revision:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Initial published revision. Null while waiting for a node.
+            Omitted on rotation.
     SubscriptionTokenRevokeRequest:
       type: object
       required:
@@ -3153,27 +3327,33 @@ components:
           minimum: 1
           maximum: 100
     PaginatedNodePoolList:
-      type: object
-      required:
-      - items
-      - total
-      - page
-      - page_size
-      properties:
-        items:
-          type: array
+      allOf:
+      - type: object
+        required:
+        - items
+        - total
+        - page
+        - page_size
+        properties:
           items:
-            $ref: '#/components/schemas/NodePool'
-        total:
-          type: integer
-          minimum: 0
-        page:
-          type: integer
-          minimum: 1
-        page_size:
-          type: integer
-          minimum: 1
-          maximum: 100
+            type: array
+            items:
+              $ref: '#/components/schemas/NodePool'
+          total:
+            type: integer
+            minimum: 0
+          page:
+            type: integer
+            minimum: 1
+          page_size:
+            type: integer
+            minimum: 1
+            maximum: 100
+      - type: object
+        properties:
+          allocation_write_guard:
+            type: boolean
+            description: Supports allocation snapshots and create-only requests.
     PaginatedManagedNodeList:
       type: object
       required:

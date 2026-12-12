@@ -22,7 +22,7 @@ import { businessRoutes } from './index';
 const pages = [
   ['/overview', '总览'],
   ['/cloud-accounts', '云账号'],
-  ['/node-pools', '地址池'],
+  ['/node-pools', '服务器表'],
   ['/nodes', '服务器管理'],
   ['/operations', '操作中心'],
   ['/subscriptions', '订阅池'],
@@ -33,7 +33,7 @@ const pages = [
 
 const dialogs: Record<string, [string, string]> = {
   '/cloud-accounts': ['添加账号', '添加云账号'],
-  '/node-pools': ['地区分配', '地区分配'],
+  '/node-pools': ['设置台数', '设置台数'],
   '/nodes': ['创建服务器', '创建服务器'],
 };
 
@@ -108,14 +108,18 @@ describe('business page navigation inside the Vben content layout', () => {
         expect(wrapper.find('.ant-alert-error').exists(), `${path}: ${wrapper.text()}`).toBe(false);
         expect(wrapper.find('[role="status"]').exists(), `still loading ${path}`).toBe(false);
 
+        if (path === '/node-pools') {
+          expect(router.currentRoute.value.meta.title).toBe('服务器表');
+        }
+
         if (path === '/nodes') {
-          const regionsButton = wrapper.findAll('button').find((item) => item.text().trim() === '地区分配');
+          const regionsButton = wrapper.findAll('button').find((item) => item.text().trim() === '设置台数');
           expect(regionsButton, 'missing region quota entry on server management').toBeDefined();
           await regionsButton!.trigger('click');
           await finishTransition();
           const allocationDialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')]
             .find((item) => item.style.display !== 'none');
-          expect(allocationDialog?.textContent).toContain('地区分配');
+          expect(allocationDialog?.textContent).toContain('设置台数');
           (allocationDialog!.querySelector('.ant-modal-close') as HTMLButtonElement).click();
           await vi.waitFor(() => expect(allocationDialog!.style.display).toBe('none'));
           expect(router.currentRoute.value.path).toBe('/nodes');

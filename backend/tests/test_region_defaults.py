@@ -111,6 +111,78 @@ def test_node_pool_create_and_patch_expose_normalized_region(cloud_account):
 
 
 @pytest.mark.django_db
+def test_node_pool_snapshot_rejects_another_write_after_read():
+    client = _authenticated_client()
+    created = client.post("/api/v1/node-pools/", {"region": "us-east-1", "quota": 2}, format="json")
+    path = f"/api/v1/node-pools/{created.json()['id']}/"
+    snapshot = [{"region": "us-east-1", "quota": 2, "used": 0}]
+
+    assert client.patch(path, {"quota": 3}, format="json").status_code == 200
+    stale = client.patch(
+        path,
+        {
+            "allocations": [{"region": "us-east-1", "quota": 4}],
+            "expected_allocations": snapshot,
+            "allow_create": False,
+        },
+        format="json",
+    )
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "NODE_POOL_CHANGED"
+    pool = client.get(path).json()
+    assert pool["quota"] == 3
+    assert pool["allow_create"] is True
+
+
+@pytest.mark.django_db
+def test_node_pool_snapshot_rejects_changed_use_and_allows_fresh_retry(cloud_account):
+    from apps.nodes.quota import reserve_node
+
+    client = _authenticated_client()
+    created = client.post("/api/v1/node-pools/", {"region": "us-east-1", "quota": 2}, format="json")
+    pool_id = created.json()["id"]
+    path = f"/api/v1/node-pools/{pool_id}/"
+    snapshot = [{"region": "us-east-1", "quota": 2, "used": 0}]
+
+    reserve_node(
+        pool_id=pool_id,
+        account_id=cloud_account.pk,
+        region="us-east-1",
+        plan_id="nano",
+        image_id="debian-12",
+        operation_key=uuid4(),
+    )
+    payload = {"allocations": [{"region": "us-east-1", "quota": 4}]}
+    stale = client.patch(path, {**payload, "expected_allocations": snapshot}, format="json")
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "NODE_POOL_CHANGED"
+
+    fresh = [{**snapshot[0], "used": 1}]
+    saved = client.patch(path, {**payload, "expected_allocations": fresh}, format="json")
+    assert saved.status_code == 200
+    assert saved.json()["allocations"] == [
+        {"region": "us-east-1", "quota": 4, "used": 1, "available": 3}
+    ]
+
+
+@pytest.mark.django_db
+def test_node_pool_create_only_conflicts_if_a_pool_appears_after_read():
+    client = _authenticated_client()
+    path = "/api/v1/node-pools/"
+    first = {"create_only": True, "allocations": [{"region": "us-east-1", "quota": 2}]}
+    empty = client.get(path).json()
+    assert empty["items"] == []
+    assert empty["allocation_write_guard"] is True
+    assert client.post(path, first, format="json").status_code == 201
+
+    second = {"create_only": True, "allocations": [{"region": "us-east-1", "quota": 4}]}
+    stale = client.post(path, second, format="json")
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "NODE_POOL_CHANGED"
+    assert client.get(path).json()["items"][0]["quota"] == 2
+
+
+@pytest.mark.django_db
 def test_node_pool_creation_gate_is_explicit_and_survives_quota_edits():
     client = _authenticated_client()
     created = client.post(

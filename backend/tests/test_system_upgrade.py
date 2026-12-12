@@ -101,6 +101,82 @@ def test_catalog_lists_only_current_or_newer_versions(client, upgrade_root):
     assert body["jobs"] == []
 
 
+@pytest.fixture
+def upgrade_heartbeat(upgrade_root, settings):
+    settings.XRAY_UPGRADE_HEARTBEAT_SECONDS = 45
+    return upgrade_root / "results" / "runner-ready.json"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        None,
+        '{"schema_version":1,"checked_at":"invalid"}',
+        '{"schema_version":1,"checked_at":"2000-01-01T00:00:00Z"}',
+        '{"schema_version":1,"checked_at":"2999-01-01T00:00:00Z"}',
+        '{"schema_version":1,"checked_at":"2999-01-01T00:00:00"}',
+    ],
+    ids=["missing", "invalid", "expired", "future", "no-timezone"],
+)
+def test_unready_upgrade_runner_does_not_accept_new_jobs(client, upgrade_heartbeat, payload):
+    if payload is not None:
+        upgrade_heartbeat.write_text(payload)
+
+    status = client.get("/api/v1/system/upgrade/").json()
+    assert status["available"] is False
+    assert status["candidates"][0]["version"] == "0.15.0"
+    response = submit(client)
+    assert response.status_code == 503
+    assert response.json()["code"] == "UPGRADE_UNAVAILABLE"
+    assert not AuditEvent.objects.filter(action="system.upgrade.submit").exists()
+
+
+def test_upgrade_runner_heartbeat_resumes_and_existing_job_stays_visible(
+    client, upgrade_heartbeat, monkeypatch, settings
+):
+    del settings.XRAY_UPGRADE_HEARTBEAT_SECONDS
+    monkeypatch.setenv("XRAY_UPGRADE_HEARTBEAT_SECONDS", "45")
+    live = {"schema_version": 1, "checked_at": timezone.now().isoformat()}
+    upgrade_heartbeat.write_text(json.dumps(live))
+    assert client.get("/api/v1/system/upgrade/").json()["available"] is True
+    key = uuid4()
+    response = submit(client, key=key)
+    assert response.status_code == 202
+    job = response.json()
+
+    upgrade_heartbeat.unlink()
+    status = client.get("/api/v1/system/upgrade/").json()
+    assert status["available"] is False
+    assert status["jobs"] == [job]
+    assert submit(client).status_code == 503
+    assert submit(client, key=key).json() == job
+    assert AuditEvent.objects.filter(action="system.upgrade.submit").count() == 1
+
+    upgrade_heartbeat.write_text(json.dumps(live))
+    assert client.get("/api/v1/system/upgrade/").json()["available"] is True
+
+
+def test_upgrade_runner_heartbeat_refuses_symlinks(client, upgrade_heartbeat):
+    outside = upgrade_heartbeat.parent / "other.json"
+    outside.write_text(json.dumps({"schema_version": 1, "checked_at": timezone.now().isoformat()}))
+    upgrade_heartbeat.symlink_to(outside)
+    assert client.get("/api/v1/system/upgrade/").json()["available"] is False
+    assert submit(client).status_code == 503
+
+
+def test_local_upgrade_runner_only_offers_strictly_newer_versions(client, upgrade_heartbeat):
+    upgrade_heartbeat.write_text(
+        json.dumps({"schema_version": 1, "checked_at": timezone.now().isoformat()})
+    )
+    state = client.get("/api/v1/system/upgrade/").json()
+    assert state["available"] is True
+    assert [item["version"] for item in state["candidates"]] == ["0.15.0"]
+    response = submit(client, version=state["current_version"])
+    assert response.status_code == 409
+    assert response.json()["code"] == "UPGRADE_VERSION_UNAVAILABLE"
+    assert not AuditEvent.objects.filter(action="system.upgrade.submit").exists()
+
+
 def test_submission_creates_one_atomic_request_and_audit(client, upgrade_root):
     key = uuid4()
     response = submit(client, key=key)

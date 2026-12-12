@@ -230,6 +230,22 @@ export interface paths {
         readonly patch: operations["cloud_accounts_partial_update"];
         readonly trace?: never;
     };
+    readonly "/api/v1/cloud-accounts/{account_id}/draft-credentials/": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch: operations["cloud_accounts_save_draft_credentials"];
+        readonly trace?: never;
+    };
     readonly "/api/v1/node-pools/": {
         readonly parameters: {
             readonly query?: never;
@@ -431,7 +447,7 @@ export interface paths {
         };
         readonly get: operations["subscriptions_list"];
         readonly put?: never;
-        readonly post?: never;
+        readonly post: operations["subscriptions_create"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -743,6 +759,14 @@ export interface components {
             readonly enabled?: boolean;
             readonly name?: string;
         };
+        /** @description Saves unverified credentials locally without calling the provider. */
+        readonly DraftCloudCredentialsPatch: {
+            /** @description Partial updates retain omitted or blank fields. Providing both primary keys replaces the stored credential set. */
+            readonly credentials: {
+                readonly [key: string]: string;
+            };
+            readonly expected_version: number;
+        };
         readonly GenericObject: {
             readonly [key: string]: unknown;
         };
@@ -863,6 +887,19 @@ export interface components {
             /** @enum {string} */
             readonly region: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
         };
+        readonly NodePoolPatchRequest: {
+            readonly allocations?: readonly components["schemas"]["NodePoolAllocationInput"][];
+            readonly allow_create?: boolean;
+            /** @description Previous allocation snapshot. Requires allocations. */
+            readonly expected_allocations?: readonly {
+                readonly quota: number;
+                readonly region: string;
+                readonly used: number;
+            }[];
+            readonly quota?: number;
+            /** @enum {string} */
+            readonly region?: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
+        };
         readonly NodePoolSyncSetting: {
             readonly creation_templates: readonly components["schemas"]["NodePoolCreationTemplate"][];
             readonly enabled: boolean;
@@ -875,6 +912,8 @@ export interface components {
         readonly NodePoolWriteRequest: {
             readonly allocations?: readonly components["schemas"]["NodePoolAllocationInput"][];
             readonly allow_create?: boolean;
+            /** @description When true, a pool that already exists causes a conflict. */
+            readonly create_only?: boolean;
             readonly quota?: number;
             /** @enum {string} */
             readonly region?: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
@@ -975,6 +1014,9 @@ export interface components {
             readonly page: number;
             readonly page_size: number;
             readonly total: number;
+        } & {
+            /** @description Supports allocation snapshots and create-only requests. */
+            readonly allocation_write_guard?: boolean;
         };
         readonly PaginatedOperationList: {
             readonly items: readonly components["schemas"]["Operation"][];
@@ -1007,6 +1049,8 @@ export interface components {
         };
         readonly SecretDelivery: {
             readonly display_once: boolean;
+            /** @description Initial published revision. Null while waiting for a node. Omitted on rotation. */
+            readonly published_revision?: number | null;
             /** Format: uuid */
             readonly subscription_id: string;
             readonly token: string;
@@ -2091,6 +2135,68 @@ export interface operations {
             };
         };
     };
+    readonly cloud_accounts_save_draft_credentials: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly account_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["DraftCloudCredentialsPatch"];
+            };
+        };
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CloudAccount"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Fresh step-up required */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readonly node_pools_list: {
         readonly parameters: {
             readonly query?: never;
@@ -2187,7 +2293,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description Node pool already exists */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2258,7 +2364,7 @@ export interface operations {
         };
         readonly requestBody: {
             readonly content: {
-                readonly "application/json": components["schemas"]["GenericObject"];
+                readonly "application/json": components["schemas"]["NodePoolPatchRequest"];
             };
         };
         readonly responses: {
@@ -2289,7 +2395,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description Node pool allocations changed */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2877,6 +2983,59 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["PaginatedSubscriptionList"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readonly subscriptions_create: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AccessProfileCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description OK */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SecretDelivery"];
                 };
             };
             /** @description Invalid request */

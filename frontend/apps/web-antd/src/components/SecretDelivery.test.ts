@@ -15,6 +15,25 @@ describe('SecretDelivery', () => {
   afterEach(() => vi.useRealTimers());
 
   it.each([
+    { result: { published_revision: null }, message: '订阅已创建，节点就绪后自动发布。发布前链接暂不可用。' },
+    { result: { published_revision: 1 }, message: '订阅已发布，链接现在可用。' },
+  ])('根据签发响应显示首次发布状态', ({ result, message }) => {
+    const wrapper = mount(SecretDelivery, { props: { open: true, delivery: { ...delivery, ...result } } });
+    try {
+      expect(wrapper.text()).toContain(message);
+      expect(wrapper.get('[data-testid="unified-url"]').text()).toBe(delivery.url);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('从仅签发替换链接的响应中不推断发布状态', () => {
+    const wrapper = mount(SecretDelivery, { props: { open: true, delivery } });
+    try {
+      expect(wrapper.text()).not.toContain('节点就绪后自动发布');
+      expect(wrapper.text()).not.toContain('订阅已发布');
+    } finally { wrapper.unmount(); }
+  });
+
+  it.each([
     { name: '遮罩', event: 'click', options: {}, closeSelector: '[aria-label="关闭"]' },
     {
       name: 'Esc', event: 'keydown', options: { key: 'Escape', keyCode: 27 },

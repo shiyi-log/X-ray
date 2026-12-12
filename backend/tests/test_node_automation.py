@@ -22,9 +22,6 @@ def system_client(admin, settings):
     assert client.post(
         "/api/v1/auth/local-login", {}, format="json", HTTP_HOST="127.0.0.1"
     ).status_code == 200
-    session = client.session
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
-    session.save()
     return client
 
 
@@ -110,15 +107,58 @@ def test_automation_rejects_invalid_values(system_client, field, value):
 
 
 @pytest.mark.django_db
-def test_enabling_destructive_automation_requires_recent_step_up(system_client):
-    session = system_client.session
-    session.pop("recent_auth_until", None)
-    session.save()
-    response = system_client.patch(
-        "/api/v1/system", {"node_pool_sync_enabled": True}, format="json"
+def test_automation_and_templates_can_be_saved_repeatedly_without_step_up(
+    system_client, cloud_account
+):
+    NodePool.objects.create(name="saved-schedule", region="us-east-1", quota=1)
+    template = {
+        "region": "us-east-1",
+        "cloud_account_id": str(cloud_account.pk),
+        "plan_id": "nano",
+        "image_id": "debian-12",
+    }
+    assert not system_client.session.get("recent_auth_until")
+    first = system_client.patch(
+        "/api/v1/system",
+        {
+            "node_pool_sync_enabled": True,
+            "node_pool_sync_creation_templates": [template],
+            "node_daily_restart_enabled": True,
+        },
+        format="json",
     )
-    assert response.status_code == 403
-    assert response.json()["code"] == "STEP_UP_REQUIRED"
+    updated_template = {**template, "plan_id": "micro"}
+    second = system_client.patch(
+        "/api/v1/system",
+        {
+            "node_pool_sync_creation_templates": [updated_template],
+            "node_daily_restart_time": "06:00",
+        },
+        format="json",
+    )
+    assert first.status_code == second.status_code == 200
+    saved = system_client.get("/api/v1/system").json()
+    assert saved["node_pool_sync"]["creation_templates"] == [updated_template]
+    assert saved["node_daily_restart"]["time"] == "06:00"
+    assert not Operation.objects.exists()
+
+
+@pytest.mark.django_db
+def test_saving_automation_still_requires_admin_and_csrf(system_client):
+    payload = {"node_daily_restart_enabled": True}
+    system_client.credentials()
+    missing_csrf = system_client.patch("/api/v1/system", payload, format="json")
+    assert missing_csrf.status_code == 403
+    assert missing_csrf.json()["code"] == "CSRF_FAILED"
+
+    anonymous = APIClient(enforce_csrf_checks=True)
+    csrf = anonymous.get("/api/v1/auth/csrf").json()["csrf_token"]
+    denied = anonymous.patch(
+        "/api/v1/system", payload, format="json", HTTP_X_CSRFTOKEN=csrf
+    )
+    assert denied.status_code == 401
+    assert denied.json()["code"] == "AUTH_REQUIRED"
+    assert system_client.get("/api/v1/system").json()["node_daily_restart"]["enabled"] is False
 
 
 @pytest.mark.django_db
@@ -150,6 +190,29 @@ def _ready_node(node):
     )
     Operation.objects.filter(target_id=node.pk).update(status="SUCCEEDED")
     return node
+
+
+@pytest.mark.django_db
+def test_confirmed_instance_requires_exact_ownership_tag_strings(prepared_node):
+    from apps.nodes.automation import has_confirmed_instance_resource
+
+    node, _ = prepared_node
+    _ready_node(node)
+    resource = NodeResource.objects.get(node=node, kind="instance")
+    tags = {**resource.ownership_tags, "extra": "preserved"}
+    resource.ownership_tags = tags
+    resource.save(update_fields=["ownership_tags"])
+    assert has_confirmed_instance_resource(node)
+
+    for invalid_tags in (
+        {**tags, "xray-manager": True},
+        {**tags, "xray-node": str(uuid4())},
+        {key: value for key, value in tags.items() if key != "xray-operation"},
+        [tags],
+    ):
+        resource.ownership_tags = invalid_tags
+        resource.save(update_fields=["ownership_tags"])
+        assert not has_confirmed_instance_resource(node)
 
 
 def _sibling(node, name, region=None):
@@ -765,7 +828,10 @@ def test_pool_sync_does_not_skip_oldest_ineligible_quota_consumer(prepared_node)
 
 
 @pytest.mark.django_db
-def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(prepared_node):
+@pytest.mark.parametrize("scale_up_only", [False, True])
+def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(
+    prepared_node, scale_up_only
+):
     from apps.nodes.tasks import schedule_node_pool_sync
 
     node, operation = prepared_node
@@ -782,14 +848,37 @@ def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(pr
     )
     operation.status = "NEEDS_RECONCILIATION"
     operation.save()
-    first = schedule_node_pool_sync()
+    first = schedule_node_pool_sync(scale_up_only=scale_up_only)
     assert first["created"] == 2
     assert ManagedNode.objects.filter(consumes_quota=True).count() == 3
-    assert Operation.objects.filter(kind="node.create", status="PENDING").count() == 2
+    queued = Operation.objects.filter(kind="node.create", status="PENDING")
+    assert queued.count() == 2
+    assert {op.params.get("automation", {}).get("kind") for op in queued} == {
+        "pool_fill" if scale_up_only else None
+    }
     NodeAutomationSetting.objects.update(pool_sync_last_scheduled_at=None)
-    second = schedule_node_pool_sync()
+    second = schedule_node_pool_sync(scale_up_only=scale_up_only)
     assert second["created"] == 0
     assert ManagedNode.objects.filter(consumes_quota=True).count() == 3
+
+
+@pytest.mark.django_db
+def test_scale_up_only_leaves_over_quota_nodes_untouched(prepared_node):
+    from apps.nodes.tasks import schedule_node_pool_sync
+
+    oldest, _operation = prepared_node
+    _ready_node(oldest)
+    _sibling(oldest, "younger-untouched")
+    set_allocations(oldest.pool_id, [{"region": oldest.region, "quota": 1}])
+    setting = NodeAutomationSetting.objects.create(pool_sync_enabled=True)
+
+    result = schedule_node_pool_sync(scale_up_only=True)
+
+    assert result["created"] == result["deleted"] == 0
+    assert not Operation.objects.filter(kind="node.delete").exists()
+    assert ManagedNode.objects.filter(consumes_quota=True).count() == 2
+    setting.refresh_from_db()
+    assert setting.pool_sync_last_scheduled_at is not None
 
 
 @pytest.mark.django_db

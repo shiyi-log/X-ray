@@ -8,7 +8,7 @@ from common.crypto import configured_secret_store
 from common.errors import DomainError
 
 from .authorization import DenyWrites
-from .base import AccountRef, CloudProvider, CloudReader, SecretInput
+from .base import AccountIdentity, AccountRef, CloudProvider, CloudReader, SecretInput
 
 
 class NullProvider:
@@ -134,7 +134,7 @@ def build_write_provider(
     )
 
 
-def provider_for_input(credentials: SecretInput, region: str) -> CloudReader:
+def _require_identity_network() -> None:
     if not provider_identity_network_setting()["enabled"]:
         raise DomainError(
             "CLOUD_NETWORK_DISABLED",
@@ -142,5 +142,21 @@ def provider_for_input(credentials: SecretInput, region: str) -> CloudReader:
             retryable=False,
             status_code=503,
         )
+
+
+def _provider_for_unbound_input(credentials: SecretInput, region: str) -> CloudReader:
     ref = AccountRef(uuid4(), credentials.provider, "", 1)
     return _provider_for_credentials(ref, region, credentials, authorizer=DenyWrites())
+
+
+def provider_for_input(credentials: SecretInput, region: str) -> CloudReader:
+    """轮换等流程会更新已保存的凭据，使用前必须开启身份校验联网。"""
+    _require_identity_network()
+    return _provider_for_unbound_input(credentials, region)
+
+
+def verify_input_identity(credentials: SecretInput, region: str) -> AccountIdentity:
+    """手动验证可只读调用官方身份接口。自定义端点仍要求开启联网。"""
+    if credentials.provider == "aliyun_swas" and credentials.fields.get("endpoint"):
+        _require_identity_network()
+    return _provider_for_unbound_input(credentials, region).validate_credentials()

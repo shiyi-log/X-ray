@@ -240,6 +240,24 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "region": {"type": "string", "deprecated": True},
                 },
             },
+            "DraftCloudCredentialsPatch": {
+                "type": "object",
+                "description": "Saves unverified credentials locally without calling the provider.",
+                "additionalProperties": False,
+                "required": ["credentials", "expected_version"],
+                "properties": {
+                    "credentials": {
+                        "type": "object",
+                        "writeOnly": True,
+                        "description": (
+                            "Partial updates retain omitted or blank fields. "
+                            "Providing both primary keys replaces the stored credential set."
+                        ),
+                        "additionalProperties": {"type": "string"},
+                    },
+                    "expected_version": {"type": "integer", "minimum": 0},
+                },
+            },
             "CloudAccountPatch": {
                 "type": "object",
                 "additionalProperties": False,
@@ -312,12 +330,45 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "region": {"type": "string", "enum": list(SUPPORTED_REGIONS)},
                     "quota": {"type": "integer", "minimum": 1},
                     "allow_create": {"type": "boolean"},
+                    "create_only": {
+                        "type": "boolean",
+                        "description": "When true, a pool that already exists causes a conflict.",
+                    },
                 },
                 "anyOf": [
                     {"required": ["allocations"]},
                     {"required": ["region"]},
                     {"required": ["quota"]},
                 ],
+            },
+            "NodePoolPatchRequest": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "allocations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": _ref("NodePoolAllocationInput"),
+                    },
+                    "region": {"type": "string", "enum": list(SUPPORTED_REGIONS)},
+                    "quota": {"type": "integer", "minimum": 1},
+                    "allow_create": {"type": "boolean"},
+                    "expected_allocations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "description": "Previous allocation snapshot. Requires allocations.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["region", "quota", "used"],
+                            "properties": {
+                                "region": {"type": "string"},
+                                "quota": {"type": "integer", "minimum": 0},
+                                "used": {"type": "integer", "minimum": 0},
+                            },
+                        },
+                    },
+                },
             },
             "NodeCreateRequest": {
                 "type": "object",
@@ -716,6 +767,15 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "token": {"type": "string", "writeOnly": True},
                     "url": {"type": "string", "format": "uri"},
                     "display_once": {"type": "boolean"},
+                    "published_revision": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "nullable": True,
+                        "description": (
+                            "Initial published revision. Null while waiting for a node. "
+                            "Omitted on rotation."
+                        ),
+                    },
                 },
             },
             "SubscriptionTokenRevokeRequest": {
@@ -772,7 +832,22 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 },
             },
             "PaginatedCloudAccountList": _page_schema("CloudAccount"),
-            "PaginatedNodePoolList": _page_schema("NodePool"),
+            "PaginatedNodePoolList": {
+                "allOf": [
+                    _page_schema("NodePool"),
+                    {
+                        "type": "object",
+                        "properties": {
+                            "allocation_write_guard": {
+                                "type": "boolean",
+                                "description": (
+                                    "Supports allocation snapshots and create-only requests."
+                                ),
+                            },
+                        },
+                    },
+                ],
+            },
             "PaginatedManagedNodeList": _page_schema("ManagedNode"),
             "PaginatedOperationList": _page_schema("Operation"),
             "PaginatedAccessProfileList": _page_schema("AccessProfile"),
@@ -855,6 +930,15 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 parameters=uuid("account_id"),
             ),
         },
+        "/api/v1/cloud-accounts/{account_id}/draft-credentials/": {
+            "patch": _operation(
+                "cloud_accounts_save_draft_credentials",
+                response="CloudAccount",
+                request="DraftCloudCredentialsPatch",
+                parameters=uuid("account_id"),
+                extra_responses={"403": _response("ApiError", "Fresh step-up required")},
+            )
+        },
         "/api/v1/node-pools/": {
             "get": _operation("node_pools_list", response="PaginatedNodePoolList"),
             "post": _operation(
@@ -862,6 +946,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 response="NodePool",
                 request="NodePoolWriteRequest",
                 status="201",
+                extra_responses={"409": _response("ApiError", "Node pool already exists")},
             ),
         },
         "/api/v1/node-pools/{pool_id}/": {
@@ -873,8 +958,9 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             "patch": _operation(
                 "node_pools_partial_update",
                 response="NodePool",
-                request="GenericObject",
+                request="NodePoolPatchRequest",
                 parameters=uuid("pool_id"),
+                extra_responses={"409": _response("ApiError", "Node pool allocations changed")},
             ),
         },
         "/api/v1/nodes/": {
@@ -987,7 +1073,13 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             )
         },
         "/api/v1/subscriptions/": {
-            "get": _operation("subscriptions_list", response="PaginatedSubscriptionList")
+            "get": _operation("subscriptions_list", response="PaginatedSubscriptionList"),
+            "post": _operation(
+                "subscriptions_create",
+                request="AccessProfileCreate",
+                response="SecretDelivery",
+                status="201",
+            ),
         },
         "/api/v1/subscriptions/{subscription_id}/tokens/": {
             "get": _operation(

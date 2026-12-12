@@ -55,7 +55,7 @@ export const businessRoutes: RouteRecordRaw[] = [
         path: 'node-pools',
         name: 'node-pools',
         component: () => import('@/views/node-pools/index.vue'),
-        meta: { title: '地址池', icon: MapPin, order: 45 },
+        meta: { title: '服务器表', icon: MapPin, order: 45 },
       },
       {
         path: 'nodes',
@@ -85,7 +85,7 @@ export const businessRoutes: RouteRecordRaw[] = [
         path: 'subscriptions',
         name: 'subscriptions',
         component: () => import('@/views/subscriptions/index.vue'),
-        meta: { title: '订阅管理', icon: Rss, order: 30 },
+        meta: { title: '订阅管理', icon: Rss, order: 30, fullPathKey: false },
       },
       {
         path: 'audit',

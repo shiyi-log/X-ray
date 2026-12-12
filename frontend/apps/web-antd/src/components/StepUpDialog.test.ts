@@ -1,5 +1,7 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { ConfigProvider, Modal } from 'ant-design-vue';
 import { createPinia, setActivePinia } from 'pinia';
+import { defineComponent, h } from 'vue';
 
 import { authApi, type AdminSession } from '@/api/auth';
 import { apiRequest, clearSensitiveState } from '@/api/request';
@@ -19,6 +21,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function getDialog(title = '重新验证身份') {
+  const element = [...document.body.querySelectorAll('[role="dialog"]')].find(
+    (dialog) => dialog.querySelector('.ant-modal-title')?.textContent === title,
+  );
+  expect(element).toBeDefined();
+  return new DOMWrapper(element!);
+}
+
 async function openDialog(mfaEnabled = false) {
   vi.spyOn(authApi, 'session').mockResolvedValue(sessionFixture(mfaEnabled));
   const wrapper = mount(StepUpDialog, { props: { open: false }, attachTo: document.body });
@@ -31,19 +41,46 @@ describe('StepUpDialog', () => {
   beforeEach(() => setActivePinia(createPinia()));
   afterEach(() => vi.unstubAllGlobals());
 
+  it('renders above an ordinary modal outside the mounted page content', async () => {
+    vi.spyOn(authApi, 'session').mockResolvedValue(sessionFixture());
+    const zIndexPopupBase = 2300;
+    const wrapper = mount(defineComponent({
+      setup: () => () => h('div', [
+        h(ConfigProvider, { theme: { token: { zIndexPopupBase } } }, {
+          default: () => [
+            h(Modal, { open: true, title: '补充凭据', footer: null }),
+            h(StepUpDialog, { open: true }),
+          ],
+        }),
+      ]),
+    }), { attachTo: document.body });
+    try {
+      await flushPromises();
+      const dialog = getDialog();
+      expect(wrapper.element.contains(dialog.element)).toBe(false);
+      const ordinary = getDialog('补充凭据');
+      const ordinaryLayer = ordinary.element.closest('.ant-modal-wrap')!;
+      const stepUpLayer = dialog.element.closest('.ant-modal-wrap')!;
+      expect(getComputedStyle(ordinaryLayer).zIndex).toBe(String(zIndexPopupBase));
+      expect(getComputedStyle(stepUpLayer).zIndex).toBe(String(zIndexPopupBase + 1));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('verifies an unbound administrator using the password and only then emits verified', async () => {
     vi.spyOn(authApi, 'stepUp').mockResolvedValue({ recent_auth_until: '2035-11-15T11:30:00Z' });
     const wrapper = await openDialog();
     try {
-      expect(wrapper.find('[aria-label="当前动态验证码"]').exists()).toBe(false);
-      await wrapper.get('[aria-label="当前管理员密码"]').setValue('fixture-password');
+      expect(getDialog().find('[aria-label="当前动态验证码"]').exists()).toBe(false);
+      await getDialog().get('[aria-label="当前管理员密码"]').setValue('fixture-password');
       expect(wrapper.emitted('verified')).toBeUndefined();
-      await wrapper.get('form').trigger('submit');
+      await getDialog().get('form').trigger('submit');
       await flushPromises();
       expect(authApi.stepUp).toHaveBeenCalledWith('fixture-password', undefined);
       expect(wrapper.emitted('verified')).toHaveLength(1);
       expect(useSessionStore().session?.recent_auth_until).toBe('2035-11-15T11:30:00Z');
-      expect((wrapper.get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
+      expect((getDialog().get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
       expect(localStorage.length).toBe(0);
       expect(sessionStorage.length).toBe(0);
     } finally { wrapper.unmount(); }
@@ -53,17 +90,17 @@ describe('StepUpDialog', () => {
     vi.spyOn(authApi, 'stepUp').mockResolvedValue({ recent_auth_until: '2035-11-15T11:30:00Z' });
     const wrapper = await openDialog(true);
     try {
-      await wrapper.get('[aria-label="当前管理员密码"]').setValue('fixture-password');
-      await wrapper.get('form').trigger('submit');
+      await getDialog().get('[aria-label="当前管理员密码"]').setValue('fixture-password');
+      await getDialog().get('form').trigger('submit');
       await flushPromises();
       expect(authApi.stepUp).not.toHaveBeenCalled();
-      expect(wrapper.get('[role="alert"]').text()).toContain('动态验证码');
-      await wrapper.get('[aria-label="当前动态验证码"]').setValue(' 123456 ');
-      await wrapper.get('form').trigger('submit');
+      expect(getDialog().get('[role="alert"]').text()).toContain('动态验证码');
+      await getDialog().get('[aria-label="当前动态验证码"]').setValue(' 123456 ');
+      await getDialog().get('form').trigger('submit');
       await flushPromises();
       expect(authApi.stepUp).toHaveBeenCalledWith('fixture-password', '123456');
       expect(wrapper.emitted('verified')).toHaveLength(1);
-      expect((wrapper.get('[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
+      expect((getDialog().get('[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
     } finally { wrapper.unmount(); }
   });
 
@@ -71,15 +108,15 @@ describe('StepUpDialog', () => {
     vi.spyOn(authApi, 'stepUp').mockRejectedValue(new Error('fixture-sensitive-diagnostic'));
     const wrapper = await openDialog(true);
     try {
-      await wrapper.get('[aria-label="当前管理员密码"]').setValue('fixture-password');
-      await wrapper.get('[aria-label="当前动态验证码"]').setValue('123456');
-      await wrapper.get('form').trigger('submit');
+      await getDialog().get('[aria-label="当前管理员密码"]').setValue('fixture-password');
+      await getDialog().get('[aria-label="当前动态验证码"]').setValue('123456');
+      await getDialog().get('form').trigger('submit');
       await flushPromises();
       expect(wrapper.emitted('verified')).toBeUndefined();
-      expect(wrapper.get('[role="alert"]').text()).toContain('身份验证失败');
-      expect(wrapper.text()).not.toContain('fixture-sensitive-diagnostic');
-      expect((wrapper.get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
-      expect((wrapper.get('[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
+      expect(getDialog().get('[role="alert"]').text()).toContain('身份验证失败');
+      expect(getDialog().text()).not.toContain('fixture-sensitive-diagnostic');
+      expect((getDialog().get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
+      expect((getDialog().get('[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
     } finally { wrapper.unmount(); }
   });
 
@@ -89,12 +126,12 @@ describe('StepUpDialog', () => {
     vi.spyOn(authApi, 'stepUp');
     const wrapper = mount(StepUpDialog, { props: { open: true }, attachTo: document.body });
     try {
-      await wrapper.get('form').trigger('submit');
+      await getDialog().get('form').trigger('submit');
       expect(authApi.stepUp).not.toHaveBeenCalled();
       read.resolve({ ...sessionFixture(), authenticated: false });
       await flushPromises();
-      expect(wrapper.get('[role="alert"]').text()).toContain('重新登录');
-      await wrapper.get('form').trigger('submit');
+      expect(getDialog().get('[role="alert"]').text()).toContain('重新登录');
+      await getDialog().get('form').trigger('submit');
       expect(authApi.stepUp).not.toHaveBeenCalled();
     } finally { wrapper.unmount(); }
   });
@@ -104,20 +141,20 @@ describe('StepUpDialog', () => {
     vi.spyOn(authApi, 'stepUp').mockReturnValue(pending.promise);
     const wrapper = await openDialog();
     try {
-      await wrapper.get('[aria-label="当前管理员密码"]').setValue('fixture-password');
-      await wrapper.get('form').trigger('submit');
-      await wrapper.get('form').trigger('submit');
+      await getDialog().get('[aria-label="当前管理员密码"]').setValue('fixture-password');
+      await getDialog().get('form').trigger('submit');
+      await getDialog().get('form').trigger('submit');
       expect(authApi.stepUp).toHaveBeenCalledTimes(1);
-      await wrapper.get('[data-testid="step-up-cancel"]').trigger('click');
+      await getDialog().get('[data-testid="step-up-cancel"]').trigger('click');
       expect(wrapper.emitted('close')).toHaveLength(1);
-      expect((wrapper.get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
+      expect((getDialog().get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
       await wrapper.setProps({ open: false });
       await wrapper.setProps({ open: true });
       await flushPromises();
       pending.resolve({ recent_auth_until: '2035-11-15T11:30:00Z' });
       await flushPromises();
       expect(wrapper.emitted('verified')).toBeUndefined();
-      expect((wrapper.get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
+      expect((getDialog().get('[aria-label="当前管理员密码"]').element as HTMLInputElement).value).toBe('');
     } finally { wrapper.unmount(); }
   });
 
@@ -125,8 +162,8 @@ describe('StepUpDialog', () => {
     const pending = deferred<{ recent_auth_until: string }>();
     vi.spyOn(authApi, 'stepUp').mockReturnValue(pending.promise);
     const wrapper = await openDialog();
-    await wrapper.get('[aria-label="当前管理员密码"]').setValue('fixture-password');
-    await wrapper.get('form').trigger('submit');
+    await getDialog().get('[aria-label="当前管理员密码"]').setValue('fixture-password');
+    await getDialog().get('form').trigger('submit');
     wrapper.unmount();
     pending.resolve({ recent_auth_until: '2035-11-15T11:30:00Z' });
     await flushPromises();
@@ -140,11 +177,11 @@ describe('StepUpDialog', () => {
     vi.spyOn(authApi, 'stepUp').mockReturnValue(pending.promise);
     const wrapper = await openDialog(true);
     try {
-      const password = wrapper.get('[aria-label="当前管理员密码"]');
-      const code = wrapper.get('[aria-label="当前动态验证码"]');
+      const password = getDialog().get('[aria-label="当前管理员密码"]');
+      const code = getDialog().get('[aria-label="当前动态验证码"]');
       await password.setValue('fixture-password');
       await code.setValue('123456');
-      await wrapper.get('form').trigger('submit');
+      await getDialog().get('form').trigger('submit');
       vi.stubGlobal('fetch', vi.fn(async () => new Response(
         JSON.stringify({ code: 'UNAUTHENTICATED', message: 'fixture denied' }),
         { status: 401, headers: { 'Content-Type': 'application/json' } },
@@ -152,7 +189,7 @@ describe('StepUpDialog', () => {
       await expect(apiRequest('/api/v1/system')).rejects.toMatchObject({ status: 401 });
       await flushPromises();
       expect((password.element as HTMLInputElement).value).toBe('');
-      expect(wrapper.find('[aria-label="当前动态验证码"]').exists()).toBe(false);
+      expect(getDialog().find('[aria-label="当前动态验证码"]').exists()).toBe(false);
       expect(wrapper.emitted('close')).toHaveLength(1);
       pending.resolve({ recent_auth_until: '2035-11-15T11:30:00Z' });
       await flushPromises();
@@ -160,7 +197,7 @@ describe('StepUpDialog', () => {
       await wrapper.setProps({ open: false });
       await wrapper.setProps({ open: true });
       await flushPromises();
-      expect((wrapper.get('[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
+      expect((getDialog().get('[aria-label="当前动态验证码"]').element as HTMLInputElement).value).toBe('');
     } finally { wrapper.unmount(); }
   });
 
@@ -175,8 +212,8 @@ describe('StepUpDialog', () => {
     expect(close).toHaveBeenCalledTimes(1);
     pending.resolve(sessionFixture());
     await flushPromises();
-    expect(wrapper.get('[aria-label="当前管理员密码"]').attributes('disabled')).toBeDefined();
-    await wrapper.get('form').trigger('submit');
+    expect(getDialog().get('[aria-label="当前管理员密码"]').attributes('disabled')).toBeDefined();
+    await getDialog().get('form').trigger('submit');
     expect(authApi.stepUp).not.toHaveBeenCalled();
     wrapper.unmount();
     clearSensitiveState();

@@ -1,86 +1,134 @@
 <script setup lang="ts">
-import { reactive, ref, useId, watch } from 'vue';
-import { Alert, Button, Form, InputNumber, Modal, Space, Switch } from 'ant-design-vue';
+import { computed, ref, shallowRef, useId, watch } from 'vue';
+import { Alert, Button, InputNumber, Modal, Select } from 'ant-design-vue';
 
-import { regionLabel, resourcesApi, SUPPORTED_REGIONS, type NodePool } from '@/api/resources';
+import { regionLabel, resourcesApi, SUPPORTED_REGIONS, type NodePool, type NodePoolAllocation } from '@/api/resources';
 
-const props = defineProps<{ open: boolean; pool: NodePool | null }>();
+const props = defineProps<{ open: boolean; pool: NodePool | null; templateRegions?: string[] }>();
 const emit = defineEmits<{
   'update:open': [value: boolean];
-  saved: [];
+  saved: [pool: NodePool];
 }>();
 
-const FormItem = Form.Item;
-const formId = useId();
-interface AllocationDraft {
-  region: string;
-  quota: number;
-  historical?: boolean;
-}
+type DraftAllocation = Omit<NodePoolAllocation, 'quota'> & { quota: number | undefined };
 
-const form = reactive<{ allocations: AllocationDraft[]; allowCreate: boolean }>({
-  allocations: [],
-  allowCreate: true,
-});
+const formId = useId();
+const originalPoolId = ref<string>();
+const original = shallowRef(new Map<string, NodePoolAllocation>());
+const draft = ref<DraftAllocation[]>([]);
+const visibleRegions = ref(new Set<string>());
+const supported = new Set<string>(SUPPORTED_REGIONS);
 const saving = ref(false);
 const error = ref('');
 
-function seedForm(pool: NodePool | null) {
-  const configured = pool?.allocations?.length
-    ? pool.allocations
-    : pool ? [{ region: pool.region, quota: pool.quota }] : [];
-  const configuredByRegion = new Map(configured.map((item) => [item.region, item.quota]));
-  const supported = new Set<string>(SUPPORTED_REGIONS);
-  const allocations = [
-    ...SUPPORTED_REGIONS.map((region) => ({
-      region,
-      quota: configuredByRegion.get(region) ?? 0,
-    })),
-    ...configured
-      .filter((item) => !supported.has(item.region))
-      .map((item) => ({ region: item.region, quota: item.quota, historical: true })),
-  ];
-  form.allocations.splice(0, form.allocations.length, ...allocations);
-  form.allowCreate = pool?.allow_create ?? true;
-  error.value = '';
+const rows = computed(() => draft.value.filter(({ region }) => visibleRegions.value.has(region)));
+const availableRegions = computed(() =>
+  [...new Set([...SUPPORTED_REGIONS, ...original.value.keys()])]
+    .filter((region) => !visibleRegions.value.has(region))
+    .map((region) => ({ label: regionLabel(region), value: region })),
+);
+const changedRegions = computed(() => {
+  const quantities = new Map(draft.value.map(({ region, quota }) => [region, quota]));
+  return [...new Set([...original.value.keys(), ...quantities.keys()])]
+    .filter((region) => original.value.get(region)?.quota !== quantities.get(region));
+});
+const reducesBelowUsage = computed(() => rows.value.some(({ region, quota, used }) =>
+  quota !== undefined && quota < (used ?? 0) && quota !== original.value.get(region)?.quota));
+
+function poolAllocations(pool: NodePool | null): readonly NodePoolAllocation[] {
+  if (!pool) return [];
+  if (pool.allocations?.length) return pool.allocations;
+  return [{ region: pool.region, quota: pool.quota, used: pool.used }];
 }
 
 watch(() => props.open, (open) => {
-  if (open) seedForm(props.pool);
-  else error.value = '';
-});
+  if (!open) return;
+  const configured = poolAllocations(props.pool);
+  originalPoolId.value = props.pool?.id;
+  original.value = new Map(configured.map((item) => [item.region, { ...item }]));
+  draft.value = configured.map((item) => ({ ...item }));
+  visibleRegions.value = new Set(configured
+    .filter(({ region, quota, used }) =>
+      configured.length === 1 || quota > 0 || (used ?? 0) > 0
+      || !supported.has(region) || props.templateRegions?.includes(region))
+    .map(({ region }) => region));
+  error.value = '';
+}, { immediate: true });
+
+function addRegion(region: unknown) {
+  if (saving.value || typeof region !== 'string' || visibleRegions.value.has(region)) return;
+  if (!availableRegions.value.some((item) => item.value === region)) return;
+  const existing = original.value.get(region);
+  if (!draft.value.some((item) => item.region === region)) {
+    draft.value.push(existing ? { ...existing } : { region, quota: 1 });
+  }
+  visibleRegions.value.add(region);
+}
+
+function canRemove(allocation: DraftAllocation) {
+  return (allocation.used ?? 0) === 0 && (draft.value.length > 1 || !originalPoolId.value);
+}
+
+function removeRegion(allocation: DraftAllocation) {
+  if (saving.value || !canRemove(allocation)) return;
+  draft.value = draft.value.filter(({ region }) => region !== allocation.region);
+  visibleRegions.value.delete(allocation.region);
+}
 
 async function save() {
-  if (saving.value) return;
-  const allocations = form.allocations.map(({ region, quota }) => ({
-    region,
-    quota: Number(quota),
-  }));
-  if (
-    allocations.some((item) => !Number.isInteger(item.quota) || item.quota < 0)
-    || new Set(allocations.map((item) => item.region)).size !== allocations.length
-  ) {
-    error.value = '请为每个地区填写唯一的非负整数额度';
-    return;
+  if (saving.value || !changedRegions.value.length || !draft.value.length) return;
+  const desired = new Map<string, number>();
+  for (const { region, quota } of draft.value) {
+    if (quota === undefined || !Number.isSafeInteger(quota) || quota < 0) {
+      error.value = '目标台数必须是非负整数。';
+      return;
+    }
+    desired.set(region, quota);
   }
+
+  const changed = changedRegions.value;
   saving.value = true;
   error.value = '';
   try {
-    if (props.pool?.id) {
-      await resourcesApi.updateNodePool(props.pool.id, {
-        allocations,
-        allow_create: form.allowCreate,
-      });
-    } else {
-      await resourcesApi.createNodePool({
-        allocations,
-        allow_create: form.allowCreate,
-      });
+    const { items, allocation_write_guard: guarded } = await resourcesApi.nodePools();
+    const latest = items[0] ?? null;
+    const current = new Map(poolAllocations(latest).map((item) => [item.region, item]));
+    if (latest?.id !== originalPoolId.value || changed.some((region) => {
+      const previous = original.value.get(region);
+      const actual = current.get(region);
+      return actual?.quota !== previous?.quota || (actual?.used ?? 0) !== (previous?.used ?? 0);
+    })) {
+      error.value = '本次修改的地区配置或占用台数已变化，请关闭窗口后重新设置。';
+      return;
     }
+
+    const merged = new Map([...current].map(([region, { quota }]) => [region, quota]));
+    for (const region of changed) {
+      const quota = desired.get(region);
+      if (quota === undefined) merged.delete(region);
+      else merged.set(region, quota);
+    }
+    if (!merged.size) {
+      error.value = '至少保留一个地区。';
+      return;
+    }
+
+    const allocations = [...merged].map(([region, quota]) => ({ region, quota }));
+    const expectedAllocations = [...current.values()]
+      .map(({ region, quota, used = 0 }) => ({ region, quota, used }));
+    const saved = latest
+      ? await resourcesApi.updateNodePool(latest.id, {
+          allocations,
+          ...(guarded === true && { expected_allocations: expectedAllocations }),
+        })
+      : await resourcesApi.createNodePool({
+          allocations,
+          ...(guarded === true && { create_only: true }),
+        });
+    emit('saved', saved);
     emit('update:open', false);
-    emit('saved');
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : '保存失败';
+    error.value = caught instanceof Error ? caught.message : '目标台数保存失败，请重试。';
   } finally {
     saving.value = false;
   }
@@ -90,89 +138,77 @@ async function save() {
 <template>
   <Modal
     :open="props.open"
-    title="地区分配"
-    :width="1100"
-    :style="{ maxWidth: 'calc(100vw - 32px)' }"
-    centered
+    title="设置台数"
+    :width="560"
     :body-style="{ maxHeight: 'calc(100dvh - 220px)', overflowY: 'auto' }"
     :closable="!saving"
     :mask-closable="!saving"
     :keyboard="!saving"
-    @cancel="emit('update:open', false)"
+    @cancel="!saving && emit('update:open', false)"
   >
-    <Form :id="formId" :model="form" layout="vertical" @finish="save">
-      <Alert v-if="error" class="mb-4" :message="error" type="error" show-icon />
-      <FormItem label="地区额度" required>
-        <a
-          class="mb-3 inline-block text-sm"
-          href="https://docs.aws.amazon.com/lightsail/latest/userguide/understanding-regions-and-availability-zones-in-amazon-lightsail.html"
-          target="_blank"
-          rel="noreferrer"
-        >AWS Lightsail 支持地区</a>
-        <div class="allocation-grid">
-          <div v-for="allocation in form.allocations" :key="allocation.region" class="allocation-item">
-            <span class="min-w-0">{{ regionLabel(allocation.region) }}{{ allocation.historical ? '（历史地区）' : '' }}</span>
-            <InputNumber
-              v-model:value="allocation.quota"
-              :min="0"
-              :precision="0"
-              class="w-full"
-              :aria-label="`${allocation.region}额度`"
-            />
-          </div>
+    <form :id="formId" class="space-y-3" @submit.prevent="save">
+      <p v-if="!rows.length" class="text-sm text-muted-foreground">添加地区后填写目标台数。</p>
+      <div v-for="allocation in rows" :key="allocation.region" class="allocation-row">
+        <div>
+          <p class="font-medium">{{ regionLabel(allocation.region) }}{{ supported.has(allocation.region) ? '' : '（历史地区）' }}</p>
+          <p v-if="allocation.used" class="text-xs text-muted-foreground">已占用 {{ allocation.used }} 台</p>
         </div>
-      </FormItem>
-      <FormItem label="允许创建服务器">
-        <Space>
-          <Switch
-            v-model:checked="form.allowCreate"
-            aria-label="允许创建服务器"
-            checked-children="开"
-            un-checked-children="关"
-          />
-          <span>{{ form.allowCreate ? '新服务器按已分配额度创建' : '已禁止创建新服务器' }}</span>
-        </Space>
-      </FormItem>
-      <Alert
-        v-if="!form.allowCreate"
-        class="mb-4"
-        type="warning"
-        show-icon
-        message="关闭后，服务端会拒绝新的服务器创建；现有服务器不受影响。"
+        <InputNumber
+          :value="allocation.quota"
+          :min="0"
+          :precision="0"
+          :disabled="saving"
+          class="w-full"
+          :aria-label="`${allocation.region}目标台数`"
+          @update:value="(value) => (allocation.quota = typeof value === 'number' ? value : undefined)"
+        />
+        <Button
+          type="text"
+          :disabled="saving || !canRemove(allocation)"
+          :aria-label="`移除地区 ${regionLabel(allocation.region)}`"
+          @click="removeRegion(allocation)"
+        >
+          移除
+        </Button>
+      </div>
+      <label v-if="availableRegions.length" :for="`${formId}-region`" class="sr-only">添加地区</label>
+      <Select
+        v-if="availableRegions.length"
+        :id="`${formId}-region`"
+        :value="[]"
+        :options="availableRegions"
+        :disabled="saving"
+        class="w-full"
+        placeholder="添加地区"
+        aria-label="添加地区"
+        show-search
+        option-filter-prop="label"
+        @change="addRegion"
       />
-    </Form>
+      <Alert
+        v-if="reducesBelowUsage"
+        type="warning"
+        message="目标低于当前占用台数。启用数量对齐时，符合条件的服务器可能被缩容。"
+        show-icon
+      />
+      <Alert v-if="error" :message="error" type="error" show-icon />
+    </form>
     <template #footer>
       <Button :disabled="saving" @click="emit('update:open', false)">取消</Button>
-      <Button type="primary" html-type="submit" :form="formId" :loading="saving">
-        {{ saving ? '保存中' : '保存' }}
+      <Button type="primary" html-type="submit" :form="formId" :loading="saving" :disabled="!changedRegions.length || !draft.length">
+        保存
       </Button>
     </template>
   </Modal>
 </template>
 
 <style scoped>
-.allocation-grid {
+.allocation-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 24px;
-}
-
-.allocation-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
   align-items: center;
-  gap: 12px;
-}
-
-@media (max-width: 900px) {
-  .allocation-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .allocation-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid hsl(var(--border));
 }
 </style>
