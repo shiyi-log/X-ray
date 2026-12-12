@@ -1,6 +1,6 @@
 {
-  "version": "0.14.12",
-  "generated_at": "2026-11-15T16:21:44.045442+08:00",
+  "version": "0.0.1",
+  "generated_at": "2026-12-12T15:14:36+08:00",
   "allowed_statuses": [
     "passed",
     "failed",
@@ -9,6 +9,23 @@
     "risky_not_executed"
   ],
   "items": [
+    {
+      "id": "source-ci-baseline-0.0.1",
+      "environment": "github_ci",
+      "status": "passed",
+      "evidence": [
+        {
+          "kind": "source_checks",
+          "run_id": 48944537579,
+          "scope": "release_code_baseline"
+        }
+      ],
+      "commit": "ee544458c5dc01beb088b720396aa2d2ce231a74",
+      "provider": null,
+      "region": null,
+      "cost": null,
+      "residual_resources": []
+    },
     {
       "id": "local-delivery-gates-0.14.12-candidate",
       "environment": "local",

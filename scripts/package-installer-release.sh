@@ -28,7 +28,7 @@ trap 'rm -rf -- "$stage_parent"' EXIT
 
 mkdir -p "$dist_dir" "$stage_dir"
 cp -R installer "$stage_dir/installer"
-cp VERSION CHANGELOG.md "$stage_dir/"
+cp VERSION CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md "$stage_dir/"
 
 commit=$(git rev-parse HEAD)
 python3 - "$stage_dir/release-manifest.json" "$version" "$tag" "$commit" <<'PY'

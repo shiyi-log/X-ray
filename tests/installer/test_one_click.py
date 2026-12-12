@@ -35,7 +35,8 @@ def test_one_click_supports_interactive_install_and_update():
     assert "XRAY_ONE_CLICK_ACTION" in content
     assert "old_binary_present" in content
     assert "SERVICE_RESTART_FAILED" in content
-    assert "ref=${XRAY_INSTALLER_REF:-v0.14.10}" in content
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert f"ref=${{XRAY_INSTALLER_REF:-v{version}}}" in content
 
 
 def _write_archive(path: Path, marker: str) -> None:

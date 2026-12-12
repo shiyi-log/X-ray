@@ -8861,3 +8861,9 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - `git diff --check`、`bash scripts/check-boundary.sh`、`actionlint` 和脱敏 Gitleaks 退出 0。`uv lock --check --offline` 核对根和后端，`pnpm install --offline --frozen-lockfile --lockfile-only --ignore-scripts` 核对前端 33 个工作区，均退出 0。Python 21 项无服务测试、5 项启动器测试及内存 SQLite 下 Django 系统、健康与认证路由核验通过。
 - 地址池与路由聚焦 Vitest 14 项、`pnpm run typecheck`、ESLint、Vite 生产构建及模拟 Chromium 桌面和 390 px 移动检查通过。回退基线的全量 Vue 本机复跑曾有 116 项通过、2 项失败，分别是导航断言和云账号表单超时。GitHub 源码 CI 48942340698 和 48942739454 的 Python 与 Vue 作业均通过。真实数据库、生产运行、浏览器端到端和云操作均未执行。
 - 先经独立 Codex 复审，再等待 GitHub 必需 PR Agent 检查。源码如需反向回退，应按后续合并顺序反向提交，保留历史审计及所有运行数据。
+
+## 2026-12-12T15:16:56+08:00 — v0.0.1 发布准备
+
+- 按用户指定的 `0.0.1` 版本序列发布。以受保护远端 `main@ee54445` 为代码基准，统一应用、后端和前端包、OpenAPI 及安装器固定引用。源码 CI 和固定 Xray 运行时不变，打包归档继续保留现有 MPL 许可并随附项目许可及第三方声明。
+- 已验证基准源码 CI 48944537579，私有源码导出的锁文件、验收矩阵、类型生成、来源边界及静态打包用例均通过。打包回归在实现前复现许可缺失和旧安装器引用，随后 3 项检查通过；未执行安装器或数据库集成。新增验收条目只记录源码基线，历史验收条目保留。
+- 版本提交仍须通过保护规则和本提交源码 CI。拟以已合并提交创建不可变附注标签，发布校验过的安装器归档、清单及 SHA-256。仅执行 GitHub 发布，新版本编号不用于对旧系列的生产自动升级。
