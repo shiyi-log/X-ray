@@ -8,7 +8,7 @@ import os
 import re
 import stat
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -69,7 +69,7 @@ def _current_version():
     return (settings.BASE_DIR.parent / "VERSION").read_text(encoding="utf-8").strip()
 
 
-def _timestamp(value):
+def _parse_timestamp(value):
     if not isinstance(value, str) or len(value) > 64:
         raise _unavailable()
     try:
@@ -78,6 +78,11 @@ def _timestamp(value):
         raise _unavailable() from exc
     if parsed.tzinfo is None:
         raise _unavailable()
+    return parsed
+
+
+def _timestamp(value):
+    _parse_timestamp(value)
     return value
 
 
@@ -111,6 +116,12 @@ def _read_json(path, *, root_owned=False):
         raise _unavailable() from exc
 
 
+def _runner_heartbeat_interval():
+    return getattr(
+        settings, "XRAY_UPGRADE_HEARTBEAT_SECONDS", os.getenv("XRAY_UPGRADE_HEARTBEAT_SECONDS", "")
+    )
+
+
 def _configuration():
     raw = getattr(settings, "XRAY_UPGRADE_ROOT", os.getenv("XRAY_UPGRADE_ROOT", ""))
     if not raw or not Path(raw).is_absolute():
@@ -128,6 +139,7 @@ def _configuration():
     candidates = []
     seen = set()
     current = _version(_current_version())
+    accepts_current = _runner_heartbeat_interval() in (None, "")
     for entry in catalog["releases"]:
         if not isinstance(entry, dict):
             raise _unavailable()
@@ -143,7 +155,7 @@ def _configuration():
         ):
             raise _unavailable()
         seen.add(version)
-        if parsed >= current:
+        if parsed > current or (accepts_current and parsed == current):
             candidates.append(
                 {
                     "version": version,
@@ -153,6 +165,27 @@ def _configuration():
             )
     candidates.sort(key=lambda item: _version(item["version"]), reverse=True)
     return requests, results, candidates
+
+
+def _require_runner_ready(results):
+    interval = _runner_heartbeat_interval()
+    if interval in (None, ""):
+        return
+    try:
+        max_age = int(interval)
+    except (TypeError, ValueError) as exc:
+        raise _unavailable() from exc
+    if max_age <= 0:
+        raise _unavailable()
+
+    heartbeat = _read_json(results / "runner-ready.json", root_owned=True)
+    schema_version = heartbeat.get("schema_version")
+    if type(schema_version) is not int or schema_version != 1:
+        raise _unavailable()
+    checked_at = _parse_timestamp(heartbeat.get("checked_at"))
+    age = (datetime.now(UTC) - checked_at).total_seconds()
+    if not 0 <= age < max_age:
+        raise _unavailable()
 
 
 def _request_record(path):
@@ -270,9 +303,10 @@ def _submit(request):
                     "IDEMPOTENCY_CONFLICT", "幂等键已用于其他升级请求", status_code=409
                 )
             return JsonResponse(_job(record, results), status=202)
+        _require_runner_ready(results)
         if selected not in {item["version"] for item in candidates}:
             raise DomainError(
-                "UPGRADE_VERSION_UNAVAILABLE", "请选择已登记且不低于当前的版本", status_code=409
+                "UPGRADE_VERSION_UNAVAILABLE", "请选择升级目录中可用的版本", status_code=409
             )
         if any(job["status"] not in _TERMINAL for job in _jobs(requests, results)):
             raise DomainError("UPGRADE_IN_PROGRESS", "已有升级正在执行", status_code=409)
@@ -309,9 +343,9 @@ def upgrade(request):
     }
     try:
         requests, results, candidates = _configuration()
-        body.update(
-            available=True, reason=None, candidates=candidates, jobs=_jobs(requests, results)[:20]
-        )
+        body.update(candidates=candidates, jobs=_jobs(requests, results)[:20])
+        _require_runner_ready(results)
+        body.update(available=True, reason=None)
     except (DomainError, OSError, ValueError):
         pass
     return JsonResponse(body)
