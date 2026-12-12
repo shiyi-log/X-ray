@@ -164,7 +164,7 @@ def node_collection(request):
         include_missing = request.GET.get("include_missing", "true").lower()
         if include_missing not in {"true", "false"}:
             raise ValueError("include_missing 必须为 true 或 false")
-        nodes = ManagedNode.objects.select_related("cloud_account")
+        nodes = ManagedNode.objects.exclude(desired_state="DELETED").select_related("cloud_account")
         if request.GET.get("security_state"):
             nodes = nodes.filter(security_state=request.GET["security_state"])
         missing_count = nodes.filter(observation_error="RESOURCE_NOT_FOUND").count()

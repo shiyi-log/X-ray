@@ -4,6 +4,7 @@ import pytest
 from jsonschema import Draft7Validator
 
 from apps.nodes.models import ManagedNode
+from apps.nodes.quota import release_quota
 from common.regions import DEFAULT_REGION
 from config.openapi import inject_contract
 from providers.capabilities import capabilities_for
@@ -41,7 +42,7 @@ def test_node_list_filters_before_pagination_and_counts_missing_in_scope(
     assert visible["missing_count"] == missing
     assert [item["id"] for item in visible["items"]] == [str(node.pk)]
 
-    # 省略筛选项的旧客户端仍能遍历所有节点。
+    # 省略筛选项的旧客户端仍能遍历所有未删除的节点，包括云端暂时找不到的节点。
     first = client.get(path).json()
     assert first["total"] == missing + 1 and len(first["items"]) == 25
     assert first["missing_count"] == missing
@@ -50,6 +51,40 @@ def test_node_list_filters_before_pagination_and_counts_missing_in_scope(
     assert [item["id"] for item in last["items"]] == [str(node.pk)]
     scoped = client.get(path, {"security_state": "OPEN", "include_missing": "false"}).json()
     assert scoped["total"] == 1 and scoped["missing_count"] == missing - 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("observation_error", ["", "RESOURCE_NOT_FOUND"])
+def test_deleted_node_stays_out_of_lists_but_keeps_historical_detail(
+    admin, prepared_node, observation_error
+):
+    client = _client_for_admin(admin)
+    node, _ = prepared_node
+    node.raw_cloud_state = "NOT_FOUND" if observation_error else "RUNNING"
+    node.observation_error = observation_error
+    node.save(update_fields=["raw_cloud_state", "observation_error"])
+    release_quota(node.pk, cloud_absence_confirmed=True)
+
+    for query in ({}, {"include_missing": "false"}, {"include_missing": "true"}):
+        page = client.get("/api/v1/nodes/", query).json()
+        assert page["total"] == 0
+        assert page["missing_count"] == 0
+        assert page["items"] == []
+    detail = client.get(f"/api/v1/nodes/{node.pk}/")
+    assert detail.status_code == 200
+    assert detail.json()["desired_state"] == "DELETED"
+
+
+@pytest.mark.django_db
+def test_overview_excludes_deleted_nodes_but_keeps_unconfirmed_missing(admin, prepared_node):
+    client = _client_for_admin(admin)
+    node, _ = prepared_node
+    node.observation_error = "RESOURCE_NOT_FOUND"
+    node.save(update_fields=["observation_error"])
+    assert client.get("/api/v1/overview").json()["counts"]["nodes"] == 1
+
+    release_quota(node.pk, cloud_absence_confirmed=True)
+    assert client.get("/api/v1/overview").json()["counts"]["nodes"] == 0
 
 
 @pytest.mark.django_db

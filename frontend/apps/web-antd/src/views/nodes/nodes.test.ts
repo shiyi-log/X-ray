@@ -1,4 +1,5 @@
 import { Select } from 'ant-design-vue';
+import { h, KeepAlive, nextTick, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 
@@ -118,6 +119,60 @@ async function openRegionalForm(wrapper: NodesWrapper, regions: string[]) {
 describe('server management', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('加载中切回服务器管理时等待旧请求结束后补一次刷新', async () => {
+    const active = ref(true);
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => { finish = resolve; });
+    const load = mockNodes([]).mockImplementationOnce(async () => {
+      await wait;
+      return { items: [node], total: 1, page: 1, page_size: 25 };
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(Nodes) : null),
+    }, { global: { plugins: [router] } });
+    try {
+      active.value = false;
+      await nextTick();
+      active.value = true;
+      await nextTick();
+      expect(load).toHaveBeenCalledTimes(1);
+      finish();
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).toContain('暂无服务器');
+    } finally { finish(); wrapper.unmount(); }
+  });
+
+  it('返回缓存的服务器管理页时重新读取列表并移除已删除的行', async () => {
+    const active = ref(true);
+    const items = [node];
+    const load = mockNodes(items);
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(Nodes) : null),
+    }, { global: { plugins: [router] } });
+    try {
+      await flushPromises();
+      expect(load).toHaveBeenCalledExactlyOnceWith(1, 25, false);
+      expect(wrapper.text()).toContain(node.name);
+      active.value = false;
+      await nextTick();
+      items.length = 0;
+      active.value = true;
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).not.toContain(node.name);
+      expect(wrapper.text()).toContain('暂无服务器');
+    } finally { wrapper.unmount(); }
   });
 
   it('shows IP, running status, traffic totals and detail/action controls', async () => {

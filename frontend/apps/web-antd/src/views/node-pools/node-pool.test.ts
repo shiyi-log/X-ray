@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
+import { h, KeepAlive, nextTick, ref } from 'vue';
 
 import { ApiError } from '@/api/request';
 import {
@@ -43,6 +44,94 @@ describe('node pool region allocation', () => {
     vi.spyOn(resourcesApi, 'nodes').mockResolvedValue({
       items: [], total: 0, page: 1, page_size: 25,
     });
+  });
+
+  it('返回缓存的服务器表时同步更新实例和配置，首次挂载只请求一次', async () => {
+    const active = ref(true);
+    const load = vi.mocked(resourcesApi.nodes).mockResolvedValueOnce({
+      items: [{ id: 'node-1', name: '旧实例', provider: 'aws_lightsail', region: 'us-east-1' } as ManagedNode],
+      total: 1, page: 1, page_size: 100,
+    });
+    const pools = vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 20,
+    });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(NodePools) : null),
+    });
+    try {
+      await flushPromises();
+      expect(load).toHaveBeenCalledExactlyOnceWith(1, 100);
+      expect(pools).toHaveBeenCalledTimes(1);
+      expect(wrapper.text()).toContain('旧实例');
+      active.value = false;
+      await nextTick();
+      active.value = true;
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(pools).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).not.toContain('旧实例');
+      expect(wrapper.text()).toContain('暂无受管 Lightsail 服务器');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('返回服务器表时保留有效页码，实例减少后回到可用页', async () => {
+    const active = ref(true);
+    const items = Array.from({ length: 11 }, (_, i) => ({
+      id: String(i), name: `实例第${i + 1}台`, provider: 'aws_lightsail', region: 'us-east-1',
+    } as ManagedNode));
+    const load = vi.mocked(resourcesApi.nodes).mockResolvedValue({
+      items, total: items.length, page: 1, page_size: 100,
+    });
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 20,
+    });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(NodePools) : null),
+    });
+    async function revisit() {
+      active.value = false;
+      await nextTick();
+      active.value = true;
+      await flushPromises();
+    }
+    try {
+      await flushPromises();
+      await wrapper.get('.ant-pagination-item-2').trigger('click');
+      expect(wrapper.text()).toContain('实例第11台');
+      await revisit();
+      expect(wrapper.text()).toContain('实例第11台');
+      load.mockResolvedValueOnce({ items: items.slice(0, 1), total: 1, page: 1, page_size: 100 });
+      await revisit();
+      expect(wrapper.text()).toContain('实例第1台');
+      expect(wrapper.text()).not.toContain('实例第11台');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('服务器表等待所有资源加载结束后合并多次切回的刷新', async () => {
+    const active = ref(true);
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => { finish = resolve; });
+    const page = { items: [], total: 0, page: 1, page_size: 20 };
+    const pools = vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue(page)
+      .mockImplementationOnce(async () => { await wait; return page; });
+    const wrapper = mount({
+      render: () => h(KeepAlive, null, () => active.value ? h(NodePools) : null),
+    });
+    try {
+      await flushPromises();
+      for (let i = 0; i < 2; i++) {
+        active.value = false;
+        await nextTick();
+        active.value = true;
+        await nextTick();
+      }
+      expect(pools).toHaveBeenCalledTimes(1);
+      expect(resourcesApi.nodes).toHaveBeenCalledTimes(1);
+      finish();
+      await flushPromises();
+      expect(pools).toHaveBeenCalledTimes(2);
+      expect(resourcesApi.nodes).toHaveBeenCalledTimes(2);
+    } finally { finish(); wrapper.unmount(); }
   });
 
   it('edits only configured targets and preserves historical and hidden zero allocations', async () => {

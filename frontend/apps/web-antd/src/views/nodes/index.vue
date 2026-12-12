@@ -22,6 +22,7 @@ import DangerConfirm from '@/components/DangerConfirm.vue';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { usePaginatedResource } from '@/composables/usePaginatedResource';
+import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn';
 import NodePoolAllocationEditor from '@/views/node-pools/NodePoolAllocationEditor.vue';
 
 import { useCreationRegions } from './useCreationRegions';
@@ -122,6 +123,7 @@ const { data, loading, error, reload, reset, pagination } = usePaginatedResource
   (page, size) => resourcesApi.nodes(page, size, includeMissingNodes.value),
 );
 watch(includeMissingNodes, reset);
+useRefreshOnReturn(loading, reload);
 const open = ref(false);
 const allocationOpen = ref(false);
 const allocationLoading = ref(false);
