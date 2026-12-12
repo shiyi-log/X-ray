@@ -854,7 +854,7 @@ def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(
     queued = Operation.objects.filter(kind="node.create", status="PENDING")
     assert queued.count() == 2
     assert {op.params.get("automation", {}).get("kind") for op in queued} == {
-        "pool_fill" if scale_up_only else None
+        "pool_fill" if scale_up_only else "pool_sync"
     }
     NodeAutomationSetting.objects.update(pool_sync_last_scheduled_at=None)
     second = schedule_node_pool_sync(scale_up_only=scale_up_only)

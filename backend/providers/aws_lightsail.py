@@ -283,19 +283,12 @@ class AwsLightsailProvider:
     def find_instance_by_request(
         self, request: CreateRequest, operation_key: str
     ) -> tuple[Instance, ...]:
-        try:
-            response = self.lightsail.get_instances()
-        except Exception as exc:
-            raise map_provider_error(self.provider, exc, write_started=False) from exc
-        matches = []
-        for item in response.get("instances", []):
-            instance = self._map_instance(item)
-            if (
-                instance.name == request.name
-                and instance.tags.get("xray-operation") == operation_key
-            ):
-                matches.append(instance)
-        return tuple(matches)
+        return tuple(
+            instance
+            for instance in self.list_instances(request.region)
+            if instance.name == request.name
+            and instance.tags.get("xray-operation") == operation_key
+        )
 
     def get_instance(self, resource: ResourceRef) -> Instance:
         self._assert_region(resource)

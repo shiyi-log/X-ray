@@ -21,9 +21,9 @@ class Claim:
 
 
 def claim_operation(operation_id: UUID, *, worker_id: str, lease_seconds: int = 60) -> Claim:
-    now = timezone.now()
     with transaction.atomic():
         operation = Operation.objects.select_for_update().get(pk=operation_id)
+        now = timezone.now()
         if operation.status in Operation.TERMINAL_STATUSES:
             raise DomainError("OPERATION_TERMINAL", "终态操作不能再次领取", status_code=409)
         if (

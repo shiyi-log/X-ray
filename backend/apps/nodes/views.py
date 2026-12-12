@@ -190,19 +190,32 @@ def node_collection(request):
                 requested_region = None
         node = reserve_node(
             pool.pk,
-            account_id=_uuid(payload["account_id"], "account_id"),
+            account_id=_uuid(str(payload["account_id"]).strip(), "account_id"),
             region=requested_region,
             plan_id=str(payload["plan_id"]),
             image_id=str(payload["image_id"]),
             operation_key=key,
         )
+        params = {"region": node.region, "account_id": str(node.cloud_account_id)}
+        # 仅历史两字段请求沿用旧摘要；新任务记录完整创建规格和手动来源。
+        original_params = (
+            Operation.objects.filter(
+                admin=request.xray_admin, kind="node.create", target_id=node.pk, idempotency_key=key
+            )
+            .values_list("params", flat=True)
+            .first()
+        )
+        if original_params != params:
+            params.update(
+                source="manual",
+                pool_id=str(node.pool_id),
+                plan_id=node.plan_id,
+                image_id=node.image_id,
+            )
         operation = OperationService.submit(
             kind="node.create",
             target_id=node.pk,
-            params={
-                "region": node.region,
-                "account_id": str(node.cloud_account_id),
-            },
+            params=params,
             key=key,
             preview_id=None,
             admin=request.xray_admin,

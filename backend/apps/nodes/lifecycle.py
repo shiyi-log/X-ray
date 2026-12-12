@@ -517,110 +517,145 @@ class NodeLifecycle:
             return {"published": 0, "failed": 1}
 
     def create(self, node_id: UUID, *, operation_id: UUID) -> None:
-        node = ManagedNode.objects.select_related(
-            "cloud_account", "cloud_credential_version"
-        ).get(pk=node_id)
-        operation = Operation.objects.get(pk=operation_id)
-        self._ensure_scope(node, operation)
-        claim = claim_operation(operation_id, worker_id=self.worker_id)
-        operation = assert_current(claim)
-        authorizer = DatabaseWriteAuthorizer(claim)
-        provider = self.provider_for(node, authorizer)
-        request = self._request(node, operation)
-
-        matches = provider.find_instance_by_request(request, str(operation.idempotency_key))
-        if len(matches) > 1:
-            self._finish(
-                claim,
-                status="NEEDS_RECONCILIATION",
-                error_code="MULTIPLE_CLOUD_RESOURCES",
-            )
-            return
-        if len(matches) == 1:
-            self._adopt(node, operation, matches[0])
-            self._record_step(operation, name="cloud.create", status="RECONCILED")
-            self._finish(claim, status="SUCCEEDED", result={"adopted": True})
-            return
-
-        permit = self._permit(node, operation, claim, "create", resource_id=None)
-        try:
-            mutation = provider.create_instance(request, permit=permit)
-        except DomainError as exc:
-            if exc.code == "CLOUD_WRITE_OUTCOME_UNKNOWN":
-                ManagedNode.objects.filter(pk=node.pk).update(
-                    provisioning_state="RECONCILIATION",
-                    observation_error=exc.code,
-                    updated_at=timezone.now(),
-                )
-                self._record_step(
-                    operation,
-                    name="cloud.create",
-                    status="UNKNOWN",
-                    evidence=exc.details,
-                )
-                self._finish(
-                    claim,
-                    status="NEEDS_RECONCILIATION",
-                    error_code=exc.code,
-                    error_details=exc.details,
-                )
-                return
-            self._finish(claim, status="FAILED", error_code=exc.code, error_details=exc.details)
-            raise
-        self._record_step(
-            operation,
-            name="cloud.create",
-            status=mutation.outcome.upper(),
-            external_request_id=mutation.request_id or "",
-        )
-        if mutation.outcome == "unknown":
-            self._finish(
-                claim,
-                status="NEEDS_RECONCILIATION",
-                error_code="CLOUD_WRITE_OUTCOME_UNKNOWN",
-            )
-            return
-        matches = provider.find_instance_by_request(request, str(operation.idempotency_key))
-        if len(matches) != 1:
-            self._finish(
-                claim,
-                status="NEEDS_RECONCILIATION",
-                error_code="CLOUD_READ_AFTER_WRITE_UNCONFIRMED",
-            )
-            return
-        self._adopt(node, operation, matches[0])
-        self._finish(
-            claim,
-            status="SUCCEEDED",
-            result={"resource_id": matches[0].ref.resource_id},
-        )
+        self._create_or_reconcile(node_id, operation_id, reconcile_only=False)
 
     def reconcile(self, node_id: UUID, *, operation_id: UUID) -> None:
+        self._create_or_reconcile(node_id, operation_id, reconcile_only=True)
+
+    @transaction.atomic
+    def _check_creation(self, node, operation, claim, *, record_intent=False):
+        from .creation import creation_blocker
+
+        reason = creation_blocker(node, operation, claim)
+        if reason:
+            release_quota(node.pk, cloud_absence_confirmed=True)
+            self._record_step(
+                operation, name="cloud.create.lookup", status="CANCELLED",
+                evidence={"error_code": reason},
+            )
+            self._finish(claim, status="CANCELLED", error_code=reason)
+            return False
+        if record_intent:
+            # 先提交写入意图。即使进程在请求返回前退出，重试也只能对账。
+            operation.current_step = "cloud.create.intent"
+            operation.save(update_fields=["current_step"])
+            self._record_step(operation, name=operation.current_step, status="STARTED")
+        return True
+
+    def _create_or_reconcile(self, node_id, operation_id, *, reconcile_only):
+        from .creation import untouched_reservation
+
         node = ManagedNode.objects.select_related(
             "cloud_account", "cloud_credential_version"
         ).get(pk=node_id)
-        operation = Operation.objects.get(pk=operation_id)
-        self._ensure_scope(node, operation)
-        claim = claim_operation(operation_id, worker_id=self.worker_id)
-        operation = assert_current(claim)
-        provider = self.provider_for(node, DatabaseWriteAuthorizer(claim))
-        request = self._request(node, operation)
-        matches = provider.find_instance_by_request(request, str(operation.idempotency_key))
-        if len(matches) != 1:
-            self._finish(
-                claim,
-                status="NEEDS_RECONCILIATION",
-                error_code="CLOUD_RESOURCE_NOT_UNAMBIGUOUS",
-                error_details={"match_count": len(matches)},
+        with transaction.atomic():
+            operation = Operation.objects.select_for_update().get(pk=operation_id)
+            # 重复投递不能代替操作中心的显式重试，也不能抢走同一进程持有的租约。
+            allowed = {"PENDING", "RETRY_PENDING"}
+            if reconcile_only:
+                allowed.add("NEEDS_RECONCILIATION")
+            if operation.status not in allowed:
+                return
+            self._ensure_scope(node, operation)
+            first = (
+                operation.status == "PENDING"
+                and operation.lease_fence == 0
+                and not operation.steps.exists()
             )
-            return
-        self._adopt(node, operation, matches[0])
-        self._record_step(operation, name="cloud.reconcile", status="SUCCEEDED")
-        self._finish(
-            claim,
-            status="SUCCEEDED",
-            result={"resource_id": matches[0].ref.resource_id, "reconciled": True},
-        )
+            # 旧任务一旦领取就可能已经提交过创建。只有新版写前检查可证明未提交。
+            safe_retry = operation.steps.filter(
+                name="cloud.create.lookup", status="STARTED"
+            ).exists() and not operation.steps.exclude(name="cloud.create.lookup").exists()
+            may_create = (
+                not reconcile_only
+                and (first or safe_retry)
+                and untouched_reservation(node, operation)
+            )
+            claim = claim_operation(
+                operation_id, worker_id=self.worker_id, lease_seconds=LIFECYCLE_OPERATION_LEASE_SECONDS
+            )
+            stage = "cloud.create.lookup" if may_create else "cloud.reconcile"
+            operation.current_step = stage
+            operation.can_cancel = False
+            operation.save(update_fields=["current_step", "can_cancel"])
+            self._record_step(operation, name=stage, status="STARTED")
+
+        request = self._request(node, operation)
+        key = str(operation.idempotency_key)
+        try:
+            if may_create and not self._check_creation(node, operation, claim):
+                return
+            reader = self.reader_factory(node)
+            matches = reader.find_instance_by_request(request, key)
+            if matches:
+                # 查到实例后即进入对账阶段，即使归属核对失败也不能再次创建。
+                stage = "cloud.reconcile"
+            elif may_create:
+                provider = self.provider_for(node, DatabaseWriteAuthorizer(claim))
+                if not self._check_creation(node, operation, claim, record_intent=True):
+                    return
+                stage = "cloud.create.intent"
+                permit = self._permit(node, operation, claim, "create", resource_id=None)
+                mutation = provider.create_instance(request, permit=permit)
+                if mutation.outcome == "unknown":
+                    raise DomainError("CLOUD_WRITE_OUTCOME_UNKNOWN", "创建结果需要核对")
+                with transaction.atomic():
+                    Operation.objects.select_for_update().get(pk=operation_id)
+                    assert_current(claim)
+                    self._record_step(
+                        operation,
+                        name="cloud.create",
+                        status=mutation.outcome.upper(),
+                        external_request_id=mutation.request_id or "",
+                    )
+                    stage = "cloud.create.readback"
+                    operation.current_step = stage
+                    operation.save(update_fields=["current_step"])
+                matches = provider.find_instance_by_request(request, key)
+
+            if len(matches) != 1:
+                if len(matches) > 1:
+                    code = "MULTIPLE_CLOUD_RESOURCES"
+                elif stage == "cloud.create.readback":
+                    code = "CLOUD_READ_AFTER_WRITE_UNCONFIRMED"
+                else:
+                    code = "CLOUD_RESOURCE_NOT_UNAMBIGUOUS"
+                raise DomainError(code, "未能确认唯一云资源")
+            with transaction.atomic():
+                Operation.objects.select_for_update().get(pk=operation_id)
+                assert_current(claim)
+                self._adopt(node, operation, matches[0])
+                self._record_step(operation, name=stage, status="SUCCEEDED")
+                self._finish(
+                    claim,
+                    status="SUCCEEDED",
+                    result={
+                        "resource_id": matches[0].ref.resource_id,
+                        "adopted": stage != "cloud.create.readback",
+                        "reconciled": reconcile_only or not may_create,
+                    },
+                )
+        except Exception as exc:
+            # 只持久化稳定的错误代码，避免保存 SDK 的原始异常文本。
+            code = exc.code if isinstance(exc, DomainError) else (
+                "CLOUD_WRITE_OUTCOME_UNKNOWN" if stage == "cloud.create.intent"
+                else "CLOUD_READ_FAILED"
+            )
+            with transaction.atomic():
+                Operation.objects.select_for_update().get(pk=operation_id)
+                assert_current(claim)
+                operation.current_step = stage
+                operation.save(update_fields=["current_step"])
+                if stage == "cloud.create.intent":
+                    ManagedNode.objects.filter(pk=node.pk).update(
+                        provisioning_state="RECONCILIATION",
+                        observation_error=code,
+                        updated_at=timezone.now(),
+                    )
+                self._record_step(
+                    operation, name=stage, status="FAILED", evidence={"error_code": code}
+                )
+                self._finish(claim, status="NEEDS_RECONCILIATION", error_code=code)
 
     def refresh(self, node_id: UUID, *, operation_id: UUID) -> None:
         node = ManagedNode.objects.select_related(

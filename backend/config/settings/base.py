@@ -156,6 +156,9 @@ XRAY_USAGE_FETCHER = os.getenv(
 XRAY_ALLOW_REGIONAL_DEFAULT_KEY = env_bool("XRAY_ALLOW_REGIONAL_DEFAULT_KEY", False)
 XRAY_PUBLIC_SUBSCRIPTION_BASE_URL = os.getenv("XRAY_PUBLIC_SUBSCRIPTION_BASE_URL", "")
 CELERY_BEAT_SCHEDULE = {
+    "recover-expired-node-creates": {
+        "task": "apps.operations.tasks.recover_expired_creates", "schedule": 60.0,
+    },
     "subscription-usage-and-limits": {
         "task": "apps.subscriptions.tasks.refresh_usage_and_limits", "schedule": 60.0,
     },
