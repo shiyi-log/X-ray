@@ -32,11 +32,11 @@ describe('X-ray Vben route shell', () => {
       '/cloud-accounts',
       '/subscriptions',
       '/nodes',
+      '/node-pools',
       '/operations',
       '/audit',
       '/system',
     ]);
-    expect(menuPaths).not.toContain('/node-pools');
     expect(menuPaths).not.toContain('/access-profiles');
     const root = businessRoutes.find((route) => route.name === 'Root');
     const subscriptionRoute = root?.children?.find((route) => route.name === 'subscriptions');

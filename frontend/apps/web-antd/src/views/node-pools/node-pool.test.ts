@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import {
   resourcesApi,
   SUPPORTED_REGIONS,
+  type ManagedNode,
   type NodePool,
   type Page,
 } from '@/api/resources';
@@ -10,6 +11,22 @@ import {
 import NodePools from './index.vue';
 
 describe('node pool region allocation', () => {
+  beforeEach(() => {
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue({
+      provider_identity_network: { enabled: false, source: 'ENVIRONMENT' },
+      node_status_sync: { enabled: false, interval_minutes: 60, last_scheduled_at: null, source: 'DEFAULT' },
+      node_pool_sync: { creation_templates: [], enabled: false, interval_minutes: 15, last_scheduled_at: null, source: 'DEFAULT' },
+      node_daily_restart: { enabled: false, time: '04:00', timezone: 'Asia/Shanghai', last_scheduled_at: null, source: 'DEFAULT' },
+      usage_sync: { enabled: false, interval_minutes: 1, last_scheduled_at: null, source: 'DEFAULT' },
+    });
+    vi.spyOn(resourcesApi, 'cloudAccounts').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 20,
+    });
+    vi.spyOn(resourcesApi, 'nodes').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 25,
+    });
+  });
+
   it('loads and preserves existing per-region allocations when saving', async () => {
     expect(SUPPORTED_REGIONS).toContain('eu-west-1');
 
@@ -38,14 +55,15 @@ describe('node pool region allocation', () => {
 
     try {
       await flushPromises();
-      expect(wrapper.text()).toContain('新加坡（ap-southeast-1）、非洲（南非）（af-south-1）');
+      expect(wrapper.text()).toContain('新加坡（ap-southeast-1）');
+      expect(wrapper.text()).toContain('非洲（南非）（af-south-1）');
       expect(wrapper.text()).not.toContain('总额度');
       expect(wrapper.text()).not.toContain('占用');
       expect(wrapper.text()).not.toContain('可用');
       expect(wrapper.text()).not.toContain('1/2');
       expect(wrapper.text()).not.toContain('0/1');
       expect(wrapper.text()).not.toContain('暂停创建');
-      expect(wrapper.text()).toContain('已关闭');
+      expect(wrapper.get('[aria-label="允许创建服务器"]').attributes('aria-checked')).toBe('false');
       await wrapper.findAll('button').find((item) => item.text() === '地区分配')!.trigger('click');
       await flushPromises();
       const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
@@ -157,6 +175,111 @@ describe('node pool region allocation', () => {
       dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       expect(dialog.text()).not.toContain('暂时无法保存');
       expect((dialog.get('[aria-label="us-east-1额度"]').element as HTMLInputElement).value).toBe('2');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('presents the pool as regions, current automation and read-only Lightsail instances', async () => {
+    const update = vi.spyOn(resourcesApi, 'updateSystem');
+    const lightsail: ManagedNode = {
+      id: 'lightsail', name: 'Lightsail fixture', provider: 'aws_lightsail',
+      region: 'ap-southeast-1', raw_cloud_state: 'running', health_state: 'HEALTHY',
+      provisioning_state: 'READY', security_state: 'OPEN', metering_coverage: 'SUPPORTED',
+      traffic_state: 'NO_DATA', traffic_download_bytes: 0, traffic_total_bytes: 0, traffic_upload_bytes: 0,
+      addresses: [{ value: '203.0.113.7', family: 4 }],
+    };
+    const swas: ManagedNode = {
+      ...lightsail, id: 'swas', name: 'SWAS fixture', provider: 'aliyun_swas', addresses: [],
+    };
+    vi.mocked(resourcesApi.nodes)
+      .mockResolvedValueOnce({ items: [swas], total: 2, page: 1, page_size: 1 })
+      .mockResolvedValueOnce({ items: [lightsail], total: 2, page: 2, page_size: 1 });
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 20,
+    });
+    const wrapper = mount(NodePools);
+    try {
+      await flushPromises();
+      expect(wrapper.get('h1').text()).toBe('地址池');
+      expect(wrapper.text()).toContain('地区配置');
+      expect(wrapper.text()).toContain('单台月费上限（美元）');
+      expect(wrapper.text()).toContain('自动调度');
+      expect(wrapper.text()).toContain('受管 Lightsail 服务器');
+      expect(wrapper.text()).toContain('203.0.113.7');
+      expect(wrapper.text()).toContain('running');
+      expect(wrapper.text()).toContain('未核验');
+      expect(wrapper.text()).toContain('只读');
+      expect(wrapper.text()).not.toContain('SWAS fixture');
+      expect(resourcesApi.nodes).toHaveBeenCalledWith(2, 100);
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('removes only the selected unused region without setting its target to zero', async () => {
+    const pool: NodePool = {
+      id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 3,
+      allow_create: false, used: 1, available: 2,
+      allocations: [
+        { region: 'ap-southeast-1', quota: 2, used: 1, available: 1 },
+        { region: 'us-east-1', quota: 1, used: 0, available: 1 },
+      ],
+    };
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [pool], total: 1, page: 1, page_size: 20,
+    });
+    const update = vi.spyOn(resourcesApi, 'updateNodePool').mockResolvedValue({
+      ...pool, allocations: [pool.allocations![0]!],
+    });
+    const wrapper = mount(NodePools, { attachTo: document.body });
+    try {
+      await flushPromises();
+      expect(wrapper.get('button[aria-label="移除地区 新加坡（ap-southeast-1）"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('button[aria-label="移除地区 北弗吉尼亚（us-east-1）"]').trigger('click');
+      await flushPromises();
+      expect(update).not.toHaveBeenCalled();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
+      await vi.waitFor(() => expect(update).toHaveBeenCalledWith('pool-1', {
+        allocations: [{ region: 'ap-southeast-1', quota: 2 }],
+      }));
+      await flushPromises();
+      expect(wrapper.text()).not.toContain('北弗吉尼亚');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('saves a single region target without changing other allocations or creation permission', async () => {
+    const pool: NodePool = {
+      id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 3,
+      allow_create: true, used: 0, available: 3,
+      allocations: [
+        { region: 'ap-southeast-1', quota: 2, used: 0, available: 2 },
+        { region: 'us-east-1', quota: 1, used: 0, available: 1 },
+      ],
+    };
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [pool], total: 1, page: 1, page_size: 20,
+    });
+    const update = vi.spyOn(resourcesApi, 'updateNodePool').mockResolvedValue(pool);
+    const wrapper = mount(NodePools, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.get('button[aria-label="编辑地区 新加坡（ap-southeast-1）"]').trigger('click');
+      await flushPromises();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await dialog.get('input[aria-label="地区目标台数"]').setValue('4');
+      expect(update).not.toHaveBeenCalled();
+      await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
+      await vi.waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith('pool-1', {
+        allocations: [
+          { region: 'ap-southeast-1', quota: 4 },
+          { region: 'us-east-1', quota: 1 },
+        ],
+      }));
     } finally {
       wrapper.unmount();
     }

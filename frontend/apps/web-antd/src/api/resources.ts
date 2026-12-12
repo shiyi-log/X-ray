@@ -242,7 +242,7 @@ export const resourcesApi = {
   }) =>
     apiRequest<NodePool>('/api/v1/node-pools/', json('POST', payload)),
   updateNodePool: (id: string, payload: {
-    allocations: { region: string; quota: number }[];
+    allocations?: { region: string; quota: number }[];
     allow_create?: boolean;
   }) =>
     apiRequest<NodePool>(`/api/v1/node-pools/${id}/`, json('PATCH', payload)),

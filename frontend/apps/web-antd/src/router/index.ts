@@ -5,6 +5,7 @@ import {
   Activity,
   Cloud,
   LayoutDashboard,
+  MapPin,
   Rss,
   ScrollText,
   Server,
@@ -54,7 +55,7 @@ export const businessRoutes: RouteRecordRaw[] = [
         path: 'node-pools',
         name: 'node-pools',
         component: () => import('@/views/node-pools/index.vue'),
-        meta: { title: '地区', hideInMenu: true },
+        meta: { title: '地址池', icon: MapPin, order: 45 },
       },
       {
         path: 'nodes',

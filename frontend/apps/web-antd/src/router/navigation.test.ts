@@ -22,7 +22,7 @@ import { businessRoutes } from './index';
 const pages = [
   ['/overview', '总览'],
   ['/cloud-accounts', '云账号'],
-  ['/node-pools', '地区分配'],
+  ['/node-pools', '地址池'],
   ['/nodes', '服务器管理'],
   ['/operations', '操作中心'],
   ['/subscriptions', '订阅池'],
