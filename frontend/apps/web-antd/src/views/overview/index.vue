@@ -16,6 +16,7 @@ import { resourcesApi } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { useResource } from '@/composables/useResource';
+import { useVisibleRefresh } from '@/composables/useVisibleRefresh';
 import { formatOverviewTime, overviewEventLabel } from './presentation';
 
 interface RecentOperation {
@@ -33,20 +34,27 @@ interface RecentAudit {
 }
 
 const { data, loading, error, reload } = useResource(resourcesApi.overview);
+useVisibleRefresh(resourcesApi.overview, (snapshot) => {
+  data.value = snapshot;
+  error.value = '';
+}, () => loading.value);
 
 const metrics = [
   { key: 'cloud_accounts', label: '云账号', to: '/cloud-accounts', icon: Cloud },
   { key: 'nodes', label: '节点', to: '/nodes', icon: Server },
   { key: 'operations_active', label: '进行中操作', to: '/operations', icon: Activity },
-  { key: 'subscriptions', label: '订阅池', to: '/subscriptions', icon: Rss },
+  { key: 'subscription_pool', label: '订阅池', to: '/subscriptions', icon: Rss },
 ] as const;
 
-const metricItems = computed(() =>
-  metrics.map((item) => ({
+const metricItems = computed(() => {
+  const counts = data.value?.counts;
+  return metrics.map((item) => ({
     ...item,
-    value: data.value?.counts?.[item.key] ?? 0,
-  })),
-);
+    value: item.key === 'subscription_pool'
+      ? counts?.subscription_pool ?? counts?.subscriptions ?? 0
+      : counts?.[item.key] ?? 0,
+  }));
+});
 
 const recentOperations = computed(
   () => (data.value?.recent_operations ?? []) as unknown as readonly RecentOperation[],
@@ -70,7 +78,7 @@ const securityDescription = computed(() => {
       </div>
     </template>
     <template #extra>
-      <Button title="刷新" aria-label="刷新" @click="reload">
+      <Button title="刷新" aria-label="刷新" :loading="loading" @click="reload">
         <template #icon><RefreshCw :size="16" /></template>
       </Button>
     </template>

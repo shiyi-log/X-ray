@@ -31,6 +31,8 @@ def test_pool_delete_contract(resource, identifier, issued):
         "link_revoked": issued,
     }
     assert validator.is_valid(accepted)
+    assert validator.is_valid({**accepted, "unconfirmed_nodes": 2})
+    assert not validator.is_valid({**accepted, "unconfirmed_nodes": -1})
     for key in accepted:
         assert not validator.is_valid({k: v for k, v in accepted.items() if k != key})
 

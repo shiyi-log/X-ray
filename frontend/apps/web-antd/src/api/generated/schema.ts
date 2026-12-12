@@ -1151,6 +1151,8 @@ export interface components {
         readonly SubscriptionRevocationAccepted: components["schemas"]["OperationAccepted"] & {
             /** @description 已签发的链接已失效。待签发记录没有链接，返回 false。 */
             readonly link_revoked: boolean;
+            /** @description 从订阅池删除时，尚不满足清理条件的节点数。旧客户端可能仍可连接。 */
+            readonly unconfirmed_nodes?: number;
         };
         readonly SubscriptionToken: {
             /** Format: date-time */

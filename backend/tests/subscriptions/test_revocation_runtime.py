@@ -1014,3 +1014,106 @@ def test_fixed_xray_blackhole_timeout_stays_unknown(tmp_path):
         for stream in accepted_sockets:
             stream.close()
         accepting.join(timeout=1)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("failure", ["local_error", "lost_control", "capture_input_error", "not_ready", "legacy"])
+def test_pool_cleanup_rechecks_without_isolating_node_and_can_retry(
+    admin, shadowsocks_profiles, monkeypatch, failure
+):
+    from apps.operations.services import OperationService
+    from apps.subscriptions import revocation_runtime
+    from apps.subscriptions.tokens import TokenGone, TokenService
+
+    node, target, _, removed, retained, issued, survivor = shadowsocks_profiles
+    node.health_state = "UNKNOWN" if failure == "not_ready" else "HEALTHY"
+    node.raw_cloud_state = "running"
+    node.save(update_fields=["raw_cloud_state", "health_state"])
+    operation = RevocationService.remove_from_pool(
+        subscription_id=issued.subscription_id, profile_id=None, key=uuid4(), admin=admin,
+    )
+    if failure == "legacy":
+        # v0.0.5 在入队时已经标记节点，旧任务仍需完成。
+        operation.params = {"profile_id": str(target.pk), "source": "pool_delete", "link_revoked": True}
+        operation.save(update_fields=["params"])
+        node.security_state = "REVOKING"
+        node.save(update_fields=["security_state"])
+    else:
+        def unexpected(*args, **kwargs):
+            pytest.fail("本地预检失败不应隔离节点或改动其他订阅")
+
+        def before_capture(current):
+            if failure == "capture_input_error":
+                return revocation_runtime.RevocationExecutor()
+            if failure != "lost_control":
+                unexpected()
+            retained.applied_generation = 0
+            retained.save(update_fields=["applied_generation"])
+            return revocation_runtime.RevocationExecutor()
+
+        def fail_local(*args, **kwargs):
+            raise ValueError("模拟本地校验失败")
+
+        with monkeypatch.context() as patch:
+            if failure == "local_error":
+                patch.setattr(revocation_runtime, "node_preflight_error", fail_local)
+            if failure == "capture_input_error":
+                patch.setattr(revocation_runtime.RevocationExecutor, "_capture_inputs", fail_local)
+            result = RevocationService(
+                executor_factory=before_capture,
+                lifecycle_factory=unexpected,
+                invalidate_node=unexpected,
+            ).run(operation.pk)
+        assert result.status == "PARTIALLY_SUCCEEDED"
+        assert result.revocation_nodes.get().status == "REVOCATION_UNCONFIRMED"
+        assert not Operation.objects.filter(kind="node.quarantine").exists()
+        assert TokenService.resolve(survivor.raw_token).pk == survivor.subscription_id
+        with pytest.raises(TokenGone):
+            TokenService.resolve(issued.raw_token)
+        node.refresh_from_db()
+        assert node.security_state == "OPEN"
+        retained.applied_generation = node.applied_generation
+        retained.save(update_fields=["applied_generation"])
+        node.health_state = "HEALTHY"
+        node.save(update_fields=["health_state"])
+        OperationService.retry(operation.pk, admin=admin)
+
+    executor = SuccessfulExecutor()
+    result = RevocationService(executor_factory=lambda _node: executor).run(operation.pk)
+    assert result.status == "SUCCEEDED"
+    assert executor.captured == [removed.pk]
+    assert result.revocation_nodes.get().last_error_code == ""
+    assert TokenService.resolve(survivor.raw_token).pk == survivor.subscription_id
+
+
+@pytest.mark.django_db
+def test_pool_cleanup_only_runs_ready_nodes_in_mixed_subscription(admin, shadowsocks_profiles):
+    from apps.nodes.models import NodeProtocol
+    from apps.nodes.quota import reserve_node
+    from apps.subscriptions.tokens import TokenService
+
+    first, target, _, removed, _, issued, survivor = shadowsocks_profiles
+    first.health_state = "HEALTHY"
+    first.raw_cloud_state = "running"
+    first.save(update_fields=["health_state", "raw_cloud_state"])
+    second = reserve_node(
+        first.pool_id, account_id=first.cloud_account_id, region=first.region,
+        plan_id=first.plan_id, image_id=first.image_id, operation_key=uuid4(),
+    )
+    protocol = NodeProtocol.objects.create(node=second, protocol="vless", port=443)
+    blocked = CredentialService.rotate(
+        second.pk, profile_ids=[target.pk], protocol_ids=[protocol.pk],
+    )[0]
+    operation = RevocationService.remove_from_pool(
+        subscription_id=issued.subscription_id, profile_id=None, key=uuid4(), admin=admin,
+    )
+    executor = SuccessfulExecutor()
+    result = RevocationService(executor_factory=lambda _node: executor).run(operation.pk)
+    assert result.status == "PARTIALLY_SUCCEEDED"
+    assert executor.captured == [removed.pk]
+    assert result.revocation_nodes.get(node=first).status == "VERIFIED_REVOKED"
+    assert result.revocation_nodes.get(node=second).status == "REVOCATION_UNCONFIRMED"
+    blocked.refresh_from_db()
+    second.refresh_from_db()
+    assert blocked.revoked_at is None and second.security_state == "OPEN"
+    assert TokenService.resolve(survivor.raw_token).pk == survivor.subscription_id

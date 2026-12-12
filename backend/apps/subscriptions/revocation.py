@@ -118,6 +118,7 @@ class RevocationService:
             params={
                 "profile_id": str(profile.pk),
                 "source": "pool_delete",
+                "node_preflight": "per_node",
                 "link_revoked": subscription is not None,
             },
         )
@@ -138,6 +139,8 @@ class RevocationService:
             raise DomainError(
                 "PROFILE_NOT_ACTIVE", "访问身份不是活动状态", status_code=409
             )
+        pool_delete = params.get("source") == "pool_delete"
+        blocked = {}
         if test_only_skip_runtime_preflight:
             if getattr(settings, "XRAY_ENV", "") != "test":
                 raise DomainError(
@@ -148,7 +151,7 @@ class RevocationService:
         else:
             from .revocation_runtime import validate_request_profile
 
-            validate_request_profile(profile)
+            blocked = validate_request_profile(profile, pool_delete=pool_delete)
         operation = OperationService.submit(
             kind="subscription.revoke",
             target_id=profile.pk,
@@ -187,14 +190,18 @@ class RevocationService:
         for credential in credentials:
             by_node.setdefault(credential.node_id, []).append(str(credential.pk))
         for node_id, credential_refs in by_node.items():
+            reason = blocked.get(node_id, "")
             RevocationNodeState.objects.create(
                 operation=operation,
                 node_id=node_id,
                 credential_refs=credential_refs,
+                status="REVOCATION_UNCONFIRMED" if reason else "REQUESTED",
+                last_error_code=reason,
             )
-            ManagedNode.objects.filter(pk=node_id).update(
-                security_state="REVOKING", updated_at=timezone.now()
-            )
+            if not pool_delete:
+                ManagedNode.objects.filter(pk=node_id).update(
+                    security_state="REVOKING", updated_at=timezone.now()
+                )
         return operation
 
     @staticmethod
@@ -320,7 +327,18 @@ class RevocationService:
                 with self._fenced(claim):
                     release_claim(claim)
 
+    def _defer_node(self, state, reason, *, claim, lease):
+        with self._fenced(claim):
+            lease.assert_current()
+            state.status = "REVOCATION_UNCONFIRMED"
+            state.last_error_code = reason
+            state.save(update_fields=["status", "last_error_code", "updated_at"])
+
     def _run_claimed(self, operation, *, claim, lease) -> Operation:
+        from .revocation_runtime import LocalPreflightError, node_preflight_error
+
+        # v0.0.5 旧任务已在提交时锁定节点状态，沿用其原有执行流程。
+        per_node = operation.params.get("node_preflight") == "per_node"
         with self._fenced(claim):
             lease.assert_current()
             operation.current_step = "revoke.node_credentials"
@@ -339,8 +357,21 @@ class RevocationService:
                 NodeCredential.objects.filter(
                     pk__in=refs, profile_id=operation.target_id,
                     node=node, revoked_at__isnull=True,
-                ).order_by("pk")
+                ).select_related("protocol").order_by("pk")
             )
+            if per_node and not state.target_generation:
+                # 等待调度或重试期间，对照订阅也可能已删除。
+                try:
+                    node.refresh_from_db()
+                    reason = node_preflight_error(node, target_credentials, pool_delete=True)
+                except Exception:
+                    # 链接已失效。局部预检异常保留为可重试状态，不向外返回原始异常。
+                    reason = "REVOCATION_PROBE_UNCONFIRMED"
+                if len(target_credentials) != len(refs):
+                    reason = "REVOCATION_PROBE_UNCONFIRMED"
+                if reason:
+                    self._defer_node(state, reason, claim=claim, lease=lease)
+                    continue
             executor = None
             try:
                 executor = self.executor_factory(node)
@@ -359,11 +390,17 @@ class RevocationService:
                 removed_credentials = list(
                     NodeCredential.objects.filter(pk__in=removal_refs).order_by("pk")
                 )
-                session_evidence = lease.call(lambda: executor.capture_probe_sessions(
-                    node.pk,
-                    credential_refs=[credential.pk for credential in removed_credentials],
-                    operation_id=operation.pk,
-                ))
+                try:
+                    session_evidence = lease.call(lambda: executor.capture_probe_sessions(
+                        node.pk,
+                        credential_refs=[credential.pk for credential in removed_credentials],
+                        operation_id=operation.pk,
+                    ))
+                except LocalPreflightError as exc:
+                    if not per_node or state.target_generation:
+                        raise
+                    self._defer_node(state, exc.code, claim=claim, lease=lease)
+                    continue
                 if {str(ref) for ref in session_evidence} != {str(ref) for ref in removal_refs}:
                     raise DomainError(
                         "REVOCATION_UNCONFIRMED", "旧会话证据不完整", status_code=409

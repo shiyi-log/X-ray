@@ -1,3 +1,4 @@
+from django.db.models import Count, Q
 from django.http import JsonResponse
 
 from apps.audit.models import AuditEvent
@@ -11,6 +12,11 @@ from common.admin_api import admin_endpoint
 @admin_endpoint("GET")
 def overview(request):
     state = SecurityState.objects.filter(singleton_key=1).first()
+    # 每个活动访问配置在订阅池占一行，包括尚未签发的记录。
+    profiles = AccessProfile.objects.aggregate(
+        access_profiles=Count("pk"),
+        subscription_pool=Count("pk", filter=Q(status="ACTIVE")),
+    )
     return JsonResponse(
         {
             "counts": {
@@ -19,7 +25,7 @@ def overview(request):
                 "operations_active": Operation.objects.exclude(
                     status__in=Operation.TERMINAL_STATUSES
                 ).count(),
-                "access_profiles": AccessProfile.objects.count(),
+                **profiles,
                 "subscriptions": Subscription.objects.count(),
             },
             "security_mode": state.mode if state else "MAINTENANCE",

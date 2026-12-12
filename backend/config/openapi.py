@@ -481,6 +481,11 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                         "type": "object",
                         "required": ["link_revoked"],
                         "properties": {
+                            "unconfirmed_nodes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "从订阅池删除时，尚不满足清理条件的节点数。旧客户端可能仍可连接。",
+                            },
                             "link_revoked": {
                                 "type": "boolean",
                                 "description": "已签发的链接已失效。待签发记录没有链接，返回 false。",

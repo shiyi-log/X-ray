@@ -198,7 +198,7 @@ const json = (method: string, body?: unknown, headers?: HeadersInit): RequestIni
 });
 
 export const resourcesApi = {
-  overview: () => apiRequest<Overview>('/api/v1/overview'),
+  overview: (signal?: AbortSignal) => apiRequest<Overview>('/api/v1/overview', { signal }),
   system: () => apiRequest<SystemInfo>('/api/v1/system'),
   systemUpgrade: () => apiRequest<SystemUpgradeInfo>('/api/v1/system/upgrade/'),
   startSystemUpgrade: (payload: { version: string; confirmation: string }, idempotencyKey: string) =>
@@ -281,8 +281,10 @@ export const resourcesApi = {
     apiRequest<Operation>(`/api/v1/operations/${id}/cancel/`, json('POST', {})),
   retryOperation: (id: string) =>
     apiRequest<Operation>(`/api/v1/operations/${id}/retry/`, json('POST', {})),
-  accessProfiles: (page = 1, pageSize = 25) =>
-    apiRequest<Page<AccessProfile>>(`/api/v1/access-profiles/?page=${page}&page_size=${pageSize}&in_pool=true`),
+  accessProfiles: (page = 1, pageSize = 25, signal?: AbortSignal) =>
+    apiRequest<Page<AccessProfile>>(
+      `/api/v1/access-profiles/?page=${page}&page_size=${pageSize}&in_pool=true`, { signal },
+    ),
   createAccessProfile: (value: string | Record<string, unknown>, key: string = crypto.randomUUID()) =>
     apiRequest<AccessProfile>('/api/v1/access-profiles/', json('POST', typeof value === 'string' ? { name: value } : value, { 'Idempotency-Key': key })),
   updateAccessProfile: (id: string, payload: Record<string, unknown>, key: string = crypto.randomUUID()) =>
@@ -302,7 +304,10 @@ export const resourcesApi = {
       `/api/v1/subscriptions/${subscriptionId}/tokens/${tokenId}/revoke/`,
       json('POST', payload, { 'Idempotency-Key': idempotencyKey }),
     ),
-  subscriptions: (page = 1, q = '') => apiRequest<Page<Subscription>>(`/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}&in_pool=true`),
+  subscriptions: (page = 1, q = '', signal?: AbortSignal) =>
+    apiRequest<Page<Subscription>>(
+      `/api/v1/subscriptions/?page=${page}&q=${encodeURIComponent(q)}&in_pool=true`, { signal },
+    ),
   createSubscription: (name: string, idempotencyKey: string) =>
     apiRequest<SecretDelivery>('/api/v1/subscriptions/', json('POST', { name }, { 'Idempotency-Key': idempotencyKey })),
   auditEvents: (page = 1, pageSize = 25) =>
