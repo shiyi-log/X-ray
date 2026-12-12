@@ -5,7 +5,6 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
@@ -17,14 +16,8 @@ from apps.operations.services import OperationService
 from common.errors import DomainError
 
 from .credentials import CredentialService, decrypt_material
-from .models import (
-    AccessProfile,
-    NodeCredential,
-    Subscription,
-    SubscriptionRevision,
-    SubscriptionToken,
-)
-from .policy import assert_entitled, quota_state
+from .models import AccessProfile, NodeCredential, SubscriptionRevision
+from .policy import assert_entitled, assignable_subscriptions, quota_state
 from .security_barrier import SecurityBarrier
 
 
@@ -150,6 +143,25 @@ def build_node_config(node, *, excluded_credential_refs=()):
     }
 
 
+@transaction.atomic
+def _finish_access_sync(claim, node, result_data):
+    from .publishing import Publisher, node_publish_ready
+
+    assert_current(claim)
+    failures = result_data.get("subscription_publication_failures", 0)
+    if not result_data["node_reconciliation"]["operation_ids"] and node_publish_ready(node):
+        publication = Publisher.publish_for_node(node.pk)
+        failures = publication["failed"]
+        result_data["subscription_publication_failures"] = failures
+        result_data["subscriptions_published"] = publication["published"]
+    Operation.objects.filter(pk=claim.operation_id).update(
+        result=result_data,
+        error_code="SUBSCRIPTION_PUBLICATION_PARTIAL" if failures else "",
+        error_details={},
+    )
+    release_claim(claim, status="NEEDS_RECONCILIATION" if failures else "SUCCEEDED")
+
+
 class AccessService:
     @staticmethod
     def assign(profile_id, *, protocol_ids=None, admin):
@@ -237,7 +249,6 @@ class AccessService:
         claim = claim_operation(operation.pk, worker_id=f"access-sync-{uuid4()}", lease_seconds=240)
         try:
             SecurityBarrier.assert_open(purpose="cloud_write")
-            factory = transport_factory or configured_factory()
             node = ManagedNode.objects.get(pk=operation.target_id)
             if node.desired_state != "PRESENT" or node.security_state != "OPEN":
                 raise DomainError("NODE_NOT_OPEN", "节点不可下发", status_code=409)
@@ -246,7 +257,14 @@ class AccessService:
                 raise DomainError(
                     "STALE_CONFIG_GENERATION", "配置已被较新请求替代", status_code=409
                 )
+            # 已下发的同一代配置不能重复应用。发布部分失败时只重试生成订阅。
+            if operation.result.get("subscription_publication_failures") and (
+                operation.result.get("applied_generation") == node.applied_generation == generation
+            ):
+                _finish_access_sync(claim, node, operation.result)
+                return
             assert_current(claim)
+            factory = transport_factory or configured_factory()
             config = build_node_config(node)
             result = NodeExecutor(transport_factory=factory).apply_config(
                 node.pk, generation=generation, config=config, operation_id=operation.pk
@@ -301,17 +319,8 @@ class AccessService:
                 release_claim(claim, status="NEEDS_RECONCILIATION")
                 return
 
-            from .publishing import Publisher, node_publish_ready
-
             node.refresh_from_db()
-            if not result_data["node_reconciliation"]["operation_ids"] and node_publish_ready(node):
-                Publisher.publish_for_node(node.pk)
-            Operation.objects.filter(pk=operation.pk).update(
-                result=result_data,
-                error_code="",
-                error_details={},
-            )
-            release_claim(claim, status="SUCCEEDED")
+            _finish_access_sync(claim, node, result_data)
         except Exception as exc:
             assert_current(claim)
             Operation.objects.filter(pk=operation.pk).update(
@@ -361,35 +370,9 @@ def reconcile_node_for_active_subscriptions(node_id):
         if not protocols:
             return {"scheduled": 0, "operation_ids": []}
 
-        now = timezone.now()
         subscriptions = list(
-            Subscription.objects.select_for_update()
-            .select_related("profile")
-            .filter(
-                Q(profile__expires_at__isnull=True) | Q(profile__expires_at__gt=now),
-                status="ACTIVE",
-                profile__status="ACTIVE",
-                profile__publishing_frozen=False,
-            )
-            .order_by("pk")
+            assignable_subscriptions().select_for_update().select_related("profile").order_by("pk")
         )
-        active_tokens = {
-            (token.subscription_id, token.token_epoch, token.token_digest)
-            for token in SubscriptionToken.objects.filter(
-                subscription_id__in=[subscription.pk for subscription in subscriptions],
-                status="ACTIVE",
-            )
-        }
-        subscriptions = [
-            subscription
-            for subscription in subscriptions
-            if (
-                subscription.pk,
-                subscription.token_epoch,
-                subscription.token_digest,
-            )
-            in active_tokens
-        ]
 
         existing = list(
             NodeCredential.objects.select_for_update()

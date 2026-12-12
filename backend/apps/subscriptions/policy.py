@@ -3,17 +3,34 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from common.errors import DomainError
 
-from .models import AccessProfile, UsageCheckpoint
+from .models import AccessProfile, Subscription, SubscriptionToken, UsageCheckpoint
 
 
 def quota_state(profile, *, now=None) -> str:
     if profile.status != "ACTIVE":
         return profile.status
     return "ACTIVE"
+
+
+def assignable_subscriptions():
+    """初始化与恢复使用同一活动策略，历史到期时间不限制有效订阅。"""
+    current = SubscriptionToken.objects.filter(
+        subscription_id=OuterRef("pk"),
+        token_epoch=OuterRef("token_epoch"),
+        token_digest=OuterRef("token_digest"),
+        status="ACTIVE",
+    )
+    return Subscription.objects.filter(
+        Exists(current),
+        status="ACTIVE",
+        profile__status="ACTIVE",
+        profile__publishing_frozen=False,
+    )
 
 
 def assert_entitled(profile):

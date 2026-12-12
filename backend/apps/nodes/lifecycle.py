@@ -1597,12 +1597,8 @@ class NodeLifecycle:
                 except Exception:
                     health_error_code = "NODE_SUBSCRIPTION_RECONCILIATION_FAILED"
 
-            if (
-                observation["addresses_changed"]
-                or force_subscription_refresh
-                or health_state != "HEALTHY"
-            ):
-                publication = self._refresh_subscriptions_after_reboot(node.pk)
+            # 健康恢复时即使地址没变，也要补回上次探测失败后退出订阅的节点。
+            publication = self._refresh_subscriptions_after_reboot(node.pk)
 
         operation_confirmed = (
             not tracks_provider_operation or provider_operation_status == "SUCCEEDED"

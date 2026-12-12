@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import ipaddress
 import json
+from collections import Counter
 from urllib.parse import quote, urlencode
 
 import yaml
@@ -138,6 +139,33 @@ def _yaml_proxy(endpoint: dict, *, mihomo: bool) -> dict:
     return proxy
 
 
+def _unique_endpoint_names(endpoints: list[dict]) -> list[dict]:
+    """保留唯一的原名，重名时依次用端口和稳定的协议记录编号区分。"""
+    names = [item.get("name") or item["protocol"] for item in endpoints]
+    counts = Counter(names)
+    candidates = [
+        f"{name}-{item['port']}" if counts[name] > 1 else name
+        for name, item in zip(names, endpoints, strict=True)
+    ]
+    candidate_counts = Counter(candidates)
+    used = {name for name in counts if counts[name] == 1}
+    result = []
+    for item, original, candidate in zip(endpoints, names, candidates, strict=True):
+        if counts[original] == 1:
+            result.append(item)
+            continue
+        if candidate_counts[candidate] > 1 and item.get("protocol_id"):
+            candidate = f"{candidate}-{item['protocol_id']}"
+        name = candidate
+        suffix = 2
+        while name in used:
+            name = f"{candidate}-{suffix}"
+            suffix += 1
+        used.add(name)
+        result.append({**item, "name": name})
+    return result
+
+
 def render_subscription(
     format: Format,
     *,
@@ -151,6 +179,7 @@ def render_subscription(
     ]
     if not compatible:
         raise NoCompatibleEndpoints()
+    compatible = _unique_endpoint_names(compatible)
     if format in {"shadowrocket", "v2ray"}:
         body = "\n".join(_uri(endpoint) for endpoint in compatible) + "\n"
         return base64.b64encode(body.encode())
