@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Ellipsis, KeyRound, Plus, RefreshCw, Settings2, ShieldX } from 'lucide-vue-next';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
@@ -21,6 +21,7 @@ import PageState from '@/components/PageState.vue';
 import SecretDelivery from '@/components/SecretDelivery.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { useResource } from '@/composables/useResource';
+import { useVisibleRefresh } from '@/composables/useVisibleRefresh';
 import SubscriptionConfiguration from './SubscriptionConfiguration.vue';
 import SubscriptionEditor from './SubscriptionEditor.vue';
 
@@ -45,11 +46,12 @@ const search = ref('');
 const query = ref('');
 // 待签发快照可能滞后，已在其他页确认签发的记录也应过滤。
 const issuedProfileIds = reactive(new Set<string>());
-const { data, loading, error, reload } = useResource(async () => {
-  const result = await resourcesApi.subscriptions(page.value, query.value);
-  for (const item of result.items) issuedProfileIds.add(item.profile_id);
-  return result;
-});
+const loadSubscriptions = (signal?: AbortSignal) =>
+  resourcesApi.subscriptions(page.value, query.value, signal);
+const { data, loading, error, reload } = useResource(loadSubscriptions);
+watch(data, (result) => {
+  for (const item of result?.items ?? []) issuedProfileIds.add(item.profile_id);
+}, { flush: 'sync' });
 const {
   data: pending,
   loading: profilesLoading,
@@ -80,12 +82,13 @@ const rows = computed<PoolRow[]>(() => {
 });
 const issuingProfileId = ref('');
 
-async function loadPendingProfiles(): Promise<AccessProfile[]> {
-  const first = await resourcesApi.accessProfiles(1, 100);
+async function loadPendingProfiles(signal?: AbortSignal): Promise<AccessProfile[]> {
+  const first = await resourcesApi.accessProfiles(1, 100, signal);
   const profiles = new Map(first.items.map((profile) => [profile.id, profile]));
   const pageCount = Math.ceil(first.total / Math.max(1, first.page_size));
   for (let current = 2; current <= pageCount; current += 1) {
-    const result = await resourcesApi.accessProfiles(current, first.page_size);
+    signal?.throwIfAborted();
+    const result = await resourcesApi.accessProfiles(current, first.page_size, signal);
     for (const profile of result.items) profiles.set(profile.id, profile);
   }
   return [...profiles.values()].filter((profile) => !profile.subscription_id);
@@ -150,7 +153,13 @@ const dangerOpen = ref(false);
 const dangerBusy = ref(false);
 const dangerErrorMessage = ref('');
 const actionError = ref('');
-const deleted = ref<{ name: string; operationId: string; issued: boolean } | null>(null);
+const deleted = ref<{
+  name: string;
+  operationId: string;
+  issued: boolean;
+  unconfirmedNodes: number;
+} | null>(null);
+const hasUnconfirmedNodes = computed(() => (deleted.value?.unconfirmedNodes ?? 0) > 0);
 const linkTarget = ref<Subscription | null>(null);
 
 function openLinks(item: Subscription) {
@@ -162,6 +171,22 @@ const expandedRows = ref<string[]>([]);
 const tokenResults = ref<Record<string, PageResult<SubscriptionToken>>>({});
 const tokenPages = ref<Record<string, number>>({});
 const tokenLoading = ref<Record<string, boolean>>({});
+
+useVisibleRefresh(
+  (signal) => Promise.all([loadSubscriptions(signal), loadPendingProfiles(signal)]),
+  ([issued, profiles]) => {
+    data.value = issued;
+    pending.value = profiles;
+    error.value = '';
+    profilesError.value = '';
+    void clampPoolPage();
+  },
+  () => Boolean(
+    poolLoading.value || busyAction.value || issuingProfileId.value ||
+    editorOpen.value || configurationOpen.value || linkTarget.value || delivery.value ||
+    dangerOpen.value || dangerBusy.value || Object.values(tokenLoading.value).some(Boolean),
+  ),
+);
 const tokenColumns = [
   { title: 'Token', key: 'token_epoch', dataIndex: 'token_epoch' },
   { title: '状态', key: 'status', dataIndex: 'status' },
@@ -274,7 +299,12 @@ async function deletePoolEntry(row: PoolRow) {
     : { profileId: row.profile.id };
   try {
     const result = await resourcesApi.deletePoolEntry(target, crypto.randomUUID());
-    deleted.value = { name: row.name, operationId: result.operation_id, issued: result.link_revoked };
+    deleted.value = {
+      name: row.name,
+      operationId: result.operation_id,
+      issued: result.link_revoked,
+      unconfirmedNodes: result.unconfirmed_nodes ?? 0,
+    };
     expandedRows.value = expandedRows.value.filter((id) => id !== row.id);
     if (row.subscription) {
       delete tokenResults.value[row.subscription.id];
@@ -386,9 +416,18 @@ function closeDanger() {
         </span>
       </div>
       <Alert v-if="actionError" class="mb-4" type="error" show-icon :message="actionError" role="alert" />
-      <Alert v-if="deleted" class="mb-4" type="success" show-icon role="status">
+      <Alert
+        v-if="deleted"
+        class="mb-4"
+        :type="hasUnconfirmedNodes ? 'warning' : 'success'"
+        show-icon
+        :role="hasUnconfirmedNodes ? 'alert' : 'status'"
+      >
         <template #message>
-          已从订阅池删除「{{ deleted.name }}」。{{ deleted.issued ? '订阅链接已失效。' : '' }}
+          已从订阅池删除「{{ deleted.name }}」。{{ deleted.issued ? '订阅链接已失效。' : '未签发订阅链接。' }}
+          <template v-if="hasUnconfirmedNodes">
+            仍有 {{ deleted.unconfirmedNodes }} 个节点未确认旧凭据失效，已导入的客户端可能仍可连接。
+          </template>
           <RouterLink :to="`/operations/${deleted.operationId}`">查看清理进度</RouterLink>
         </template>
       </Alert>

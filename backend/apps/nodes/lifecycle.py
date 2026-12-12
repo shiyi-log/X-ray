@@ -808,6 +808,36 @@ class NodeLifecycle:
             raise DomainError("NODE_NOT_PROVISIONED", "节点尚无云实例", status_code=409)
         claim = claim_operation(operation_id, worker_id=self.worker_id)
         operation = assert_current(claim)
+        try:
+            result = self._check_isolation(node, operation, claim)
+        except Exception:
+            # 读回或探测异常时只记录未确认，不重发变更，也不保存原始异常。
+            result = IsolationResult(False, {"error_code": "ISOLATION_EXECUTION_FAILED"})
+        confirmed, evidence = result.confirmed, result.evidence
+        with transaction.atomic():
+            # 先校验当前租约，避免旧执行者覆盖接管后的任务和节点状态。
+            self._finish(
+                claim,
+                status="SUCCEEDED" if confirmed else "PARTIALLY_SUCCEEDED",
+                result={"isolation_confirmed": confirmed, "evidence": evidence},
+                error_code="" if confirmed else "ISOLATION_UNCONFIRMED",
+            )
+            ManagedNode.objects.filter(pk=node.pk).update(
+                security_state="QUARANTINED" if confirmed else "ISOLATION_UNCONFIRMED",
+                updated_at=timezone.now(),
+            )
+            self._record_step(
+                operation,
+                name="security.quarantine",
+                status="SUCCEEDED" if confirmed else "UNCONFIRMED",
+                evidence=evidence,
+                external_request_id=evidence.get("firewall_request_id") or "",
+            )
+        return result
+
+    def _check_isolation(
+        self, node: ManagedNode, operation: Operation, claim: Claim
+    ) -> IsolationResult:
         provider = self.provider_for(node, DatabaseWriteAuthorizer(claim))
         resource = ResourceRef(self._account_ref(node), node.region, node.external_id)
         permit = self._permit(
@@ -837,23 +867,6 @@ class NodeLifecycle:
             "firewall_safe": firewall_safe,
             "data_plane": probe,
         }
-        ManagedNode.objects.filter(pk=node.pk).update(
-            security_state="QUARANTINED" if confirmed else "ISOLATION_UNCONFIRMED",
-            updated_at=timezone.now(),
-        )
-        self._record_step(
-            operation,
-            name="security.quarantine",
-            status="SUCCEEDED" if confirmed else "UNCONFIRMED",
-            evidence=evidence,
-            external_request_id=mutation.request_id or "",
-        )
-        self._finish(
-            claim,
-            status="SUCCEEDED" if confirmed else "PARTIALLY_SUCCEEDED",
-            result={"isolation_confirmed": confirmed, "evidence": evidence},
-            error_code="" if confirmed else "ISOLATION_UNCONFIRMED",
-        )
         return IsolationResult(confirmed, evidence)
 
     def _delete_instance(

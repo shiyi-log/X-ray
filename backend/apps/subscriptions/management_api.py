@@ -210,6 +210,9 @@ def remove_pool_entry(request, *, subscription_id=None, profile_id=None):
             "target_type": operation.target_type,
             "target_id": str(operation.target_id),
             "link_revoked": subscription_id is not None,
+            "unconfirmed_nodes": operation.revocation_nodes.filter(
+                status="REVOCATION_UNCONFIRMED"
+            ).count(),
         }
 
     accepted = mutation(request, scope, {}, remove)

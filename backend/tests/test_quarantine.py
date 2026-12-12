@@ -140,3 +140,51 @@ def test_global_restore_barrier_blocks_reopening_an_open_node(admin, prepared_no
     with pytest.raises(DomainError) as caught:
         lifecycle.dispatch("start", node.pk, operation_id=operation.pk)
     assert caught.value.code == "RESTORE_REQUIRED"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("lease_lost", [False, True])
+def test_quarantine_read_error_does_not_leave_refresh_blocked_or_overwrite_new_owner(
+    admin, prepared_node, lease_lost
+):
+    from django.db.models import F
+
+    from apps.nodes.tasks import _node_has_inflight_operation
+    from apps.operations.models import Operation
+
+    node, create_operation = prepared_node
+    lifecycle, holder = make_lifecycle(node)
+    lifecycle.create(node.pk, operation_id=create_operation.pk)
+    operation = prepare_quarantine(admin, node, create_operation)
+    node.refresh_from_db()
+    original = node.security_state
+
+    def read_error(_resource):
+        if lease_lost:
+            Operation.objects.filter(pk=operation.pk).update(
+                lease_fence=F("lease_fence") + 1, lease_owner="other-worker"
+            )
+        raise RuntimeError("模拟读回异常")
+
+    holder["provider"].get_firewall = read_error
+    if lease_lost:
+        with pytest.raises(DomainError) as caught:
+            lifecycle.quarantine(node.pk, operation_id=operation.pk)
+        assert caught.value.code == "STALE_OPERATION_FENCE"
+        operation.refresh_from_db()
+        node.refresh_from_db()
+        assert operation.status == "RUNNING" and operation.lease_owner == "other-worker"
+        assert node.security_state == original
+        assert not operation.steps.filter(name="security.quarantine").exists()
+        return
+
+    result = lifecycle.quarantine(node.pk, operation_id=operation.pk)
+    operation.refresh_from_db()
+    node.refresh_from_db()
+    assert result.confirmed is False
+    assert operation.status == "PARTIALLY_SUCCEEDED"
+    assert operation.error_code == "ISOLATION_UNCONFIRMED"
+    assert node.security_state == "ISOLATION_UNCONFIRMED"
+    assert not operation.lease_owner and operation.lease_expires_at is None
+    assert not _node_has_inflight_operation(node.pk)
+    assert "模拟读回异常" not in str(operation.result)

@@ -47,6 +47,19 @@ const noCredentialsToRemove = computed(
   () => data.value?.status === 'SUCCEEDED' && revocationStates.value.length === 0,
 );
 
+function revocationError(code?: string) {
+  switch (code) {
+    case 'REVOCATION_PROBE_UNCONFIRMED':
+      return '撤销证据不完整，请核对节点配置版本和运行状态。';
+    case 'REVOCATION_POSITIVE_CONTROL_UNAVAILABLE':
+      return '缺少同协议的对照凭据，暂时无法验证旧凭据是否失效。';
+    case 'REVOCATION_PROTOCOL_UNSUPPORTED':
+      return '当前协议不支持自动验证，请人工核对节点访问权限。';
+    default:
+      return code || '-';
+  }
+}
+
 async function cancel() {
   await resourcesApi.cancelOperation(id.value);
   await reload();
@@ -99,7 +112,7 @@ async function retry() {
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'node_id'">{{ record.node_id }}</template>
                 <StatusBadge v-else-if="column.key === 'status'" :value="String(record.status)" />
-                <template v-else-if="column.key === 'last_error_code'">{{ record.last_error_code || '-' }}</template>
+                <template v-else-if="column.key === 'last_error_code'">{{ revocationError(record.last_error_code) }}</template>
               </template>
             </Table>
           </Space>

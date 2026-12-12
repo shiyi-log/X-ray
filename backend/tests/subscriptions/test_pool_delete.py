@@ -110,7 +110,8 @@ def test_pool_delete_honors_node_preflight_and_rolls_back(pool_client, monkeypat
     profile = AccessProfile.objects.create(name="blocked-revocation")
     issued = TokenService.issue(profile.pk)
 
-    def unavailable(target):
+    def unavailable(target, *, pool_delete):
+        assert pool_delete
         assert target.pk == profile.pk
         raise DomainError("REVOCATION_UNCONFIRMED", "节点状态未确认", status_code=409)
 
@@ -146,3 +147,102 @@ def test_deleted_name_can_be_reused_without_reactivating_old_subscription(pool_c
     assert old.name == "reuse" and old.status == "REVOKING"
     with pytest.raises(TokenGone):
         TokenService.resolve(issued.raw_token)
+
+
+@pytest.mark.parametrize(
+    ("condition", "reason"),
+    [
+        ("unsupported", "REVOCATION_PROTOCOL_UNSUPPORTED"),
+        ("mismatch", "REVOCATION_PROBE_UNCONFIRMED"),
+        ("missing_control", "REVOCATION_POSITIVE_CONTROL_UNAVAILABLE"),
+    ],
+)
+def test_pool_delete_revokes_link_and_reports_unconfirmed_nodes(
+    pool_client, admin, ready_node, condition, reason
+):
+    from apps.nodes.models import NodeProtocol
+    from apps.operations.services import OperationService
+    from apps.subscriptions.credentials import CredentialService
+    from apps.subscriptions.revocation import RevocationService
+
+    profile = AccessProfile.objects.create(name="pending-cleanup")
+    issued = TokenService.issue(profile.pk)
+    protocol = NodeProtocol.objects.create(
+        node=ready_node, protocol="vless" if condition == "unsupported" else "shadowsocks",
+        port=8388, credential_scope="profile",
+    )
+    credential = CredentialService.rotate(
+        ready_node.pk, profile_ids=[profile.pk], protocol_ids=[protocol.pk]
+    )[0]
+    ready_node.refresh_from_db()
+    if condition != "mismatch":
+        ready_node.applied_generation = ready_node.desired_generation
+    ready_node.health_state = "UNKNOWN"
+    ready_node.save(update_fields=["applied_generation", "health_state"])
+    url = f"/api/v1/subscriptions/{issued.subscription_id}/"
+    key = str(uuid4())
+    response = pool_client.delete(url, HTTP_IDEMPOTENCY_KEY=key)
+    assert response.status_code == 202
+    data = response.json()
+    assert data["link_revoked"] is True and data["unconfirmed_nodes"] == 1
+    assert pool_client.delete(url, HTTP_IDEMPOTENCY_KEY=key).json() == data
+    assert pool_client.get("/api/v1/subscriptions/?in_pool=true").json()["total"] == 0
+    with pytest.raises(TokenGone):
+        TokenService.resolve(issued.raw_token)
+    operation = Operation.objects.get(pk=data["operation_id"])
+    assert not operation.can_cancel
+    assert operation.revocation_nodes.get().last_error_code == reason
+    assert OutboxEvent.objects.filter(operation=operation).count() == 1
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("预检不满足时不能操作或隔离共享节点")
+
+    worker = RevocationService(
+        executor_factory=unexpected, lifecycle_factory=unexpected, invalidate_node=unexpected,
+    )
+    for attempt in range(2):
+        if attempt:
+            OperationService.retry(operation.pk, admin=admin)
+        result = worker.run(operation.pk)
+        assert result.status == "PARTIALLY_SUCCEEDED"
+        state = result.revocation_nodes.get()
+        assert state.status == "REVOCATION_UNCONFIRMED"
+        assert state.last_error_code == reason
+        assert not Operation.objects.filter(kind="node.quarantine").exists()
+        profile.refresh_from_db()
+        ready_node.refresh_from_db()
+        credential.refresh_from_db()
+        assert profile.publishing_frozen and profile.status == "REVOKING"
+        assert ready_node.security_state == "OPEN"
+        assert credential.revoked_at is None
+
+
+def test_overview_pool_count_includes_pending_and_excludes_removed_history(pool_client):
+    def check(expected, historical):
+        counts = pool_client.get("/api/v1/overview").json()["counts"]
+        active = pool_client.get("/api/v1/access-profiles/?in_pool=true").json()
+        assert counts["subscriptions"] == historical
+        assert counts["subscription_pool"] == active["total"] == expected
+
+    for index in range(7):
+        profile = AccessProfile.objects.create(name=f"history-{index}")
+        issued = TokenService.issue(profile.pk)
+        if index < 6:
+            response = pool_client.delete(
+                f"/api/v1/subscriptions/{issued.subscription_id}/",
+                HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+            )
+            assert response.status_code == 202
+    check(1, 7)
+    pending = AccessProfile.objects.create(name="pending")
+    check(2, 7)
+    assert pool_client.delete(
+        f"/api/v1/access-profiles/{pending.pk}/", HTTP_IDEMPOTENCY_KEY=str(uuid4())
+    ).status_code == 202
+    check(1, 7)
+    assert pool_client.delete(
+        f"/api/v1/subscriptions/{issued.subscription_id}/", HTTP_IDEMPOTENCY_KEY=str(uuid4())
+    ).status_code == 202
+    check(0, 7)
+    AccessProfile.objects.create(name=profile.name)
+    check(1, 7)

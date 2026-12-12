@@ -35,10 +35,97 @@ describe('subscription sensitive actions and link entry', () => {
   beforeEach(() => resetCsrfToken());
   afterEach(() => vi.unstubAllGlobals());
 
+  it('翻页时中止已签发和待签发的后台请求，迟到快照不能覆盖新页', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const late = Promise.withResolvers<void>();
+    const signals: Array<AbortSignal | null | undefined> = [];
+    const reads: number[] = [];
+    let defer = false;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://example.test');
+      const current = Number(url.searchParams.get('page'));
+      const pending = url.pathname === '/api/v1/access-profiles/';
+      if (!pending) reads.push(current);
+      if (defer) {
+        signals.push(init?.signal);
+        await late.promise;
+      }
+      if (pending) return response(page([]));
+      return response({
+        page: current, total: 2, page_size: 1,
+        items: [{ ...subscription, profile_name: `phone-${current}` }],
+      });
+    }));
+    const wrapper = mountList();
+    try {
+      await flushPromises();
+      defer = true;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(signals).toHaveLength(2);
+      defer = false;
+      await wrapper.get('.ant-pagination-item-2').trigger('click');
+      await flushPromises();
+      expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
+      late.resolve();
+      await flushPromises();
+      expect(wrapper.get('table').text()).toContain('phone-2');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(reads).toEqual([1, 1, 2, 2]);
+    } finally {
+      late.resolve();
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('切回可见页面刷新池内两类记录，保留搜索词，弹窗中暂停轮询', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const queries: string[] = [];
+    let profileReads = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'https://example.test');
+      if (url.pathname === '/api/v1/access-profiles/') {
+        profileReads += 1;
+        return response(page(profileReads > 1 ? [{ ...profile, name: 'phone-pending' }] : []));
+      }
+      queries.push(url.searchParams.get('q') || '');
+      return response(page([{ ...subscription, profile_name: `phone-${queries.length}` }]));
+    }));
+    const wrapper = mountList();
+    try {
+      await flushPromises();
+      await wrapper.get('input[aria-label="搜索订阅名称"]').setValue('phone');
+      await wrapper.get('.ant-input-search-button').trigger('click');
+      await flushPromises();
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(queries).toEqual(['', 'phone']);
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(queries).toEqual(['', 'phone', 'phone']);
+      expect(profileReads).toBe(2);
+      expect(wrapper.get('table').text()).toContain('phone-3');
+      expect(wrapper.get('table').text()).toContain('phone-pending');
+      await button(wrapper, '订阅链接').trigger('click');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(queries).toHaveLength(3);
+      expect(profileReads).toBe(2);
+    } finally {
+      wrapper.unmount();
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
-    ['phone', '/api/v1/subscriptions/subscription-1/'],
-    ['tablet', '/api/v1/access-profiles/profile-2/'],
-  ])('单击删除 %s，直接提交一次并刷新订阅池', async (name, url) => {
+    ['phone', '/api/v1/subscriptions/subscription-1/', 0],
+    ['tablet', '/api/v1/access-profiles/profile-2/', undefined],
+    ['phone', '/api/v1/subscriptions/subscription-1/', 2],
+    ['tablet', '/api/v1/access-profiles/profile-2/', 1],
+  ] as const)('单击删除 %s，直接提交一次并按 %s 返回的未确认节点数 %s 提示', async (name, url, unconfirmed) => {
     const requests: string[] = [];
     let removed = false;
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,7 +138,10 @@ describe('subscription sensitive actions and link entry', () => {
         expect(new Headers(init?.headers).has('X-CSRFToken')).toBe(true);
         expect(init?.body).toBeUndefined();
         removed = true;
-        return response({ operation_id: 'op-1', status: 'PENDING', link_revoked: name === 'phone' }, 202);
+        return response({
+          operation_id: 'op-1', status: 'PENDING', link_revoked: name === 'phone',
+          unconfirmed_nodes: unconfirmed,
+        }, 202);
       }
       expect(path.searchParams.get('in_pool')).toBe('true');
       if (path.pathname === '/api/v1/access-profiles/') {
@@ -71,7 +161,16 @@ describe('subscription sensitive actions and link entry', () => {
       expect(wrapper.get('table').text()).toContain(name === 'phone' ? 'tablet' : 'phone');
       expect(wrapper.text()).toContain('共 1 条记录');
       expect(wrapper.text().includes('订阅链接已失效')).toBe(name === 'phone');
-      expect(wrapper.get('a[href="/operations/op-1"]').text()).toContain('查看');
+      const notice = wrapper.get(unconfirmed ? '.ant-alert-warning[role="alert"]' : '.ant-alert-success[role="status"]');
+      expect(notice.text()).toContain(`已从订阅池删除「${name}」`);
+      expect(notice.get('a[href="/operations/op-1"]').text()).toContain('查看清理进度');
+      if (unconfirmed) {
+        expect(notice.text()).toContain(`${unconfirmed} 个节点`);
+        expect(notice.text()).toContain('已导入的客户端可能仍可连接');
+        if (name === 'tablet') expect(notice.text()).toContain('未签发订阅链接');
+      } else {
+        expect(notice.text()).not.toContain('仍可连接');
+      }
     } finally { wrapper.unmount(); }
   });
 

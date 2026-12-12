@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shlex
 import time
+from itertools import groupby
 from pathlib import Path
 from uuid import uuid4
 
@@ -22,41 +23,58 @@ SUPPORTED_REVOCATION = {
 }
 
 
+class LocalPreflightError(DomainError):
+    """尚未连接节点，本地复查已经无法确认撤销条件。"""
+
+
 def _unconfirmed(code="REVOCATION_PROBE_UNCONFIRMED"):
     return DomainError(code, "撤回探测未获得完整可信证据", status_code=409)
 
 
-def validate_request_profile(profile):
+def node_preflight_error(node, credentials, *, pool_delete: bool) -> str:
+    """只判断本地可验证的清理条件。未知异常仍应中断操作。"""
+    for credential in credentials:
+        try:
+            RevocationExecutor._credential(credential)
+        except DomainError as exc:
+            if exc.code == "REVOCATION_PROTOCOL_UNSUPPORTED":
+                return exc.code
+            raise
+    if not credentials or node.desired_generation != node.applied_generation:
+        return "REVOCATION_PROBE_UNCONFIRMED"
+    refs = {credential.pk for credential in credentials}
+    controls = {
+        credential.protocol_id
+        for credential in access.active_node_credentials(node, excluded_credential_refs=refs)
+        if credential.applied_generation == node.applied_generation
+    }
+    if any(credential.protocol_id not in controls for credential in credentials):
+        return "REVOCATION_POSITIVE_CONTROL_UNAVAILABLE"
+    if pool_delete and (
+        node.security_state != "OPEN" or node.desired_state != "PRESENT"
+        or node.provisioning_state != "READY" or node.health_state != "HEALTHY"
+        or node.raw_cloud_state.casefold() != "running" or node.observation_error
+    ):
+        return "REVOCATION_PROBE_UNCONFIRMED"
+    return ""
+
+
+def validate_request_profile(profile, *, pool_delete=False):
     credentials = (
         NodeCredential.objects.select_for_update(of=("self",))
         .filter(profile=profile, revoked_at__isnull=True)
         .select_related("node", "protocol")
         .order_by("node_id", "pk")
     )
-    nodes = {}
-    credential_refs = {}
-    required_protocols = {}
-    for credential in credentials:
-        RevocationExecutor._credential(credential)
-        nodes[credential.node_id] = credential.node
-        credential_refs.setdefault(credential.node_id, set()).add(credential.pk)
-        required_protocols.setdefault(credential.node_id, set()).add(
-            credential.protocol_id
-        )
-
-    for node_id, protocol_ids in required_protocols.items():
-        node = nodes[node_id]
-        if node.desired_generation != node.applied_generation:
-            raise _unconfirmed()
-        controls = {
-            credential.protocol_id
-            for credential in access.active_node_credentials(
-                node, excluded_credential_refs=credential_refs[node_id]
-            )
-            if credential.applied_generation == node.applied_generation
-        }
-        if not protocol_ids.issubset(controls):
-            raise _unconfirmed("REVOCATION_POSITIVE_CONTROL_UNAVAILABLE")
+    blocked = {}
+    for node_id, group in groupby(credentials, key=lambda row: row.node_id):
+        items = list(group)
+        reason = node_preflight_error(items[0].node, items, pool_delete=pool_delete)
+        if reason:
+            if not pool_delete:
+                raise _unconfirmed(reason)
+            blocked[node_id] = reason
+    return blocked
 
 
 class RevocationExecutor(NodeExecutor):
@@ -117,8 +135,7 @@ class RevocationExecutor(NodeExecutor):
         except Exception:
             raise _unconfirmed() from None
 
-    def capture_probe_sessions(self, node_id, *, credential_refs, operation_id):
-        from apps.nodes.bootstrap_runtime import _ssh_transport
+    def _capture_inputs(self, node_id, credential_refs, operation_id):
         from apps.nodes.models import ManagedNode
 
         node = ManagedNode.objects.get(pk=node_id)
@@ -142,6 +159,19 @@ class RevocationExecutor(NodeExecutor):
                 controls[str(credential.protocol_id)] = self._credential(credential)
         if any(item["protocol_id"] not in controls for item in removed):
             raise _unconfirmed("REVOCATION_POSITIVE_CONTROL_UNAVAILABLE")
+        return node, removed, controls
+
+    def capture_probe_sessions(self, node_id, *, credential_refs, operation_id):
+        from apps.nodes.bootstrap_runtime import _ssh_transport
+
+        try:
+            node, removed, controls = self._capture_inputs(node_id, credential_refs, operation_id)
+        except DomainError as exc:
+            raise LocalPreflightError(exc.code, exc.message, status_code=exc.status_code) from None
+        except Exception:
+            raise LocalPreflightError(
+                "REVOCATION_PROBE_UNCONFIRMED", "无法核实节点撤销条件"
+            ) from None
         self.scope = (node.pk, operation_id)
         self.sessions = {item["credential_ref"]: str(uuid4()) for item in removed}
         self.controls = {item["credential_ref"] for item in controls.values()}
