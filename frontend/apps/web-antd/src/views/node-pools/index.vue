@@ -46,12 +46,7 @@ const templates = computed(() => new Map<string, NodePoolCreationTemplate>(
 const accountNames = computed(() => new Map(
   accountsResource.data.value?.items.map((item) => [item.id, item.name]),
 ));
-const allocations = computed<readonly NodePoolAllocation[]>(() => {
-  const current = pool.value;
-  if (!current) return [];
-  if (current.allocations?.length) return current.allocations;
-  return [{ region: current.region, quota: current.quota, used: current.used }];
-});
+const allocations = computed(() => poolAllocations(pool.value));
 const rows = computed(() => allocations.value.filter(
   (item) => allocations.value.length <= 1
     || item.quota > 0 || (item.used ?? 0) > 0 || templates.value.has(item.region),
@@ -71,6 +66,12 @@ const draftQuota = shallowRef<number | undefined>(1);
 const saving = shallowRef(false);
 const dialogError = shallowRef('');
 const permissionError = shallowRef('');
+
+function poolAllocations(current: NodePool | null): readonly NodePoolAllocation[] {
+  if (!current) return [];
+  if (current.allocations?.length) return current.allocations;
+  return [{ region: current.region, quota: current.quota, used: current.used }];
+}
 
 async function loadInstances(): Promise<ManagedNode[]> {
   const first = await resourcesApi.nodes(1, 100);
@@ -116,8 +117,8 @@ function updateDraftQuota(value: unknown) {
   draftQuota.value = typeof value === 'number' ? value : undefined;
 }
 
-function canRemove(allocation: NodePoolAllocation) {
-  return allocations.value.length > 1 && (allocation.used ?? 0) === 0;
+function canRemove(allocation: NodePoolAllocation, count = allocations.value.length) {
+  return count > 1 && (allocation.used ?? 0) === 0;
 }
 
 function showSavedPool(saved: NodePool) {
@@ -127,38 +128,53 @@ function showSavedPool(saved: NodePool) {
 async function saveRegion() {
   const region = draftRegion.value;
   const quota = draftQuota.value;
-  if (!region || quota === undefined || !Number.isInteger(quota) || quota < 0) {
-    dialogError.value = '请选择地区，并填写非负整数目标台数。';
+  const minimum = editing.value === 'new' ? 1 : 0;
+  if (!region || quota === undefined || !Number.isInteger(quota) || quota < minimum) {
+    dialogError.value = `请选择地区，目标台数必须为大于等于 ${minimum} 的整数。`;
     return;
   }
 
-  const existing = allocations.value.some((item) => item.region === region);
-  const next = allocations.value.map((item) => ({
-    region: item.region,
-    quota: item.region === region ? quota : item.quota,
-  }));
-  if (!existing) next.push({ region, quota });
-
-  if (await saveAllocations(next)) editing.value = null;
+  if (await saveRegionChange(region, quota)) editing.value = null;
 }
 
 async function removeRegion() {
   const allocation = removing.value;
   if (!allocation || !canRemove(allocation)) return;
-  const remaining = allocations.value
-    .filter((item) => item.region !== allocation.region)
-    .map(({ region, quota }) => ({ region, quota }));
-  if (await saveAllocations(remaining)) removing.value = null;
+  if (await saveRegionChange(allocation.region)) removing.value = null;
 }
 
-async function saveAllocations(next: { region: string; quota: number }[]) {
+async function saveRegionChange(region: string, quota?: number) {
   if (saving.value) return false;
+  const previousPoolId = pool.value?.id;
+  const previous = allocations.value.find((item) => item.region === region);
   saving.value = true;
   dialogError.value = '';
   try {
-    const id = pool.value?.id;
-    showSavedPool(id
-      ? await resourcesApi.updateNodePool(id, { allocations: next })
+    const latest = (await resourcesApi.nodePools()).items[0] ?? null;
+    const latestAllocations = poolAllocations(latest);
+    const current = latestAllocations.find((item) => item.region === region);
+    if (
+      latest?.id !== previousPoolId || current?.quota !== previous?.quota
+      || (current?.used ?? 0) !== (previous?.used ?? 0)
+    ) {
+      dialogError.value = '地区配置或使用情况已变化，请关闭弹窗并刷新地址池后再试。';
+      return false;
+    }
+    if (quota === undefined && (!current || !canRemove(current, latestAllocations.length))) {
+      dialogError.value = '至少保留一个地区，且只能移除没有占用节点的地区。';
+      return false;
+    }
+
+    const next = latestAllocations
+      .filter((item) => quota !== undefined || item.region !== region)
+      .map((item) => ({
+        region: item.region,
+        quota: item.region === region ? quota ?? item.quota : item.quota,
+      }));
+    if (quota !== undefined && !current) next.push({ region, quota });
+
+    showSavedPool(latest
+      ? await resourcesApi.updateNodePool(latest.id, { allocations: next })
       : await resourcesApi.createNodePool({ allocations: next }));
     return true;
   } catch (caught) {
@@ -311,7 +327,7 @@ async function updatePermission(checked: unknown) {
         <div v-else-if="editing">{{ regionLabel(editing.region) }}</div>
         <div>
           <div class="mb-2">目标台数</div>
-          <InputNumber :value="draftQuota" aria-label="地区目标台数" :min="0" :precision="0" class="w-full" @update:value="updateDraftQuota" />
+          <InputNumber :value="draftQuota" aria-label="地区目标台数" :min="editing === 'new' ? 1 : 0" :precision="0" class="w-full" @update:value="updateDraftQuota" />
         </div>
         <Alert
           v-if="editing && editing !== 'new' && draftQuota !== undefined && draftQuota < (editing.used ?? 0)"
