@@ -170,10 +170,6 @@ def setup_totp(request, challenge_id: str) -> dict:
             raise DomainError("AUTH_REQUIRED", "需要登录", status_code=401)
         if admin.totp_secret_envelope:
             raise DomainError("TOTP_ALREADY_CONFIGURED", "验证器已绑定", status_code=409)
-        if not recent_step_up_valid(request):
-            raise DomainError(
-                "STEP_UP_REQUIRED", "请重新验证身份", status_code=403, retryable=True
-            )
         challenge = MFAChallenge.objects.create(
             admin=admin,
             kind="totp_setup",
@@ -480,14 +476,6 @@ def revoke_all(admin: SuperAdmin) -> None:
     MFAChallenge.objects.filter(admin=admin, used_at__isnull=True).update(used_at=now)
 
 
-def recent_step_up_valid(request) -> bool:
-    value = request.session.get("recent_auth_until")
-    try:
-        return bool(value and timezone.now() < datetime.fromisoformat(value))
-    except (TypeError, ValueError):
-        return False
-
-
 def record_step_up(request, admin: SuperAdmin) -> datetime:
     now = timezone.now()
     until = now + timedelta(seconds=settings.AUTH_STEP_UP_SECONDS)
@@ -541,24 +529,4 @@ def require_admin(view: Callable):
             )
         request.xray_admin = admin
         return view(request, *args, **kwargs)
-    return wrapped
-
-
-def require_recent_step_up(view: Callable):
-    @wraps(view)
-    @require_admin
-    def wrapped(request, *args, **kwargs):
-        if not recent_step_up_valid(request):
-            return JsonResponse(
-                {
-                    "code": "STEP_UP_REQUIRED",
-                    "message": "请重新验证身份",
-                    "retryable": True,
-                    "operation_id": None,
-                    "details": {},
-                },
-                status=403,
-            )
-        return view(request, *args, **kwargs)
-
     return wrapped

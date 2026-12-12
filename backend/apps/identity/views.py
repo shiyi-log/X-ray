@@ -30,7 +30,6 @@ from .services import (
     local_one_click_login_enabled,
     password_login,
     require_admin,
-    require_recent_step_up,
     revoke_all,
     session_status,
     setup_totp,
@@ -193,7 +192,7 @@ def step_up(request):
 @csrf_protect
 @require_POST
 @_run
-@require_recent_step_up
+@require_admin
 def change_password(request):
     payload = _json(request)
     admin = request.xray_admin

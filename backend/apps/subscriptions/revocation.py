@@ -93,67 +93,109 @@ class RevocationService:
                 profile_id=profile_id
             )
             profile = AccessProfile.objects.select_for_update().get(pk=profile_id)
-            if profile.status != "ACTIVE":
-                raise DomainError(
-                    "PROFILE_NOT_ACTIVE", "访问身份不是活动状态", status_code=409
-                )
-            if test_only_skip_runtime_preflight:
-                if getattr(settings, "XRAY_ENV", "") != "test":
-                    raise DomainError(
-                        "TEST_ONLY_REVOCATION_BYPASS",
-                        "仅测试环境可跳过撤回能力检查",
-                        status_code=403,
-                    )
-            else:
-                from .revocation_runtime import validate_request_profile
-
-                validate_request_profile(profile)
-            operation = OperationService.submit(
-                kind="subscription.revoke",
-                target_id=profile_id,
-                params=params,
-                key=key,
-                preview_id=preview_id,
-                admin=admin,
-                target_type="access_profile",
+            return RevocationService._enqueue(
+                profile, subscription, params=params, key=key, preview_id=preview_id,
+                admin=admin, test_only_skip_runtime_preflight=test_only_skip_runtime_preflight,
             )
-            if (
-                operation.preview
-                and operation.preview.snapshot.get("profile_status") != profile.status
-            ):
-                raise DomainError(
-                    "PREVIEW_STALE", "访问身份状态已改变，请重新预览", status_code=409
-                )
 
-            operation.can_cancel = False
-            operation.save(update_fields=["can_cancel", "updated_at"])
+    @staticmethod
+    @transaction.atomic
+    def remove_from_pool(*, subscription_id, profile_id, key: UUID, admin) -> Operation:
+        """按列表中选中的记录类型锁定目标，待签发记录不能误删后来签发的订阅。"""
+        if (subscription_id is None) == (profile_id is None):
+            raise ValueError("请指定唯一的订阅池记录")
+        subscription = None
+        if subscription_id is not None:
+            subscription = Subscription.objects.select_for_update().get(pk=subscription_id)
+            profile_id = subscription.profile_id
+        profile = AccessProfile.objects.select_for_update().get(pk=profile_id)
+        if subscription is None and Subscription.objects.filter(profile=profile).exists():
+            raise DomainError(
+                "PROFILE_ALREADY_ISSUED", "该记录已签发，请刷新订阅池后重试", status_code=409
+            )
+        return RevocationService._enqueue(
+            profile, subscription, key=key, admin=admin, preview_id=None,
+            params={
+                "profile_id": str(profile.pk),
+                "source": "pool_delete",
+                "link_revoked": subscription is not None,
+            },
+        )
+
+    @staticmethod
+    def _enqueue(
+        profile: AccessProfile,
+        subscription: Subscription | None,
+        *,
+        params: dict,
+        key: UUID,
+        preview_id: UUID | None,
+        admin,
+        test_only_skip_runtime_preflight: bool = False,
+    ) -> Operation:
+        """调用方锁定目标并处理请求重放后，在同一事务内冻结访问、安排凭据清理。"""
+        if profile.status != "ACTIVE":
+            raise DomainError(
+                "PROFILE_NOT_ACTIVE", "访问身份不是活动状态", status_code=409
+            )
+        if test_only_skip_runtime_preflight:
+            if getattr(settings, "XRAY_ENV", "") != "test":
+                raise DomainError(
+                    "TEST_ONLY_REVOCATION_BYPASS",
+                    "仅测试环境可跳过撤回能力检查",
+                    status_code=403,
+                )
+        else:
+            from .revocation_runtime import validate_request_profile
+
+            validate_request_profile(profile)
+        operation = OperationService.submit(
+            kind="subscription.revoke",
+            target_id=profile.pk,
+            params=params,
+            key=key,
+            preview_id=preview_id,
+            admin=admin,
+            target_type="access_profile",
+        )
+        if (
+            operation.preview
+            and operation.preview.snapshot.get("profile_status") != profile.status
+        ):
+            raise DomainError(
+                "PREVIEW_STALE", "访问身份状态已改变，请重新预览", status_code=409
+            )
+
+        operation.can_cancel = False
+        operation.save(update_fields=["can_cancel", "updated_at"])
+        if subscription is not None:
             TokenService.disable(subscription.pk)
-            profile.status = "REVOKING"
-            profile.publishing_frozen = True
-            profile.save(update_fields=["status", "publishing_frozen", "updated_at"])
-            if subscription.current_revision_id:
-                SubscriptionRevision.objects.filter(
-                    pk=subscription.current_revision_id, usable=True
-                ).update(usable=False, invalidated_at=timezone.now())
+        profile.status = "REVOKING"
+        profile.publishing_frozen = True
+        profile.save(update_fields=["status", "publishing_frozen", "updated_at"])
+        if subscription is not None and subscription.current_revision_id:
+            SubscriptionRevision.objects.filter(
+                pk=subscription.current_revision_id, usable=True
+            ).update(usable=False, invalidated_at=timezone.now())
 
-            credentials = list(
-                NodeCredential.objects.select_for_update()
-                .filter(profile=profile, revoked_at__isnull=True)
-                .order_by("node_id", "pk")
+        credentials = list(
+            NodeCredential.objects.select_for_update()
+            .filter(profile=profile, revoked_at__isnull=True)
+            .order_by("node_id", "pk")
+        )
+        by_node: dict[UUID, list[str]] = {}
+        for credential in credentials:
+            by_node.setdefault(credential.node_id, []).append(str(credential.pk))
+        for node_id, credential_refs in by_node.items():
+            RevocationNodeState.objects.create(
+                operation=operation,
+                node_id=node_id,
+                credential_refs=credential_refs,
             )
-            by_node: dict[UUID, list[str]] = {}
-            for credential in credentials:
-                by_node.setdefault(credential.node_id, []).append(str(credential.pk))
-            for node_id, credential_refs in by_node.items():
-                RevocationNodeState.objects.create(
-                    operation=operation,
-                    node_id=node_id,
-                    credential_refs=credential_refs,
-                )
-                ManagedNode.objects.filter(pk=node_id).update(
-                    security_state="REVOKING", updated_at=timezone.now()
-                )
-            return operation
+            ManagedNode.objects.filter(pk=node_id).update(
+                security_state="REVOKING", updated_at=timezone.now()
+            )
+        return operation
 
     @staticmethod
     def _config_without_revoked(node: ManagedNode, revoked_refs: set[UUID]) -> dict:

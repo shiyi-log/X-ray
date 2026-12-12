@@ -29,7 +29,6 @@ def authenticated(db):
             admin_id=str(admin.pk),
             session_version=admin.session_version,
             absolute_expires_at=(timezone.now() + timedelta(hours=1)).isoformat(),
-            recent_auth_until=(timezone.now() + timedelta(minutes=5)).isoformat(),
         )
     )
     session.save()
@@ -169,9 +168,7 @@ def test_create_subscription_is_idempotent_without_recent_identity(authenticated
     path = "/api/v1/subscriptions/"
     payload = {"name": "one-subscription"}
     key = uuid4()
-    session = client.session
-    session.pop("recent_auth_until")
-    session.save()
+    assert not client.session.get("recent_auth_until")
     created = write(client, path, payload, key)
     assert created.status_code == 201
     delivery = created.json()
@@ -185,16 +182,15 @@ def test_create_subscription_is_idempotent_without_recent_identity(authenticated
     assert Subscription.objects.filter(profile__name=payload["name"]).count() == 1
     assert SubscriptionMutation.objects.get(pk=key).result == {"subscription_id": subscription_id}
     rotation = write(client, f"/api/v1/subscriptions/{subscription_id}/rotate/", {})
-    assert rotation.status_code == 403
-    assert rotation.json()["code"] == "STEP_UP_REQUIRED"
+    assert rotation.status_code == 201
+    assert rotation["Cache-Control"] == "no-store"
+    assert rotation.json()["subscription_id"] == subscription_id
 
 
 @pytest.mark.django_db
 def test_first_issue_does_not_require_recent_identity(authenticated):
     client, _admin = authenticated
-    session = client.session
-    session.pop("recent_auth_until")
-    session.save()
+    assert not client.session.get("recent_auth_until")
     profile = AccessProfile.objects.create(name="pending-first-issue")
     response = write(client, f"/api/v1/access-profiles/{profile.pk}/subscription/", {})
     assert response.status_code == 201

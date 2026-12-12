@@ -602,11 +602,11 @@ describe('server management', () => {
     }
   });
 
-  it('explains that start and restart require fresh authentication', async () => {
+  it('启动请求被拒绝时展示服务端错误并停止提交', async () => {
     mockNodes();
-    vi.spyOn(resourcesApi, 'nodeAction').mockRejectedValue(new ApiError(403, {
-      code: 'STEP_UP_REQUIRED',
-      message: '近期身份验证已过期',
+    const action = vi.spyOn(resourcesApi, 'nodeAction').mockRejectedValue(new ApiError(403, {
+      code: 'FORBIDDEN',
+      message: '该服务器不允许启动',
     }));
     const { wrapper } = mountNodes();
 
@@ -614,7 +614,43 @@ describe('server management', () => {
       await flushPromises();
       await wrapper.findAll('button').find((button) => button.text().includes('启动'))!.trigger('click');
       await flushPromises();
-      expect(wrapper.text()).toContain('请在系统设置重新验证身份后再次操作');
+      expect(wrapper.text()).toContain('该服务器不允许启动');
+      expect(action).toHaveBeenCalledExactlyOnceWith('node-1', 'start');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('删除操作冲突后只刷新预览，清空旧确认文本且不会自动重试', async () => {
+    mockNodes();
+    const preview: ActionPreview = {
+      id: 'previous', kind: 'node.delete', target_id: 'node-1',
+      required_phrase: '确认删除服务器', expires_at: new Date(Date.now() + 300_000).toISOString(),
+      snapshot: {},
+    };
+    const createPreview = vi.spyOn(resourcesApi, 'createPreview')
+      .mockResolvedValueOnce(preview)
+      .mockResolvedValueOnce({ ...preview, id: 'updated' });
+    const action = vi.spyOn(resourcesApi, 'nodeAction').mockRejectedValueOnce(
+      new ApiError(409, { code: 'PREVIEW_STALE', message: '原预览已失效' }),
+    );
+    const { wrapper } = mountNodes();
+
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((button) => button.text().includes('删除'))!.trigger('click');
+      await flushPromises();
+      const input = wrapper.get<HTMLInputElement>('[aria-label="确认文本"]');
+      await input.setValue(preview.required_phrase);
+      const submit = wrapper.get('[data-testid="danger-submit"]');
+      await submit.trigger('click');
+      await flushPromises();
+
+      expect(createPreview).toHaveBeenCalledTimes(2);
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(wrapper.text()).toContain('请核对新预览后再次确认');
+      expect(input.element.value).toBe('');
+      expect(submit.attributes('disabled')).toBeDefined();
     } finally {
       wrapper.unmount();
     }

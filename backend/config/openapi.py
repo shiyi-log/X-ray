@@ -71,6 +71,42 @@ def _page_parameters() -> list[dict]:
     ]
 
 
+def _pool_parameters() -> list[dict]:
+    return [
+        *_page_parameters(),
+        {
+            "name": "in_pool",
+            "in": "query",
+            "description": "仅显示访问配置为 ACTIVE 的订阅池记录。默认包含撤销历史。",
+            "schema": {"type": "boolean", "default": False},
+        },
+    ]
+
+
+def _pool_delete(operation_id: str, identifier: str, description: str) -> dict:
+    return {
+        "description": description,
+        **_operation(
+            operation_id,
+            response="SubscriptionRevocationAccepted",
+            status="202",
+            parameters=[
+                _path_parameter(identifier),
+                {
+                    "name": "X-CSRFToken",
+                    "in": "header",
+                    "required": True,
+                    "schema": {"type": "string"},
+                },
+            ],
+            extra_responses={
+                "403": _response("ApiError", "CSRF 校验失败"),
+                "404": _response("ApiError", "订阅池记录不存在"),
+            },
+        ),
+    }
+
+
 def _page_schema(item: str) -> dict:
     return {
         "type": "object",
@@ -155,10 +191,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             },
             "TotpSetupRequest": {
                 "type": "object",
-                "description": (
-                    "An authenticated administrator with fresh step-up may omit challenge_id "
-                    "to begin optional enrollment. An existing password challenge may also be used."
-                ),
+                "description": "已登录管理员可省略 challenge_id 开始绑定，也可使用已有的密码挑战。",
                 "properties": {"challenge_id": {"type": "string", "format": "uuid"}},
             },
             "TotpSetup": {
@@ -440,6 +473,21 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "target_type": {"type": "string"},
                     "target_id": {"type": "string", "format": "uuid"},
                 },
+            },
+            "SubscriptionRevocationAccepted": {
+                "allOf": [
+                    _ref("OperationAccepted"),
+                    {
+                        "type": "object",
+                        "required": ["link_revoked"],
+                        "properties": {
+                            "link_revoked": {
+                                "type": "boolean",
+                                "description": "已签发的链接已失效。待签发记录没有链接，返回 false。",
+                            },
+                        },
+                    },
+                ],
             },
             "ManagedNode": {
                 "type": "object",
@@ -942,7 +990,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 "auth_totp_setup_create",
                 response="TotpSetup",
                 request="TotpSetupRequest",
-                extra_responses={"403": _response("ApiError", "Fresh step-up required")},
+                extra_responses={"403": _response("ApiError", "CSRF 校验失败")},
             )
         },
         "/api/v1/auth/totp/confirm": {
@@ -1002,7 +1050,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 response="CloudAccount",
                 request="DraftCloudCredentialsPatch",
                 parameters=uuid("account_id"),
-                extra_responses={"403": _response("ApiError", "Fresh step-up required")},
+                extra_responses={"403": _response("ApiError", "CSRF 校验失败")},
             )
         },
         "/api/v1/node-pools/": {
@@ -1104,9 +1152,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 "action_previews_create",
                 response="ActionPreview",
                 request="ActionPreviewRequest",
-                extra_responses={
-                    "403": _response("ApiError", "Recent step-up authentication required")
-                },
+                extra_responses={"403": _response("ApiError", "CSRF 校验失败")},
                 status="201",
             )
         },
@@ -1132,7 +1178,11 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             )
         },
         "/api/v1/access-profiles/": {
-            "get": _operation("access_profiles_list", response="PaginatedAccessProfileList"),
+            "get": _operation(
+                "access_profiles_list",
+                response="PaginatedAccessProfileList",
+                parameters=_pool_parameters(),
+            ),
             "post": _operation(
                 "access_profiles_create",
                 response="AccessProfile",
@@ -1151,14 +1201,21 @@ def inject_contract(result: dict, generator, request, public) -> dict:
         "/api/v1/access-profiles/{profile_id}/force-revoke/": {
             "post": _operation(
                 "subscriptions_force_revoke_create",
-                response="GenericObject",
+                response="SubscriptionRevocationAccepted",
                 request="GenericObject",
                 parameters=uuid("profile_id"),
                 status="202",
             )
         },
         "/api/v1/subscriptions/": {
-            "get": _operation("subscriptions_list", response="PaginatedSubscriptionList"),
+            "get": _operation(
+                "subscriptions_list",
+                response="PaginatedSubscriptionList",
+                parameters=[
+                    *_pool_parameters(),
+                    {"name": "q", "in": "query", "schema": {"type": "string"}},
+                ],
+            ),
             "post": _operation(
                 "subscriptions_create",
                 request="AccessProfileCreate",
@@ -1180,7 +1237,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 request="SubscriptionTokenRevokeRequest",
                 parameters=uuid("subscription_id") + uuid("token_id"),
                 extra_responses={
-                    "403": _response("ApiError", "Recent step-up authentication required"),
+                    "403": _response("ApiError", "CSRF 校验失败"),
                     "404": _response("ApiError", "Subscription token not found"),
                 },
             )
@@ -1247,6 +1304,11 @@ def inject_contract(result: dict, generator, request, public) -> dict:
     paths.update(
         {
             "/api/v1/access-profiles/{profile_id}/": {
+                "delete": _pool_delete(
+                    "access_profiles_destroy",
+                    "profile_id",
+                    "从订阅池移除待签发记录。已签发的记录返回 409，请刷新后按订阅 ID 删除。",
+                ),
                 "get": _operation(
                     "access_profiles_retrieve",
                     response="AccessProfile",
@@ -1288,6 +1350,11 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 ),
             },
             "/api/v1/subscriptions/{subscription_id}/": {
+                "delete": _pool_delete(
+                    "subscriptions_destroy",
+                    "subscription_id",
+                    "从订阅池移除已签发记录，立即停用订阅链接，并异步清理关联凭据。",
+                ),
                 "get": _operation(
                     "subscriptions_retrieve",
                     response="GenericObject",
@@ -1319,7 +1386,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             request="SystemUpgradeRequest",
             response="GenericObject",
             status="202",
-            extra_responses={"403": _response("ApiError", "Fresh step-up required")},
+            extra_responses={"403": _response("ApiError", "CSRF 校验失败")},
         ),
     }
     idempotency = {
@@ -1338,7 +1405,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             or path == "/api/v1/system/upgrade/"
         ):
             for method, operation in methods.items():
-                if method in {"post", "patch"}:
+                if method in {"post", "patch", "delete"}:
                     operation.setdefault("parameters", []).append(idempotency)
     result.setdefault("paths", {}).update(paths)
     return result

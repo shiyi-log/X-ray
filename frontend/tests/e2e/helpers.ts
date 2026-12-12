@@ -2,6 +2,8 @@ import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
+import { expect, type Page } from '@playwright/test';
+
 import { acceptanceRoot, testEnvironment } from '../../playwright.config';
 
 const base32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -30,6 +32,28 @@ export function currentTotp(secret = 'JBSWY3DPEHPK3PXP') {
     ((digest[offset + 2]! & 0xff) << 8) |
     (digest[offset + 3]! & 0xff);
   return String(binary % 1_000_000).padStart(6, '0');
+}
+
+export async function deleteIssuedSubscription(page: Page, name: string) {
+  const row = page.getByRole('row').filter({ hasText: name });
+  const deletion = page.waitForResponse((response) =>
+    response.request().method() === 'DELETE' &&
+    /^\/api\/v1\/subscriptions\/[0-9a-f-]+\/$/.test(new URL(response.url()).pathname),
+  );
+  await row.getByRole('button', { name: `删除订阅${name}`, exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const response = await deletion;
+  expect(response.status()).toBe(202);
+  const { operation_id: operationId, link_revoked: linkRevoked } = await response.json();
+  expect(linkRevoked).toBe(true);
+  expect(operationId).toMatch(/^[0-9a-f-]{36}$/);
+  await expect(page.getByText(/^共 \d+ 条记录$|^暂无订阅，可创建第一个订阅$/)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  const details = page.getByRole('link', { name: '查看清理进度', exact: true });
+  await expect(details).toHaveAttribute('href', `/operations/${operationId}`);
+  await details.click();
+  await expect(page).toHaveURL(`/operations/${operationId}`);
+  return operationId;
 }
 
 export function completePartialRevocation(operationId: string) {

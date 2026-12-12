@@ -161,7 +161,6 @@ const detailError = ref('');
 const selectedNode = ref<ManagedNode | null>(null);
 const dangerOpen = ref(false);
 const dangerBusy = ref(false);
-const dangerErrorCode = ref('');
 const dangerErrorMessage = ref('');
 const deletePreview = ref<ActionPreview | null>(null);
 
@@ -309,9 +308,7 @@ async function submitNodeAction(node: ManagedNode, action: 'start' | 'stop' | 'r
     const accepted = await resourcesApi.nodeAction(node.id, action);
     await router.push(`/operations/${accepted.operation_id}`);
   } catch (caught) {
-    actionError.value = caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED'
-      ? '近期身份验证已过期。请在系统设置重新验证身份后再次操作。'
-      : caught instanceof Error ? caught.message : '操作提交失败';
+    actionError.value = caught instanceof Error ? caught.message : '操作提交失败';
   } finally {
     busyAction.value = '';
   }
@@ -333,7 +330,6 @@ async function openDetails(node: ManagedNode) {
 
 async function refreshDeletePreview() {
   if (!selectedNode.value) return;
-  dangerErrorCode.value = '';
   dangerErrorMessage.value = '';
   try {
     deletePreview.value = await resourcesApi.createPreview({
@@ -343,7 +339,6 @@ async function refreshDeletePreview() {
     });
   } catch (caught) {
     deletePreview.value = null;
-    if (caught instanceof ApiError) dangerErrorCode.value = caught.code;
     dangerErrorMessage.value = caught instanceof Error ? caught.message : '删除预览失败';
   }
 }
@@ -352,8 +347,6 @@ async function openDelete(node: ManagedNode) {
   selectedNode.value = node;
   deletePreview.value = null;
   dangerOpen.value = true;
-  dangerErrorCode.value = '';
-  dangerErrorMessage.value = '';
   await refreshDeletePreview();
 }
 
@@ -362,9 +355,8 @@ async function confirmDelete(payload: {
   confirmation: string;
   idempotency_key: string;
 }) {
-  if (!selectedNode.value) return;
+  if (!selectedNode.value || dangerBusy.value) return;
   dangerBusy.value = true;
-  dangerErrorCode.value = '';
   dangerErrorMessage.value = '';
   try {
     const accepted = await resourcesApi.nodeAction(
@@ -376,13 +368,10 @@ async function confirmDelete(payload: {
     dangerOpen.value = false;
     await router.push(`/operations/${accepted.operation_id}`);
   } catch (caught) {
-    if (caught instanceof ApiError) {
-      dangerErrorCode.value = caught.code;
-      if (caught.status === 409 && caught.code !== 'STEP_UP_REQUIRED') {
-        dangerErrorMessage.value = '预览已失效，正在刷新。请重新核对后再次确认。';
-        await refreshDeletePreview();
-      } else {
-        dangerErrorMessage.value = caught.message;
+    if (caught instanceof ApiError && caught.status === 409) {
+      await refreshDeletePreview();
+      if (deletePreview.value) {
+        dangerErrorMessage.value = '原预览已失效，请核对新预览后再次确认。';
       }
     } else {
       dangerErrorMessage.value = caught instanceof Error ? caught.message : '删除操作提交失败';
@@ -396,7 +385,6 @@ function closeDelete() {
   dangerOpen.value = false;
   deletePreview.value = null;
   selectedNode.value = null;
-  dangerErrorCode.value = '';
   dangerErrorMessage.value = '';
 }
 </script>
@@ -566,7 +554,6 @@ function closeDelete() {
       :open="dangerOpen"
       :preview="deletePreview"
       :busy="dangerBusy"
-      :error-code="dangerErrorCode"
       :error-message="dangerErrorMessage"
       title="确认删除服务器"
       description="删除操作会作用于当前服务器，并在操作中心显示执行结果。"

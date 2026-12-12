@@ -96,9 +96,7 @@ def test_optional_totp_enrollment_returns_codes_and_revokes_password_only_sessio
         {"username": admin.username, "password": "test-only-password-A"},
         format="json",
     ).json()["authenticated"] is True
-    assert csrf_client.post(
-        "/api/v1/auth/step-up", {"password": "test-only-password-A"}, format="json"
-    ).status_code == 200
+    assert not csrf_client.session.get("recent_auth_until")
     setup = csrf_client.post(
         "/api/v1/auth/totp/setup", {}, format="json"
     )
@@ -133,7 +131,7 @@ def test_optional_totp_enrollment_requires_authenticated_session(csrf_client):
 
 
 @pytest.mark.parametrize("recent_auth", [None, "invalid", "2026-11-08T00:00:00"])
-def test_optional_totp_enrollment_requires_fresh_step_up(admin, csrf_client, recent_auth):
+def test_optional_totp_enrollment_ignores_legacy_recent_auth(admin, csrf_client, recent_auth):
     csrf_client.post(
         "/api/v1/auth/login",
         {"username": admin.username, "password": "test-only-password-A"},
@@ -144,11 +142,37 @@ def test_optional_totp_enrollment_requires_fresh_step_up(admin, csrf_client, rec
         session["recent_auth_until"] = recent_auth
         session.save()
     response = csrf_client.post("/api/v1/auth/totp/setup", {}, format="json")
-    assert response.status_code == 403
-    assert response.json()["code"] == "STEP_UP_REQUIRED"
+    assert response.status_code == 200
+    assert MFAChallenge.objects.filter(admin=admin, kind="totp_setup", used_at=None).exists()
+    admin.refresh_from_db()
+    assert admin.totp_secret_envelope is None
 
 
-def test_password_step_up_for_unbound_admin_expires_without_forcing_totp(admin, csrf_client):
+def test_password_change_requires_current_password_but_no_step_up(admin, csrf_client):
+    from secrets import token_urlsafe
+
+    path = "/api/v1/auth/change-password"
+    assert csrf_client.post(path, {}, format="json").status_code == 401
+    login = csrf_client.post(
+        "/api/v1/auth/login",
+        {"username": admin.username, "password": "test-only-password-A"},
+        format="json",
+    )
+    assert login.status_code == 200
+    assert not csrf_client.session.get("recent_auth_until")
+    payload = {"old_password": "incorrect", "new_password": token_urlsafe()}
+    invalid = csrf_client.post(path, payload, format="json")
+    assert invalid.status_code == 401
+    assert invalid.json()["code"] == "PASSWORD_INVALID"
+    payload["old_password"] = "test-only-password-A"
+    changed = csrf_client.post(path, payload, format="json")
+    assert changed.status_code == 200
+    admin.refresh_from_db()
+    assert admin.check_password(payload["new_password"])
+    assert csrf_client.get("/api/v1/system").status_code == 401
+
+
+def test_optional_step_up_expiry_does_not_block_enrollment(admin, csrf_client):
     csrf_client.post(
         "/api/v1/auth/login",
         {"username": admin.username, "password": "test-only-password-A"},
@@ -168,9 +192,8 @@ def test_password_step_up_for_unbound_admin_expires_without_forcing_totp(admin, 
     session = csrf_client.session
     session["recent_auth_until"] = (timezone.now() - timedelta(seconds=1)).isoformat()
     session.save()
-    expired = csrf_client.post("/api/v1/auth/totp/setup", {}, format="json")
-    assert expired.status_code == 403
-    assert expired.json()["code"] == "STEP_UP_REQUIRED"
+    setup = csrf_client.post("/api/v1/auth/totp/setup", {}, format="json")
+    assert setup.status_code == 200
 
 
 def test_bound_admin_step_up_still_requires_totp(admin, csrf_client):
@@ -288,9 +311,6 @@ def test_totp_setup_challenge_rate_limits_failed_codes(admin, csrf_client):
         "/api/v1/auth/login",
         {"username": admin.username, "password": "test-only-password-A"},
         format="json",
-    )
-    csrf_client.post(
-        "/api/v1/auth/step-up", {"password": "test-only-password-A"}, format="json"
     )
     setup = csrf_client.post("/api/v1/auth/totp/setup", {}, format="json")
     challenge_id = setup.json()["challenge_id"]

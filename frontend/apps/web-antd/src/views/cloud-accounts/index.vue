@@ -9,10 +9,9 @@ import {
 } from 'ant-design-vue';
 
 import { resourcesApi, type Capability, type CloudAccount } from '@/api/resources';
-import { ApiError, registerSensitiveClearer } from '@/api/request';
+import { registerSensitiveClearer } from '@/api/request';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
-import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useResource } from '@/composables/useResource';
 
 const FormItem = Form.Item;
@@ -41,8 +40,6 @@ type AccountForm = { kind: 'create' } | { kind: 'verify' | 'draft'; account: Clo
 const editing = ref<AccountForm>();
 const saving = ref(false);
 const formError = ref('');
-const stepUpOpen = ref(false);
-const formNotice = ref('');
 const capabilityAccount = ref<CloudAccount | null>(null);
 const capabilityRows = ref<Capability[]>([]);
 const capabilityError = ref('');
@@ -94,7 +91,6 @@ function openAccountForm(action: AccountForm) {
   if (saving.value) return;
   Object.assign(form, emptyForm);
   formError.value = '';
-  formNotice.value = '';
   editing.value = action;
 }
 
@@ -105,7 +101,6 @@ function clearCredentialFields() {
 
 function closeAccountForm() {
   clearCredentialFields();
-  stepUpOpen.value = false;
   editing.value = undefined;
 }
 
@@ -115,12 +110,6 @@ onScopeDispose(() => {
   closeAccountForm();
 });
 
-function identityVerified() {
-  stepUpOpen.value = false;
-  formError.value = '';
-  formNotice.value = '身份已验证，请重新输入云凭据并提交。';
-}
-
 function credentialFields(provider: string) {
   const key = provider === 'aws_lightsail' ? 'secret_access_key' : 'access_key_secret';
   return { access_key_id: form.accessKey, [key]: form.secretKey };
@@ -128,10 +117,9 @@ function credentialFields(provider: string) {
 
 async function submitAccountForm() {
   const action = editing.value;
-  if (!action || saving.value || stepUpOpen.value) return;
+  if (!action || saving.value) return;
   saving.value = true;
   formError.value = '';
-  formNotice.value = '';
   try {
     if (action.kind === 'create') {
       await resourcesApi.createCloudAccount({
@@ -154,12 +142,7 @@ async function submitAccountForm() {
     await reload();
   } catch (caught) {
     if (editing.value !== action) return;
-    if (action.kind === 'draft' && caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
-      formError.value = '请验证当前身份，再重新输入云凭据并提交。';
-      stepUpOpen.value = true;
-    } else {
-      formError.value = caught instanceof Error ? caught.message : '云账号操作失败';
-    }
+    formError.value = caught instanceof Error ? caught.message : '云账号操作失败';
   } finally {
     clearCredentialFields();
     saving.value = false;
@@ -267,7 +250,6 @@ async function showCapabilities(account: CloudAccount) {
     >
       <Form v-if="editing" :model="form" layout="vertical" @finish="submitAccountForm">
         <Alert v-if="formError" class="mb-4" :message="formError" type="error" show-icon role="alert" />
-        <Alert v-if="formNotice" class="mb-4" :message="formNotice" type="success" show-icon role="status" />
         <template v-if="editing.kind === 'create'">
           <FormItem label="名称" name="name">
             <Input v-model:value="form.name" placeholder="可留空，默认为未命名云账号" />
@@ -282,18 +264,17 @@ async function showCapabilities(account: CloudAccount) {
         <p v-if="editing.kind === 'draft'" class="mb-4">可以分次填写，留空的字段保留已保存的值。</p>
         <template v-if="editing.kind !== 'verify'">
           <FormItem label="Access Key" name="accessKey">
-            <Input v-model:value="form.accessKey" autocomplete="off" :disabled="saving || stepUpOpen" />
+            <Input v-model:value="form.accessKey" autocomplete="off" :disabled="saving" />
           </FormItem>
           <FormItem label="Secret Key" name="secretKey">
-            <InputPassword v-model:value="form.secretKey" autocomplete="new-password" :disabled="saving || stepUpOpen" />
+            <InputPassword v-model:value="form.secretKey" autocomplete="new-password" :disabled="saving" />
           </FormItem>
         </template>
-        <Button type="primary" html-type="submit" :loading="saving" :disabled="stepUpOpen" block>
+        <Button type="primary" html-type="submit" :loading="saving" block>
           {{ editing.kind === 'create' ? '保存' : editing.kind === 'verify' ? '验证凭据' : '保存凭据' }}
         </Button>
       </Form>
     </Modal>
-    <StepUpDialog v-if="stepUpOpen" :open="true" @close="stepUpOpen = false" @verified="identityVerified" />
     <Modal
       :open="Boolean(capabilityAccount)"
       title="能力矩阵"

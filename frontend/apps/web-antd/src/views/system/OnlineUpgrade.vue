@@ -108,9 +108,7 @@ async function startUpgrade() {
     uncertainSubmission.value = false;
   } catch (caught) {
     if (disposed) return;
-    if (caught instanceof ApiError && caught.code === 'STEP_UP_REQUIRED') {
-      error.value = '请先在本页“账号安全”中重新验证身份，再返回确认升级。';
-    } else if (caught instanceof ApiError && caught.status < 500) {
+    if (caught instanceof ApiError && caught.status < 500) {
       error.value = '升级请求未被接受，请检查更新后重试。';
     } else {
       uncertainSubmission.value = true;

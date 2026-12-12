@@ -54,7 +54,7 @@ sudo install -d -o root -g root -m 0700 /var/lib/xray/upgrade/history
 `systemctl enable --now xray-manager-upgrade.timer`。这是 root 系统服务，必须在
 用户授权的生产主机上安装；本地测试不应安装系统服务。
 
-界面通过管理员登录、CSRF、近期 step-up 和 UUID Idempotency-Key 提交
+界面通过管理员会话、CSRF、升级确认和 UUID Idempotency-Key 提交
 `requests/<uuid>.json`。root 执行器独占 `.runner.lock`；相同 job 不会重执行，
 终态写入 `results/<uuid>.json` 后保留请求作为幂等记录。请求有效期为 90 分钟，
 使用 aware UTC 时间，在 `now >= created_at + 90 minutes` 时拒绝，最多容忍

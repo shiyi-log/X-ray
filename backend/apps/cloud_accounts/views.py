@@ -6,7 +6,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
-from apps.identity.services import require_admin, require_recent_step_up
+from apps.identity.services import require_admin
 from common.admin_api import admin_endpoint
 from common.errors import DomainError
 from common.regions import normalize_region
@@ -144,7 +144,7 @@ def validate(request, account_id):
 
 @csrf_protect
 @require_POST
-@require_recent_step_up
+@require_admin
 def rotate(request, account_id):
     try:
         payload = _payload(request)
@@ -165,7 +165,7 @@ def rotate(request, account_id):
         return _error(exc)
 
 
-@admin_endpoint("PATCH", recent=True)
+@admin_endpoint("PATCH")
 def draft_credentials(request, account_id):
     payload = _payload(request)
     fields = payload.get("credentials")

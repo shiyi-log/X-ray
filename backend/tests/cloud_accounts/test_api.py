@@ -23,7 +23,6 @@ def authenticated_client(db):
     session["admin_id"] = str(admin.pk)
     session["session_version"] = admin.session_version
     session["absolute_expires_at"] = (timezone.now() + timedelta(hours=1)).isoformat()
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
     session.save()
     return client, admin
 
@@ -396,7 +395,7 @@ def test_replacing_both_draft_keys_removes_previous_token(
 
 
 @pytest.mark.django_db
-def test_draft_credentials_require_recent_admin_verification(authenticated_client):
+def test_draft_credentials_require_admin_and_csrf_without_recent_auth(authenticated_client):
     client, _ = authenticated_client
     created = client.post("/api/v1/cloud-accounts/", {}, format="json")
     endpoint = f"/api/v1/cloud-accounts/{created.json()['id']}/draft-credentials/"
@@ -406,10 +405,8 @@ def test_draft_credentials_require_recent_admin_verification(authenticated_clien
     csrf_client = APIClient(enforce_csrf_checks=True)
     csrf_client.cookies = client.cookies
     assert csrf_client.patch(endpoint, payload, format="json").status_code == 403
-    session = client.session
-    session.pop("recent_auth_until")
-    session.save()
-    denied = client.patch(endpoint, payload, format="json")
-    assert denied.status_code == 403
-    assert denied.json()["code"] == "STEP_UP_REQUIRED"
-    assert not CloudAccount.objects.get(pk=created.json()["id"]).credential_versions.exists()
+    account = CloudAccount.objects.get(pk=created.json()["id"])
+    assert not account.credential_versions.exists()
+    assert not client.session.get("recent_auth_until")
+    assert client.patch(endpoint, payload, format="json").status_code == 200
+    assert account.credential_versions.count() == 1

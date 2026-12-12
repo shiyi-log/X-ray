@@ -134,7 +134,7 @@ describe('online system upgrade', () => {
     } finally { wrapper.unmount(); }
   });
 
-  it('requires the normal identity verification after a step-up rejection', async () => {
+  it('旧版服务端拒绝升级时只显示请求失败，不引导重复验证或泄漏诊断内容', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
       return init?.method === 'POST' ? response({ code: 'STEP_UP_REQUIRED', message: 'fixture raw error text' }, 403) : response(catalog);
@@ -144,8 +144,8 @@ describe('online system upgrade', () => {
       const dialog = await openDialog(wrapper);
       await button(dialog, '确认升级').trigger('click');
       await flushPromises();
-      expect(dialog.text()).toContain('账号安全');
-      expect(dialog.text()).toContain('重新验证身份');
+      expect(dialog.text()).toContain('升级请求未被接受');
+      expect(dialog.text()).not.toContain('重新验证身份');
       expect(dialog.text()).not.toContain('fixture raw error text');
       expect(dialog.text()).not.toContain('升级成功');
     } finally { wrapper.unmount(); }

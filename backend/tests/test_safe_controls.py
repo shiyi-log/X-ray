@@ -16,14 +16,13 @@ from apps.subscriptions.tokens import TokenGone, TokenService
 
 
 @pytest.fixture
-def recent_admin_client(db):
+def admin_session_client(db):
     admin = SuperAdmin.objects.create_superuser("safe-controls", "test-only-password")
     client = APIClient()
     session = client.session
     session["admin_id"] = str(admin.pk)
     session["session_version"] = admin.session_version
     session["absolute_expires_at"] = (timezone.now() + timedelta(hours=1)).isoformat()
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
     session.save()
     return client, admin
 
@@ -104,8 +103,8 @@ def _submit_node_action(client: APIClient, node: ManagedNode, action: str):
 
 
 @pytest.mark.django_db
-def test_secret_delivery_is_returned_once_and_never_retrievable(recent_admin_client):
-    client, _admin = recent_admin_client
+def test_secret_delivery_is_returned_once_and_never_retrievable(admin_session_client):
+    client, _admin = admin_session_client
     profile = AccessProfile.objects.create(name="one-time-device")
 
     issued = client.post(
@@ -135,12 +134,12 @@ def test_secret_delivery_is_returned_once_and_never_retrievable(recent_admin_cli
 
 @pytest.mark.django_db
 def test_issued_published_subscription_revocation_returns_410_for_get_and_head(
-    recent_admin_client, cloud_account
+    admin_session_client, cloud_account
 ):
     from apps.nodes.models import NodeConfigRevision, NodeProtocol
     from apps.subscriptions.models import NodeCredential
 
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     NodeProtocol.objects.create(node=node, protocol="vless", port=18443)
@@ -257,9 +256,9 @@ def test_issued_published_subscription_revocation_returns_410_for_get_and_head(
     ],
 )
 def test_force_revoke_revalidates_preview_and_confirmation(
-    recent_admin_client, mutation, expected_code
+    admin_session_client, mutation, expected_code
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     profile = AccessProfile.objects.create(name=f"preview-{mutation}")
     TokenService.issue(profile.pk)
     preview_response = _preview(client, profile)
@@ -290,9 +289,9 @@ def test_force_revoke_revalidates_preview_and_confirmation(
 
 @pytest.mark.django_db
 def test_force_revoke_disables_link_before_operation_and_cancel_cannot_restore_it(
-    recent_admin_client,
+    admin_session_client,
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     profile = AccessProfile.objects.create(name="revoked-device")
     issued = TokenService.issue(profile.pk)
     preview = _preview(client, profile).json()
@@ -319,14 +318,16 @@ def test_force_revoke_disables_link_before_operation_and_cancel_cannot_restore_i
 
 
 @pytest.mark.django_db
-def test_force_revoke_requires_recent_step_up(recent_admin_client):
-    client, _admin = recent_admin_client
+def test_force_revoke_accepts_expired_optional_verification(admin_session_client):
+    client, _admin = admin_session_client
     profile = AccessProfile.objects.create(name="stale-step-up")
     TokenService.issue(profile.pk)
-    preview = _preview(client, profile).json()
     session = client.session
     session["recent_auth_until"] = (timezone.now() - timedelta(seconds=1)).isoformat()
     session.save()
+    preview_response = _preview(client, profile)
+    assert preview_response.status_code == 201
+    preview = preview_response.json()
 
     response = client.post(
         f"/api/v1/access-profiles/{profile.pk}/force-revoke/",
@@ -334,15 +335,42 @@ def test_force_revoke_requires_recent_step_up(recent_admin_client):
         format="json",
         HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
-    assert response.status_code == 403
-    assert response.json()["code"] == "STEP_UP_REQUIRED"
+    assert response.status_code == 202
+    assert response.json()["link_revoked"] is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("invalid_state", ["expired", "revoked"])
+def test_preview_and_force_revoke_reject_invalid_session(admin_session_client, invalid_state):
+    client, admin = admin_session_client
+    profile = AccessProfile.objects.create(name="invalid-session")
+    TokenService.issue(profile.pk)
+    preview = _preview(client, profile).json()
+    session = client.session
+    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
+    if invalid_state == "expired":
+        session["absolute_expires_at"] = (timezone.now() - timedelta(seconds=1)).isoformat()
+    else:
+        admin.session_version += 1
+        admin.save(update_fields=["session_version"])
+    session.save()
+    assert _preview(client, profile).status_code == 401
+    response = client.post(
+        f"/api/v1/access-profiles/{profile.pk}/force-revoke/",
+        {"preview_id": preview["id"], "confirmation": preview["required_phrase"]},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+    )
+    assert response.status_code == 401
+    assert response.json()["code"] == "AUTH_REQUIRED"
+    assert not Operation.objects.filter(target_id=profile.pk).exists()
 
 
 @pytest.mark.django_db
 def test_token_revoke_is_target_bound_idempotent_and_keeps_other_tokens_active(
-    recent_admin_client,
+    admin_session_client,
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     first_profile = AccessProfile.objects.create(name="token-revoke-first")
     second_profile = AccessProfile.objects.create(name="token-revoke-second")
     first = TokenService.issue(first_profile.pk)
@@ -403,8 +431,8 @@ def test_token_revoke_is_target_bound_idempotent_and_keeps_other_tokens_active(
 
 
 @pytest.mark.django_db
-def test_token_revoke_requires_preview_and_recent_step_up(recent_admin_client):
-    client, _admin = recent_admin_client
+def test_token_revoke_requires_preview_but_no_step_up(admin_session_client):
+    client, _admin = admin_session_client
     profile = AccessProfile.objects.create(name="token-revoke-guard")
     issued = TokenService.issue(profile.pk)
     token = SubscriptionToken.objects.get(subscription_id=issued.subscription_id)
@@ -431,21 +459,21 @@ def test_token_revoke_requires_preview_and_recent_step_up(recent_admin_client):
     session = client.session
     session["recent_auth_until"] = (timezone.now() - timedelta(seconds=1)).isoformat()
     session.save()
-    stale = client.post(
+    revoked = client.post(
         path,
         {"preview_id": preview["id"], "confirmation": preview["required_phrase"]},
         format="json",
         HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
-    assert stale.status_code == 403
-    assert stale.json()["code"] == "STEP_UP_REQUIRED"
+    assert revoked.status_code == 200
+    assert revoked.json()["status"] == "REVOKED"
 
 
 @pytest.mark.django_db
 def test_node_delete_preview_binds_identity_and_accepts_confirmed_operation(
-    recent_admin_client, cloud_account
+    admin_session_client, cloud_account
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
 
@@ -486,9 +514,9 @@ def test_node_delete_preview_binds_identity_and_accepts_confirmed_operation(
 @pytest.mark.parametrize("action", ["start", "reboot", "delete"])
 @pytest.mark.parametrize("state", ["unprovisioned", "deleted"])
 def test_node_cloud_actions_reject_unavailable_instances(
-    recent_admin_client, cloud_account, action, state
+    admin_session_client, cloud_account, action, state
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     if state == "deleted":
         _provisioned_node(node)
@@ -503,10 +531,10 @@ def test_node_cloud_actions_reject_unavailable_instances(
 
 
 @pytest.mark.django_db
-def test_node_delete_requires_preview_confirmation_recent_step_up_and_uuid_key(
-    recent_admin_client, cloud_account
+def test_node_delete_requires_preview_confirmation_and_uuid_key(
+    admin_session_client, cloud_account
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     key = str(uuid4())
@@ -536,20 +564,18 @@ def test_node_delete_requires_preview_confirmation_recent_step_up_and_uuid_key(
     session = client.session
     session["recent_auth_until"] = (timezone.now() - timedelta(seconds=1)).isoformat()
     session.save()
-    stale_step_up = _submit_node_delete(
-        client, node, preview_id=preview["id"], key=str(uuid4())
-    )
-    assert stale_step_up.status_code == 403
-    assert stale_step_up.json()["code"] == "STEP_UP_REQUIRED"
     assert not Operation.objects.filter(kind="node.delete", target_id=node.pk).exists()
+    accepted = _submit_node_delete(client, node, preview_id=preview["id"], key=key)
+    assert accepted.status_code == 202
+    assert Operation.objects.filter(kind="node.delete", target_id=node.pk).count() == 1
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("action", ["start", "stop", "reboot"])
 def test_node_lifecycle_actions_submit_idempotently_without_danger_preview(
-    recent_admin_client, cloud_account, action
+    admin_session_client, cloud_account, action
 ):
-    client, admin = recent_admin_client
+    client, admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     key = str(uuid4())
@@ -580,9 +606,9 @@ def test_node_lifecycle_actions_submit_idempotently_without_danger_preview(
 @pytest.mark.django_db
 @pytest.mark.parametrize("action", ["start", "stop", "reboot"])
 def test_node_lifecycle_actions_require_uuid_idempotency_key(
-    recent_admin_client, cloud_account, action
+    admin_session_client, cloud_account, action
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     path = f"/api/v1/nodes/{node.pk}/actions/{action}/"
@@ -601,8 +627,8 @@ def test_node_lifecycle_actions_require_uuid_idempotency_key(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("action", ["start", "stop", "reboot"])
-def test_node_lifecycle_actions_require_recent_step_up(recent_admin_client, cloud_account, action):
-    client, _admin = recent_admin_client
+def test_node_lifecycle_actions_ignore_expired_step_up(admin_session_client, cloud_account, action):
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     session = client.session
@@ -616,17 +642,16 @@ def test_node_lifecycle_actions_require_recent_step_up(recent_admin_client, clou
         HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
 
-    assert response.status_code == 403
-    assert response.json()["code"] == "STEP_UP_REQUIRED"
-    assert not Operation.objects.filter(kind=f"node.{action}", target_id=node.pk).exists()
+    assert response.status_code == 202
+    assert Operation.objects.filter(kind=f"node.{action}", target_id=node.pk).count() == 1
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("mutation", ["expired", "state_changed"])
 def test_node_delete_rejects_expired_or_stale_snapshot(
-    recent_admin_client, cloud_account, mutation
+    admin_session_client, cloud_account, mutation
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     preview_body = _node_delete_preview(client, node).json()
@@ -651,9 +676,9 @@ def test_node_delete_rejects_expired_or_stale_snapshot(
 
 @pytest.mark.django_db
 def test_node_delete_preview_cannot_be_reused_for_another_node(
-    recent_admin_client, cloud_account
+    admin_session_client, cloud_account
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     other = _reserved_node(cloud_account, pool=node.pool)
@@ -670,9 +695,9 @@ def test_node_delete_preview_cannot_be_reused_for_another_node(
 
 @pytest.mark.django_db
 def test_node_delete_idempotency_key_replays_same_request_and_rejects_changed_request(
-    recent_admin_client, cloud_account
+    admin_session_client, cloud_account
 ):
-    client, _admin = recent_admin_client
+    client, _admin = admin_session_client
     node = _reserved_node(cloud_account)
     _provisioned_node(node)
     preview = _node_delete_preview(client, node).json()

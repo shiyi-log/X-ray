@@ -60,7 +60,7 @@ def retry(request, operation_id):
     return JsonResponse(operation_representation(operation), status=202)
 
 
-@admin_endpoint("POST", recent=True)
+@admin_endpoint("POST")
 def preview(request):
     payload = json_payload(request)
     kind = str(payload.get("kind") or "")

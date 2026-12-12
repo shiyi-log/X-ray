@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -46,9 +45,6 @@ def client(settings, tmp_path):
         ).status_code
         == 200
     )
-    session = client.session
-    session["recent_auth_until"] = (timezone.now() + timedelta(minutes=5)).isoformat()
-    session.save()
     return client
 
 
@@ -261,19 +257,16 @@ def test_unknown_fields_bad_confirmation_and_missing_key_are_rejected(client, up
     assert response.status_code == 400
 
 
-def test_get_needs_auth_and_post_needs_csrf_and_recent_auth(client, upgrade_root):
+def test_upgrade_requires_admin_and_csrf_without_recent_auth(client, upgrade_root):
     unauthenticated = APIClient()
     assert unauthenticated.get("/api/v1/system/upgrade/").status_code == 401
+    assert submit(unauthenticated).status_code == 401
     client.credentials()
     assert submit(client).status_code == 403
     csrf = client.get("/api/v1/auth/csrf")
     client.credentials(HTTP_X_CSRFTOKEN=csrf.json()["csrf_token"])
-    session = client.session
-    session.pop("recent_auth_until", None)
-    session.save()
-    response = submit(client)
-    assert response.status_code == 403
-    assert response.json()["code"] == "STEP_UP_REQUIRED"
+    assert not client.session.get("recent_auth_until")
+    assert submit(client).status_code == 202
 
 
 @pytest.mark.parametrize("target", ["catalog.json", "requests", "results"])

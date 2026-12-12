@@ -8,7 +8,6 @@ import { getTabKey } from '@vben/stores';
 import { authApi, type AdminSession } from '@/api/auth';
 import { ApiError } from '@/api/request';
 import { resourcesApi, type CloudAccount, type SystemInfo } from '@/api/resources';
-import StepUpDialog from '@/components/StepUpDialog.vue';
 import { businessRoutes } from '@/router';
 import { useSessionStore } from '@/stores/session';
 
@@ -36,7 +35,7 @@ const pending: CloudAccount = {
 
 const activeSession: AdminSession = {
   authenticated: true, mfa_enabled: false, mfa_required: false, admin: { username: 'admin' },
-  recent_auth_until: null, expires_at: null,
+  expires_at: null,
 };
 
 function systemInfo(templates: CreationTemplates): SystemInfo {
@@ -158,7 +157,7 @@ describe('订阅管理配置的模板池', () => {
   it('retains a failed template draft and lets the administrator retry without a password prompt', async () => {
     vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([]));
     const update = vi.spyOn(resourcesApi, 'updateSystem')
-      .mockRejectedValueOnce(new ApiError(403, { code: 'STEP_UP_REQUIRED', message: '模板保存失败' }))
+      .mockRejectedValueOnce(new ApiError(403, { code: 'ACTION_UNAVAILABLE', message: '模板保存失败' }))
       .mockResolvedValueOnce(systemInfo([singapore]));
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
 
@@ -166,7 +165,7 @@ describe('订阅管理配置的模板池', () => {
       await fillTemplate(wrapper);
       await configuration().get('button[aria-label="添加创建模板"]').trigger('click');
       await flushPromises();
-      expect(wrapper.findComponent(StepUpDialog).exists()).toBe(false);
+      expect(document.querySelector('input[type="password"]')).toBeNull();
       expect(configuration().text()).toContain('模板保存失败');
       expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [singapore] });
       expect(selectField(wrapper, '创建模板地区').props('value')).toBe(singapore.region);
