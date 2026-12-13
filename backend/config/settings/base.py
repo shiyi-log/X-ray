@@ -159,6 +159,9 @@ CELERY_BEAT_SCHEDULE = {
     "recover-expired-node-creates": {
         "task": "apps.operations.tasks.recover_expired_creates", "schedule": 60.0,
     },
+    "recover-deleted-node-quarantines": {
+        "task": "apps.operations.tasks.recover_deleted_quarantines", "schedule": 300.0,
+    },
     "subscription-usage-and-limits": {
         "task": "apps.subscriptions.tasks.refresh_usage_and_limits", "schedule": 60.0,
     },

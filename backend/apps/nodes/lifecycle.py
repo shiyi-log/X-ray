@@ -804,6 +804,12 @@ class NodeLifecycle:
         ).get(pk=node_id)
         operation = Operation.objects.get(pk=operation_id)
         self._ensure_scope(node, operation)
+        if node.desired_state == "DELETED":
+            from .quarantine_recovery import cancel_deleted_quarantine
+
+            if cancel_deleted_quarantine(operation_id, delivery=True):
+                return IsolationResult(False, {"error_code": "QUARANTINE_TARGET_DELETED"})
+            raise DomainError("NODE_DELETED", "目标节点已删除，不能继续隔离", status_code=409)
         if not node.external_id:
             raise DomainError("NODE_NOT_PROVISIONED", "节点尚无云实例", status_code=409)
         claim = claim_operation(operation_id, worker_id=self.worker_id)
@@ -822,7 +828,8 @@ class NodeLifecycle:
                 result={"isolation_confirmed": confirmed, "evidence": evidence},
                 error_code="" if confirmed else "ISOLATION_UNCONFIRMED",
             )
-            ManagedNode.objects.filter(pk=node.pk).update(
+            # 云端调用期间目标可能已被删除，保留删除时的节点记录。
+            ManagedNode.objects.filter(pk=node.pk).exclude(desired_state="DELETED").update(
                 security_state="QUARANTINED" if confirmed else "ISOLATION_UNCONFIRMED",
                 updated_at=timezone.now(),
             )
