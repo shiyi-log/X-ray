@@ -408,6 +408,7 @@ class NodeLifecycle:
         refresh_subscriptions: bool = False,
         defer_subscription_refresh: bool = False,
         preserve_dynamic_ipv4_if_missing: bool = False,
+        verify_new_address: bool = False,
     ) -> dict:
         if instance.ref != resource:
             raise DomainError(
@@ -456,6 +457,17 @@ class NodeLifecycle:
                 ]
                 addresses = [*previous_dynamic_ipv4, *addresses]
             addresses_changed = locked.addresses != addresses
+            stopped = str(instance.state).casefold() == "stopped"
+            was_stopped = locked.raw_cloud_state.casefold() == "stopped"
+            pending_health = verify_new_address and addresses_changed
+            if stopped:
+                from .periodic_health import has_managed_service
+
+                if has_managed_service(locked):
+                    locked.health_state = "UNKNOWN"
+            elif pending_health:
+                # 旧地址的健康证据不能用于发布尚未验证的新地址。
+                locked.health_state = "UNKNOWN"
             locked.addresses = addresses
             locked.raw_cloud_state = instance.raw_state
             locked.observed_at = instance.observed_at
@@ -464,16 +476,25 @@ class NodeLifecycle:
                 update_fields=[
                     "addresses",
                     "raw_cloud_state",
+                    "health_state",
                     "observed_at",
                     "observation_error",
                     "updated_at",
                 ]
             )
 
-            publication = {"published": 0, "failed": 0}
-            if (addresses_changed or refresh_subscriptions) and not defer_subscription_refresh:
-                from apps.subscriptions.publishing import Publisher
+        # 发布器会锁定同一订阅涉及的其他节点，须先释放当前节点的行锁。
+        publication = {"published": 0, "failed": 0}
+        withdraw = (stopped and not was_stopped) or pending_health
+        if withdraw or (
+            (addresses_changed or was_stopped != stopped or refresh_subscriptions)
+            and not defer_subscription_refresh
+        ):
+            from apps.subscriptions.publishing import Publisher
 
+            if stopped or pending_health:
+                publication = Publisher.refresh_node_address(locked.pk, allow_empty=True)
+            else:
                 publication = Publisher.refresh_node_address(locked.pk)
         return {
             "addresses_changed": addresses_changed,
@@ -738,6 +759,15 @@ class NodeLifecycle:
             )
             return
 
+        from .periodic_health import check_service, has_managed_service
+
+        check_health = (
+            operation.params.get("check_health") is True
+            and str(instance.state).casefold() == "running"
+            and has_managed_service(node)
+        )
+        if check_health:
+            claim = renew_claim(claim, lease_seconds=LIFECYCLE_OPERATION_LEASE_SECONDS)
         previous_publication_failures = operation.result.get(
             "subscription_publication_failures", 0
         )
@@ -751,6 +781,8 @@ class NodeLifecycle:
                 resource,
                 instance,
                 refresh_subscriptions=retry_subscription_publication,
+                defer_subscription_refresh=check_health,
+                verify_new_address=check_health,
             )
         except DomainError as exc:
             self._mark_observation_error(node, exc.code)
@@ -762,29 +794,33 @@ class NodeLifecycle:
             )
             self._finish(claim, status="FAILED", error_code=exc.code)
             return
+        health = check_service(node, claim, self.health_probe, observed) if check_health else {}
         publication_failed = observed["publication_failures"] > 0
+        result = {
+            "addresses_changed": observed["addresses_changed"],
+            "subscriptions_published": observed["published"],
+            "subscription_publication_failures": observed["publication_failures"],
+            **health,
+        }
         self._record_step(
             operation,
             name="cloud.refresh",
             status="PUBLICATION_PARTIAL" if publication_failed else "OBSERVED",
-            result={
-                "addresses_changed": observed["addresses_changed"],
-                "subscriptions_published": observed["published"],
-                "subscription_publication_failures": observed["publication_failures"],
-            },
+            result=result,
         )
+        status, error = "SUCCEEDED", ""
+        if publication_failed:
+            status = "FAILED" if check_health else "NEEDS_RECONCILIATION"
+            error = "SUBSCRIPTION_ADDRESS_REFRESH_PARTIAL"
+        elif health.get("health_probe_status") in {"FAILED", "UNAVAILABLE"}:
+            # 记录本轮失败，下一周期仍须允许重新检查。
+            status = "FAILED"
+            error = "NODE_HEALTH_PROBE_" + health["health_probe_status"]
         self._finish(
             claim,
-            status="NEEDS_RECONCILIATION" if publication_failed else "SUCCEEDED",
-            result={
-                "cloud_status": "PRESENT",
-                "addresses_changed": observed["addresses_changed"],
-                "subscriptions_published": observed["published"],
-                "subscription_publication_failures": observed["publication_failures"],
-            },
-            error_code=(
-                "SUBSCRIPTION_ADDRESS_REFRESH_PARTIAL" if publication_failed else ""
-            ),
+            status=status,
+            result={"cloud_status": "PRESENT", **result},
+            error_code=error,
         )
 
     @staticmethod
@@ -1165,7 +1201,11 @@ class NodeLifecycle:
         )
         is_daily_restart = daily_restart_phase is not None
         is_daily_restart_start = kind == "start" and daily_restart_phase == "start"
-        requires_health_check = kind == "reboot" or is_daily_restart_start
+        from .periodic_health import has_managed_service
+
+        requires_health_check = kind == "reboot" or is_daily_restart_start or (
+            kind == "start" and has_managed_service(node)
+        )
 
         from .automation import dynamic_ipv4_addresses, validate_automated_restart
 
@@ -1212,7 +1252,7 @@ class NodeLifecycle:
                         "previous_ipv4": list(previous_ipv4),
                     },
                 )
-        if kind == "reboot" or is_daily_restart:
+        if requires_health_check or is_daily_restart:
             with transaction.atomic():
                 locked_node = ManagedNode.objects.select_for_update().get(pk=node.pk)
                 if (
@@ -1520,7 +1560,7 @@ class NodeLifecycle:
                 resource,
                 instance,
                 refresh_subscriptions=force_subscription_refresh,
-                defer_subscription_refresh=kind == "reboot" or is_daily_restart,
+                defer_subscription_refresh=requires_health_check or is_daily_restart,
                 preserve_dynamic_ipv4_if_missing=kind == "stop",
             )
         except DomainError as exc:
@@ -1664,7 +1704,7 @@ class NodeLifecycle:
                         "health_probe": health_probe_evidence,
                         "node_reconciliation": node_reconciliation,
                     }
-                    if kind == "reboot"
+                    if requires_health_check
                     else {}
                 ),
             },

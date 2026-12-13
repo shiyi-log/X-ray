@@ -7,6 +7,7 @@ import ipaddress
 import json
 import re
 import shlex
+import socket
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -452,6 +453,26 @@ def _exec(
         channel.close()
 
 
+def _subscription_port_reachable(node, connection, port: int) -> bool:
+    """仅检查已认证实例的公网 IPv4，节点内回环无法验证外部端口。"""
+    try:
+        peer = ipaddress.IPv4Address(connection.getpeername()[0])
+        if not peer.is_global or peer.is_multicast:
+            return False
+        if not any(
+            isinstance(address, dict)
+            and address.get("family") == 4
+            and address.get("resource_id") == node.external_id
+            and address.get("value") == str(peer)
+            for address in node.addresses or []
+        ):
+            return False
+        with socket.create_connection((str(peer), port), timeout=3):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 class NodeBootstrapRuntime:
     def transport_factory(self, node):
         from apps.subscriptions.node_agent import aws_transport
@@ -655,22 +676,22 @@ class NodeBootstrapRuntime:
         }
 
     def health_probe(self, node):
-        from apps.nodes.bootstrap import _active_subscription_profile_ids
+        from apps.nodes.automation import has_confirmed_instance_resource
+        from apps.nodes.bootstrap import BOOTSTRAP_PROTOCOL, _active_subscription_profile_ids
         from apps.nodes.models import NodeProtocol
         from apps.subscriptions.credentials import decrypt_material
         from apps.subscriptions.models import NodeCredential
 
-        if node.cloud_account.provider != "aws_lightsail":
+        if (
+            node.cloud_account.provider != "aws_lightsail"
+            or not has_confirmed_instance_resource(node)
+        ):
             return {"accepted": False, "positive_control": False, "fresh_connection": False}
         profile_ids = _active_subscription_profile_ids()
         if not profile_ids:
             return {"accepted": False, "positive_control": False, "fresh_connection": False}
         protocol = NodeProtocol.objects.filter(
-            node=node,
-            protocol="shadowsocks",
-            port=8388,
-            enabled=True,
-            method="aes-128-gcm",
+            node=node, enabled=True, **BOOTSTRAP_PROTOCOL
         ).first()
         if protocol is None:
             return {"accepted": False, "positive_control": False, "fresh_connection": False}
@@ -678,6 +699,7 @@ class NodeBootstrapRuntime:
             NodeCredential.objects.filter(
                 node=node,
                 protocol=protocol,
+                credential_scope="profile",
                 profile_id__in=profile_ids,
                 revoked_at__isnull=True,
                 desired_generation=node.applied_generation,
@@ -696,6 +718,8 @@ class NodeBootstrapRuntime:
 
         connection = _ssh_transport(node)
         try:
+            if not _subscription_port_reachable(node, connection, protocol.port):
+                return {"accepted": False, "positive_control": False, "fresh_connection": False}
             command = "python3 -c " + shlex.quote(_SSH_PROBE)
             payload = json.dumps(
                 {

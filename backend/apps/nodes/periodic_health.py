@@ -1,0 +1,126 @@
+from django.db import transaction
+
+from apps.operations.claims import Claim, assert_current
+from apps.operations.models import Operation
+from apps.subscriptions.models import NodeCredential
+from apps.subscriptions.policy import assignable_subscriptions
+from apps.subscriptions.publishing import Publisher
+from apps.subscriptions.security_barrier import PublishingBlocked, SecurityBarrier
+
+from .automation import has_confirmed_instance_resource
+from .bootstrap import BOOTSTRAP_PROTOCOL
+from .models import ManagedNode, NodeConfigRevision
+from .probes import record_node_health_probe, run_node_health_probe
+
+
+def has_managed_service(node: ManagedNode) -> bool:
+    """仅对有活动订阅和已应用配置的受管服务执行内置探测。"""
+    if (
+        node.cloud_account.provider != "aws_lightsail"
+        or not node.cloud_account.enabled
+        or node.desired_state != "PRESENT"
+        or node.security_state != "OPEN"
+        or node.provisioning_state != "READY"
+        or node.desired_generation != node.applied_generation
+        or not has_confirmed_instance_resource(node)
+        or not NodeConfigRevision.objects.filter(
+            node=node, generation=node.applied_generation, usable=True
+        ).exists()
+    ):
+        return False
+    return NodeCredential.objects.filter(
+        node=node,
+        profile_id__in=assignable_subscriptions().values("profile_id"),
+        desired_generation=node.applied_generation,
+        applied_generation=node.applied_generation,
+        revoked_at__isnull=True,
+        protocol__enabled=True,
+        **{f"protocol__{key}": value for key, value in BOOTSTRAP_PROTOCOL.items()},
+    ).exists()
+
+
+def _can_probe(node: ManagedNode, claim: Claim) -> bool:
+    try:
+        SecurityBarrier.assert_open(purpose="reopen_node")
+    except PublishingBlocked:
+        return False
+    other_operations = (
+        Operation.objects.filter(target_type="node", target_id=node.pk)
+        .exclude(pk=claim.operation_id)
+        .exclude(status__in=Operation.TERMINAL_STATUSES)
+    )
+    return (
+        node.raw_cloud_state.casefold() == "running"
+        and not node.observation_error
+        and not other_operations.exists()
+        and has_managed_service(node)
+    )
+
+
+def _publication_stale(node: ManagedNode, health: str) -> bool:
+    """发现丢失或过期的端点时重试发布，正常轮询不锁定其他节点。"""
+    subscriptions = assignable_subscriptions().filter(
+        profile__node_credentials__node=node,
+        profile__node_credentials__revoked_at__isnull=True,
+        profile__node_credentials__applied_generation=node.applied_generation,
+    )
+    expected = {a["value"] for a in node.addresses if isinstance(a, dict) and a.get("value")}
+    for usable, versions in subscriptions.values_list(
+        "current_revision__usable", "current_revision__node_versions"
+    ).distinct():
+        published = {
+            item.get("host")
+            for item in (versions or {}).values()
+            if item.get("node_id") == str(node.pk)
+        }
+        if health == "HEALTHY":
+            if not usable or published != expected:
+                return True
+        elif usable and published:
+            return True
+    return False
+
+
+def check_service(node: ManagedNode, claim: Claim, probe, observed: dict) -> dict:
+    """网络检查在事务外执行。只允许当前云端快照的结果改变健康状态和订阅。"""
+    node.refresh_from_db()
+    if not _can_probe(node, claim):
+        return {"health_probe_status": "SKIPPED"}
+    status, health, evidence, generation = run_node_health_probe(node, probe)
+    if status == "FAILED" and node.health_state == "HEALTHY":
+        # 短暂抖动时用一次独立新连接复验，避免因单次失败下线。
+        status, health, evidence, generation = run_node_health_probe(node, probe)
+    if status == "UNAVAILABLE":
+        return {"health_probe_status": status}
+
+    with transaction.atomic():
+        Operation.objects.select_for_update().get(pk=claim.operation_id)
+        operation = assert_current(claim)
+        current = ManagedNode.objects.select_for_update().get(pk=node.pk)
+        if (
+            operation.status != "RUNNING"
+            or current.external_id != node.external_id
+            or current.cloud_account_id != node.cloud_account_id
+            or current.cloud_credential_version_id != node.cloud_credential_version_id
+            or current.region != node.region
+            or current.observed_at != node.observed_at
+            or current.addresses != node.addresses
+            or current.applied_generation != node.applied_generation
+            or generation != node.applied_generation
+            or not _can_probe(current, claim)
+        ):
+            return {"health_probe_status": "STALE"}
+        record_node_health_probe(
+            current,
+            external_id=node.external_id,
+            generation=generation,
+            health_state=health,
+            probe_status=status,
+            probe_evidence=evidence,
+        )
+    # 健康证据提交后再发布，避免同时持有目标节点和全部活动订阅的锁。
+    if current.health_state != health or _publication_stale(current, health):
+        publication = Publisher.refresh_node_address(node.pk, allow_empty=health != "HEALTHY")
+        observed["published"] += publication["published"]
+        observed["publication_failures"] += publication["failed"]
+    return {"health_probe_status": status, "health_state": health, "health_probe": evidence}
