@@ -47,6 +47,9 @@ const accountOptions = computed(() => eligibleAccounts.value.map((account) => ({
   label: `${account.name}（${account.provider === 'aws_lightsail' ? 'AWS Lightsail' : '阿里云轻量'}）`,
 })));
 const selectedAccount = computed(() => eligibleAccounts.value.find(({ id }) => id === draft.cloud_account_id));
+const templateAccount = computed(() => showForm.value
+  ? selectedAccount.value
+  : knownAccounts.value.get(savedTemplate.value?.cloud_account_id ?? ''));
 const compatibleTemplates = computed(() => {
   const provider = selectedAccount.value?.provider;
   return provider
@@ -158,6 +161,9 @@ function submitTemplate() {
         <div>
           <h2 class="text-base font-semibold">通用模板</h2>
           <p class="mt-1 text-sm text-muted-foreground">所有地区共用同一云账号、套餐和镜像，按各地区的目标台数补机。启用数量对齐后，自动补机可能产生费用。</p>
+          <p v-if="templateAccount?.provider === 'aws_lightsail'" class="mt-1 text-sm text-muted-foreground">
+            Lightsail 各地区的套餐编号可能不同。系统只会选择规格和公网 IP 类型与模板一致、价格不高于模板的当地套餐。无法核实或匹配结果不唯一时，不会自动下单。
+          </p>
         </div>
         <Alert
           v-if="legacyTemplates.length"

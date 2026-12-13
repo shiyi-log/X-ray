@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -25,6 +26,35 @@ from .base import (
 )
 from .capabilities import capabilities_for
 from .errors import map_provider_error
+
+
+def _number(value: object) -> Decimal | None:
+    if type(value) not in (int, float, Decimal):
+        return None
+    number = Decimal(str(value))
+    return number if number.is_finite() and number > 0 else None
+
+
+def _integer(value: object, minimum: int = 1) -> int | None:
+    # 布尔值是 int 的子类，不能把 True 当成一个公网地址或一颗 CPU。
+    return value if type(value) is int and value >= minimum else None
+
+
+def _active(item: dict[str, Any]) -> bool | None:
+    value = item.get("isActive")
+    return value if isinstance(value, bool) else None
+
+
+def _platforms(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list) or any(p not in ("LINUX_UNIX", "WINDOWS") for p in value):
+        return ()
+    return tuple(value) if len(set(value)) == len(value) else ()
+
+
+def _invalid_inventory() -> DomainError:
+    return DomainError(
+        "CLOUD_INVENTORY_RESPONSE_INVALID", "AWS 清单响应不完整或标识重复", status_code=502
+    )
 
 
 class AwsLightsailProvider:
@@ -119,53 +149,95 @@ class AwsLightsailProvider:
             )
         return tuple(Region(region_id, region_id) for region_id in ids)
 
-    def list_plans(self, region: str) -> tuple[Plan, ...]:
+    def _inventory(
+        self, region: str, fetch: Callable, key: str, id_field: str,
+    ) -> Iterator[dict[str, Any]]:
+        """读全清单并校验分页，避免用部分结果判定资源不存在或套餐唯一。"""
         if region != self.region:
             raise DomainError("REGION_MISMATCH", "适配器已绑定其他区域", status_code=400)
-        values = []
+        seen_ids = set()
+        seen_tokens = set()
         token = None
         while True:
-            kwargs = {}
-            if token:
-                kwargs["pageToken"] = token
             try:
-                response = self.lightsail.get_bundles(**kwargs)
+                response = fetch(**({"pageToken": token} if token else {}))
             except Exception as exc:
                 raise map_provider_error(self.provider, exc, write_started=False) from exc
-            for item in response.get("bundles", []):
-                price = item.get("price")
-                values.append(
-                    Plan(
-                        id=str(item.get("bundleId") or ""),
-                        region=self.region,
-                        price=Decimal(str(price)) if price is not None else None,
-                        currency="USD" if price is not None else None,
-                        period=str(item.get("transferPerMonthGb") or "") or None,
-                        captured_at=datetime.now(UTC),
-                        exclusions=tuple(["price unavailable"] if price is None else []),
-                    )
-                )
+            page = response.get(key) if isinstance(response, dict) else None
+            if not isinstance(page, list):
+                raise _invalid_inventory()
+            for item in page:
+                if not isinstance(item, dict):
+                    raise _invalid_inventory()
+                item_id = item.get(id_field)
+                if key == "instances" and "instanceName" in item:
+                    if item_id is not None and item_id != item["instanceName"]:
+                        raise _invalid_inventory()
+                    item_id = item["instanceName"]
+                if (
+                    not isinstance(item_id, str)
+                    or not item_id
+                    or item_id != item_id.strip()
+                    or item_id in seen_ids
+                ):
+                    raise _invalid_inventory()
+                seen_ids.add(item_id)
+                yield item
             token = response.get("nextPageToken")
-            if not token:
-                break
+            if token is None:
+                return
+            if (
+                not isinstance(token, str)
+                or not token.strip()
+                or token in seen_tokens
+                or len(seen_tokens) >= 9999
+            ):
+                raise DomainError(
+                    "CLOUD_INVENTORY_PAGINATION_INVALID", "AWS 清单分页标记异常", status_code=502
+                )
+            seen_tokens.add(token)
+
+    def list_plans(self, region: str) -> tuple[Plan, ...]:
+        values = []
+        for item in self._inventory(region, self.lightsail.get_bundles, "bundles", "bundleId"):
+            price = _number(item.get("price"))
+            ipv4 = _integer(item.get("publicIpv4AddressCount"), minimum=0)
+            values.append(
+                Plan(
+                    id=item["bundleId"],
+                    region=self.region,
+                    price=price,
+                    currency="USD" if price is not None else None,
+                    period=str(item.get("transferPerMonthGb") or "") or None,
+                    captured_at=datetime.now(UTC),
+                    exclusions=("price unavailable",) if price is None else (),
+                    cpu_count=_integer(item.get("cpuCount")),
+                    ram_gb=_number(item.get("ramSizeInGb")),
+                    disk_gb=_integer(item.get("diskSizeInGb")),
+                    public_ipv4_count=ipv4 if ipv4 in (0, 1) else None,
+                    active=_active(item),
+                    platforms=_platforms(item.get("supportedPlatforms")),
+                    power=_integer(item.get("power")),
+                    transfer_gb=_integer(item.get("transferPerMonthInGb")),
+                )
+            )
         return tuple(values)
 
     def list_images(self, region: str) -> tuple[Image, ...]:
-        if region != self.region:
-            raise DomainError("REGION_MISMATCH", "适配器已绑定其他区域", status_code=400)
-        try:
-            response = self.lightsail.get_blueprints()
-        except Exception as exc:
-            raise map_provider_error(self.provider, exc, write_started=False) from exc
         return tuple(
             Image(
-                id=str(item.get("blueprintId") or ""),
+                id=item["blueprintId"],
                 region=self.region,
-                name=str(item.get("name") or item.get("blueprintId") or ""),
+                name=str(item.get("name") or item["blueprintId"]),
                 architecture=str(item.get("platform") or "unknown"),
                 os_family=str(item.get("os") or "unknown"),
+                active=_active(item),
+                # 最低要求为 0 表示所有套餐可用，与缺失字段不同。
+                min_power=_integer(item.get("minPower"), minimum=0),
             )
-            for item in response.get("blueprints", [])
+            for item in self._inventory(
+                region, self.lightsail.get_blueprints, "blueprints", "blueprintId"
+            )
         )
 
     def _map_instance(self, item: dict[str, Any]) -> Instance:
@@ -202,83 +274,29 @@ class AwsLightsailProvider:
         )
 
     def list_instances(self, region: str) -> tuple[Instance, ...]:
-        if region != self.region:
-            raise DomainError("REGION_MISMATCH", "适配器已绑定其他区域", status_code=400)
         instances = []
-        seen_instance_ids = set()
-        token = None
-        seen_tokens = set()
-        while True:
-            kwargs = {"pageToken": token} if token else {}
-            try:
-                response = self.lightsail.get_instances(**kwargs)
-            except Exception as exc:
-                raise map_provider_error(self.provider, exc, write_started=False) from exc
-            page = response.get("instances") if isinstance(response, dict) else None
-            if not isinstance(page, list):
-                raise DomainError(
-                    "CLOUD_INVENTORY_RESPONSE_INVALID",
-                    "AWS 实例清单响应格式无效",
-                    status_code=502,
-                )
-            for item in page:
-                if not isinstance(item, dict):
-                    raise DomainError(
-                        "CLOUD_INVENTORY_RESPONSE_INVALID",
-                        "AWS 实例清单响应格式无效",
-                        status_code=502,
-                    )
-                instance_id = str(item.get("name") or item.get("instanceName") or "")
-                if not instance_id or instance_id in seen_instance_ids:
-                    raise DomainError(
-                        "CLOUD_INVENTORY_RESPONSE_INVALID",
-                        "AWS 实例清单包含无效或重复实例标识",
-                        status_code=502,
-                    )
-                seen_instance_ids.add(instance_id)
-                tags = item.get("tags", [])
-                ipv6 = item.get("ipv6Addresses", [])
-                if (
-                    not isinstance(tags, list)
-                    or any(not isinstance(tag, dict) for tag in tags)
-                    or not isinstance(ipv6, list)
-                    or any(not isinstance(address, str) for address in ipv6)
+        for item in self._inventory(region, self.lightsail.get_instances, "instances", "name"):
+            tags = item.get("tags", [])
+            ipv6 = item.get("ipv6Addresses", [])
+            if not isinstance(tags, list) or not isinstance(ipv6, list):
+                raise _invalid_inventory()
+            seen_keys = set()
+            for tag in tags:
+                if not isinstance(tag, dict):
+                    raise _invalid_inventory()
+                key, value = tag.get("key"), tag.get("value", "")
+                if not isinstance(key, str) or not key.strip() or key in seen_keys:
+                    raise _invalid_inventory()
+                # 普通标签允许无值，归属标签缺值则无法排除同一笔创建。
+                if not isinstance(value, str) or (
+                    key in ("xray-node", "xray-operation") and not value.strip()
                 ):
-                    raise DomainError(
-                        "CLOUD_INVENTORY_RESPONSE_INVALID",
-                        "AWS 实例清单响应格式无效",
-                        status_code=502,
-                    )
-                try:
-                    instances.append(self._map_instance(item))
-                except Exception as exc:
-                    raise DomainError(
-                        "CLOUD_INVENTORY_RESPONSE_INVALID",
-                        "AWS 实例清单响应格式无效",
-                        status_code=502,
-                    ) from exc
-            token = response.get("nextPageToken")
-            if token is None:
-                return tuple(instances)
-            if not isinstance(token, str) or not token:
-                raise DomainError(
-                    "CLOUD_INVENTORY_PAGINATION_INVALID",
-                    "AWS 实例清单分页标记无效",
-                    status_code=502,
-                )
-            if token in seen_tokens:
-                raise DomainError(
-                    "CLOUD_INVENTORY_PAGINATION_INVALID",
-                    "AWS 实例清单分页标记重复",
-                    status_code=502,
-                )
-            if len(seen_tokens) >= 9999:
-                raise DomainError(
-                    "CLOUD_INVENTORY_PAGINATION_INVALID",
-                    "AWS 实例清单分页超出安全上限",
-                    status_code=502,
-                )
-            seen_tokens.add(token)
+                    raise _invalid_inventory()
+                seen_keys.add(key)
+            if any(not isinstance(address, str) for address in ipv6):
+                raise _invalid_inventory()
+            instances.append(self._map_instance(item))
+        return tuple(instances)
 
     def find_instance_by_request(
         self, request: CreateRequest, operation_key: str
@@ -296,9 +314,13 @@ class AwsLightsailProvider:
             response = self.lightsail.get_instance(instanceName=resource.resource_id)
         except Exception as exc:
             raise map_provider_error(self.provider, exc, write_started=False) from exc
-        item = response.get("instance")
-        if not item:
-            raise DomainError("RESOURCE_NOT_FOUND", "云实例不存在", status_code=404)
+        # 只有云端明确的 NotFoundException 能证明不存在，空的成功响应不是证据。
+        item = response.get("instance") if isinstance(response, dict) else None
+        if not isinstance(item, dict):
+            raise _invalid_inventory()
+        name = item.get("name") or item.get("instanceName")
+        if not isinstance(name, str) or not name.strip():
+            raise _invalid_inventory()
         instance = self._map_instance(item)
         if instance.ref != resource:
             raise DomainError("RESOURCE_OWNERSHIP_MISMATCH", "云实例归属不匹配", status_code=409)

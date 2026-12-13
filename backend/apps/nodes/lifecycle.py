@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import socket
 import time
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -544,10 +545,12 @@ class NodeLifecycle:
         self._create_or_reconcile(node_id, operation_id, reconcile_only=True)
 
     @transaction.atomic
-    def _check_creation(self, node, operation, claim, *, record_intent=False):
+    def _check_creation(
+        self, node, operation, claim, *, resolved_plan=None, plan_error="",
+    ):
         from .creation import creation_blocker
 
-        reason = creation_blocker(node, operation, claim)
+        reason = creation_blocker(node, operation, claim) or plan_error
         if reason:
             release_quota(node.pk, cloud_absence_confirmed=True)
             self._record_step(
@@ -556,11 +559,19 @@ class NodeLifecycle:
             )
             self._finish(claim, status="CANCELLED", error_code=reason)
             return False
-        if record_intent:
+        if resolved_plan is not None:
+            evidence = {}
+            if resolved_plan != node.plan_id:
+                # 保留原任务的模板和幂等摘要，节点及写入意图记录实际套餐。
+                evidence = {"template_plan_id": node.plan_id, "resolved_plan_id": resolved_plan}
+                node.plan_id = resolved_plan
+                node.save(update_fields=["plan_id", "updated_at"])
             # 先提交写入意图。即使进程在请求返回前退出，重试也只能对账。
             operation.current_step = "cloud.create.intent"
             operation.save(update_fields=["current_step"])
-            self._record_step(operation, name=operation.current_step, status="STARTED")
+            self._record_step(
+                operation, name=operation.current_step, status="STARTED", evidence=evidence,
+            )
         return True
 
     def _create_or_reconcile(self, node_id, operation_id, *, reconcile_only):
@@ -612,8 +623,24 @@ class NodeLifecycle:
                 # 查到实例后即进入对账阶段，即使归属核对失败也不能再次创建。
                 stage = "cloud.reconcile"
             elif may_create:
+                if (
+                    node.cloud_account.provider == "aws_lightsail"
+                    and operation.params.get("automation") is not None
+                ):
+                    from .regional_plans import resolve_automatic_plan
+
+                    try:
+                        plan_id = resolve_automatic_plan(node, reader)
+                    except Exception as exc:
+                        # 已确认无匹配实例，且尚未记录写入意图。复核认领后才能释放预留。
+                        reason = "BUNDLE_CATALOG_UNAVAILABLE"
+                        if isinstance(exc, DomainError) and exc.code.startswith("BUNDLE_"):
+                            reason = exc.code
+                        self._check_creation(node, operation, claim, plan_error=reason)
+                        return
+                    request = replace(request, plan_id=plan_id)
                 provider = self.provider_for(node, DatabaseWriteAuthorizer(claim))
-                if not self._check_creation(node, operation, claim, record_intent=True):
+                if not self._check_creation(node, operation, claim, resolved_plan=request.plan_id):
                     return
                 stage = "cloud.create.intent"
                 permit = self._permit(node, operation, claim, "create", resource_id=None)
