@@ -662,3 +662,7 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 
 - `shared-template-20261213` 所有地区共用一个账号、套餐、镜像，按当地配额下单。历史配置不一致时停止自动补机，等待明确保存。补机参数发生变化时，已排队的自动任务会在创建前复核。
 - 后端隔离回归 248 passed、2 skipped，源码 24 passed，前端 184 passed。Django、迁移差异、OpenAPI、前端接口生成、lint、typecheck、build、边界、锁与脱敏扫描均 passed。两项缺少锁定 Xray 的测试、PostgreSQL、真机、真实云和生产 not-run。只在本地实施，未触发收费资源创建。
+
+## 2026-12-13 v0.0.10 通用模板发版
+
+- `release-prod-010` 版本候选源码 24 项、边界、锁、矩阵、空白、脱敏检查通过。通用模板回归见 shared-template-20261213。生产升级结果另行核对。
