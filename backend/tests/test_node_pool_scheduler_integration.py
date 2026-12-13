@@ -14,22 +14,27 @@ from .fakes import FakeCloudProvider
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("legacy", [False, True])
 def test_pool_sync_create_runs_through_operation_handler_and_fake_provider(
-    prepared_node, monkeypatch
+    prepared_node, monkeypatch, legacy
 ):
     existing_node, _existing_create = prepared_node
     pool = existing_node.pool
-    set_allocations(pool.pk, [{"region": existing_node.region, "quota": 2}])
+    target = "ap-east-1"
+    set_allocations(pool.pk, [
+        {"region": existing_node.region, "quota": 1},
+        {"region": target, "quota": 1},
+    ])
+    template = {
+        "cloud_account_id": str(existing_node.cloud_account_id),
+        "plan_id": "nano",
+        "image_id": "debian-12",
+    }
+    if legacy:
+        template["region"] = existing_node.region
     NodeAutomationSetting.objects.create(
         pool_sync_enabled=True,
-        pool_sync_creation_templates=[
-            {
-                "region": existing_node.region,
-                "cloud_account_id": str(existing_node.cloud_account_id),
-                "plan_id": "nano",
-                "image_id": "debian-12",
-            }
-        ],
+        pool_sync_creation_templates=[template],
     )
 
     scheduled = schedule_node_pool_sync()
@@ -68,6 +73,7 @@ def test_pool_sync_create_runs_through_operation_handler_and_fake_provider(
     create_operation.refresh_from_db()
     assert result["status"] == "SUCCEEDED"
     assert create_operation.status == "SUCCEEDED"
+    assert providers[created_node.pk].region == created_node.region == target
     assert created_node.external_id == created_node.deterministic_name
     assert created_node.provisioning_state == "PROVISIONED"
     assert created_node.addresses == [

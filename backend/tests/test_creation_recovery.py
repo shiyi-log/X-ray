@@ -21,7 +21,6 @@ def configure(pool, account, count=1):
     return NodeAutomationSetting.objects.create(
         pool_sync_enabled=True,
         pool_sync_creation_templates=[{
-            "region": pool.region,
             "cloud_account_id": str(account.pk),
             "plan_id": "nano",
             "image_id": "debian-12",
@@ -36,7 +35,9 @@ def fake_worker(node, monkeypatch):
     return provider
 
 
-@pytest.mark.parametrize("change", ["disabled", "quota", "pool", "account", "template"])
+@pytest.mark.parametrize(
+    "change", ["disabled", "quota", "pool", "account", "template", "conflict", "removed"]
+)
 @pytest.mark.parametrize("only_fill", [True, False])
 def test_queued_create_observes_current_policy(admin, cloud_account, monkeypatch, change, only_fill):
     pool = NodePool.objects.create(name="review", region="us-east-1")
@@ -55,6 +56,14 @@ def test_queued_create_observes_current_policy(admin, cloud_account, monkeypatch
     else:
         if change == "disabled":
             setting.pool_sync_enabled = False
+        elif change == "removed":
+            setting.pool_sync_creation_templates = []
+        elif change == "conflict":
+            template = setting.pool_sync_creation_templates[0]
+            setting.pool_sync_creation_templates = [
+                {**template, "region": node.region},
+                {**template, "region": "ap-east-1", "plan_id": "micro"},
+            ]
         else:
             setting.pool_sync_creation_templates[0]["image_id"] = "changed"
         setting.policy_version += 1

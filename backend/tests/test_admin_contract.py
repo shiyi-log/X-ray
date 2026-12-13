@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+import yaml
 from django.core.management import call_command
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -137,3 +138,13 @@ def test_openapi_generation_contains_stable_operation_ids(tmp_path):
     assert "operationId: cloud_accounts_retrieve" in schema
     assert "allow_create:" in schema
     assert "operationId: subscriptions_force_revoke_create" in schema
+    schemas = yaml.safe_load(schema)["components"]["schemas"]
+    template = schemas["NodePoolCreationTemplate"]
+    assert set(template["required"]) == set(template["properties"]) == {
+        "cloud_account_id", "plan_id", "image_id",
+    }
+    settings = schemas["NodePoolSyncSetting"]["properties"]
+    patch = schemas["SystemSettingsPatch"]["properties"]
+    assert settings["creation_templates"]["maxItems"] == 1
+    assert patch["node_pool_sync_creation_templates"]["maxItems"] == 1
+    assert "legacy_creation_templates" in settings

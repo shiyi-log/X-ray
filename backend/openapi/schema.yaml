@@ -3324,34 +3324,11 @@ components:
     NodePoolCreationTemplate:
       type: object
       required:
-      - region
       - cloud_account_id
       - plan_id
       - image_id
       additionalProperties: false
       properties:
-        region:
-          type: string
-          enum:
-          - ap-east-1
-          - ap-northeast-1
-          - ap-northeast-2
-          - ap-south-1
-          - ap-southeast-1
-          - ap-southeast-2
-          - ap-southeast-3
-          - ap-southeast-5
-          - ca-central-1
-          - eu-central-1
-          - eu-north-1
-          - eu-south-2
-          - eu-west-1
-          - eu-west-2
-          - eu-west-3
-          - sa-east-1
-          - us-east-1
-          - us-east-2
-          - us-west-2
         cloud_account_id:
           type: string
           format: uuid
@@ -3380,6 +3357,12 @@ components:
           maximum: 1440
         creation_templates:
           type: array
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/NodePoolCreationTemplate'
+        legacy_creation_templates:
+          type: array
+          description: 旧地区模板不一致时供管理员选择，保存一套通用模板后恢复自动补机。
           items:
             $ref: '#/components/schemas/NodePoolCreationTemplate'
         last_scheduled_at:
@@ -3484,6 +3467,7 @@ components:
           maximum: 1440
         node_pool_sync_creation_templates:
           type: array
+          maxItems: 1
           items:
             $ref: '#/components/schemas/NodePoolCreationTemplate'
         node_daily_restart_enabled:

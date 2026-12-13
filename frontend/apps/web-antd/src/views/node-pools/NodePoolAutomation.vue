@@ -4,15 +4,14 @@ import { computed, shallowRef, watch } from 'vue';
 import { Alert, Button, Card, Input, Switch } from 'ant-design-vue';
 
 import { ApiError } from '@/api/request';
-import { regionLabel, resourcesApi, type SystemInfo } from '@/api/resources';
+import { resourcesApi, type SystemInfo } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 
 const props = defineProps<{
   settings: SystemInfo | null;
   loading: boolean;
   error?: string;
-  missingTemplateRegions: readonly string[];
-  invalidTemplateRegions?: readonly string[];
+  templateIssue: string;
 }>();
 const emit = defineEmits<{ retry: []; saved: [settings: SystemInfo] }>();
 
@@ -24,13 +23,13 @@ const restartTime = shallowRef('');
 const restartTimezone = shallowRef('');
 const saving = shallowRef(false);
 const saveError = shallowRef('');
-const serverMissingTemplates = shallowRef(false);
+const serverTemplateIssue = shallowRef('');
 
 watch(() => poolSync.value?.enabled, (value) => { poolEnabled.value = value ?? false; }, { immediate: true });
 watch(() => restart.value?.enabled, (value) => { restartEnabled.value = value ?? false; }, { immediate: true });
 watch(() => restart.value?.time, (value) => { restartTime.value = value ?? ''; }, { immediate: true });
 watch(() => restart.value?.timezone, (value) => { restartTimezone.value = value ?? ''; }, { immediate: true });
-watch(() => props.missingTemplateRegions, () => { serverMissingTemplates.value = false; });
+watch(poolSync, () => { serverTemplateIssue.value = ''; });
 
 const patch = computed(() => {
   const changes: Parameters<typeof resourcesApi.updateSystem>[0] = {};
@@ -47,15 +46,8 @@ const patch = computed(() => {
 
 const editable = computed(() => !props.loading && !saving.value);
 const hasChanges = computed(() => Object.keys(patch.value).length > 0);
-const blockEnabling = computed(() => patch.value.node_pool_sync_enabled === true
-  && Boolean(props.missingTemplateRegions.length || props.invalidTemplateRegions?.length));
-const templateMessage = computed(() => {
-  if (!poolEnabled.value) return '';
-  if (props.missingTemplateRegions.length) return `缺少创建模板的地区：${props.missingTemplateRegions.map(regionLabel).join('、')}`;
-  if (props.invalidTemplateRegions?.length) return `创建模板的云账号不可用：${props.invalidTemplateRegions.map(regionLabel).join('、')}`;
-  if (serverMissingTemplates.value) return '请为有目标台数的地区添加创建模板';
-  return '';
-});
+const blockEnabling = computed(() => patch.value.node_pool_sync_enabled === true && !!props.templateIssue);
+const templateMessage = computed(() => poolEnabled.value ? props.templateIssue || serverTemplateIssue.value : '');
 
 function validTimezone(value: string) {
   if (!value) return false;
@@ -70,7 +62,7 @@ function validTimezone(value: string) {
 async function save() {
   if (!editable.value || !hasChanges.value || blockEnabling.value) return;
   saveError.value = '';
-  serverMissingTemplates.value = false;
+  serverTemplateIssue.value = '';
   const changes = patch.value;
 
   if (changes.node_daily_restart_time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(restartTime.value)) {
@@ -87,8 +79,8 @@ async function save() {
     emit('saved', await resourcesApi.updateSystem(changes));
   } catch (caught) {
     if (caught instanceof ApiError && caught.code === 'INVALID_REQUEST'
-      && caught.message === 'a creation template is required for each allocated region') {
-      serverMissingTemplates.value = true;
+      && caught.message.includes('通用模板')) {
+      serverTemplateIssue.value = caught.message;
     } else if (caught instanceof ApiError && caught.code === 'INVALID_REQUEST'
       && caught.message === 'pool synchronization requires an existing pool with creation enabled') {
       saveError.value = '请先配置服务器地区并开启「允许创建服务器」。';
@@ -140,7 +132,7 @@ async function save() {
           v-if="poolEnabled && !poolSync?.enabled"
           type="warning"
           show-icon
-          message="启用数量对齐后，符合缩容条件的超额服务器可能被自动删除。"
+          message="启用数量对齐后，各地区将按通用模板补齐服务器，可能产生费用。符合缩容条件的超额服务器可能被自动删除。"
         />
 
         <div class="schedule-row border-t border-border pt-3">

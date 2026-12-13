@@ -40,9 +40,9 @@ const settings: SystemInfo = {
   },
 };
 
-function mountSchedule(missingTemplateRegions: string[] = []) {
+function mountSchedule(templateIssue = '') {
   return mount(NodePoolAutomation, {
-    props: { settings, loading: false, missingTemplateRegions },
+    props: { settings, loading: false, templateIssue },
     global: { stubs: { RouterLink: RouterLinkStub } },
   });
 }
@@ -54,7 +54,7 @@ describe('node pool automation settings', () => {
       node_pool_sync: { ...settings.node_pool_sync, enabled: true },
     };
     const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue(enabled);
-    const wrapper = mountSchedule(['ap-southeast-1']);
+    const wrapper = mountSchedule('请先在订阅管理中设置通用模板。');
     try {
       await wrapper.setProps({ settings: enabled });
       await wrapper.get('[aria-label="每日重启节点"]').trigger('click');
@@ -108,13 +108,12 @@ describe('node pool automation settings', () => {
       node_daily_restart: { ...settings.node_daily_restart, enabled: true },
     };
     const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue(saved);
-    const wrapper = mountSchedule(['ap-southeast-1']);
+    const wrapper = mountSchedule('请先在订阅管理中设置通用模板。');
 
     try {
       await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
       await wrapper.get('[aria-label="每日重启节点"]').trigger('click');
-      expect(wrapper.text()).toContain('缺少创建模板的地区');
-      expect(wrapper.text()).toContain('新加坡（ap-southeast-1）');
+      expect(wrapper.text()).toContain('请先在订阅管理中设置通用模板');
       expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
         name: 'subscriptions', query: { config: 'templates' },
       });
@@ -123,7 +122,7 @@ describe('node pool automation settings', () => {
       await wrapper.get('form').trigger('submit');
       expect(update).not.toHaveBeenCalled();
 
-      await wrapper.setProps({ missingTemplateRegions: [] });
+      await wrapper.setProps({ templateIssue: '' });
       expect(wrapper.get('[aria-label="服务器数量对齐"]').attributes('aria-checked')).toBe('true');
       expect(wrapper.get('[aria-label="每日重启节点"]').attributes('aria-checked')).toBe('true');
       await wrapper.get('form').trigger('submit');
@@ -141,7 +140,7 @@ describe('node pool automation settings', () => {
   it('reports a missing template detected by the server after the page was loaded', async () => {
     const update = vi.spyOn(resourcesApi, 'updateSystem').mockRejectedValue(new ApiError(400, {
       code: 'INVALID_REQUEST',
-      message: 'a creation template is required for each allocated region',
+      message: '请先在订阅管理中设置通用模板',
     }));
     const wrapper = mountSchedule();
 
@@ -150,7 +149,7 @@ describe('node pool automation settings', () => {
       await wrapper.get('form').trigger('submit');
       await flushPromises();
       expect(update).toHaveBeenCalledOnce();
-      expect(wrapper.text()).toContain('请为有目标台数的地区添加创建模板');
+      expect(wrapper.text()).toContain('请先在订阅管理中设置通用模板');
       expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
         name: 'subscriptions', query: { config: 'templates' },
       });
@@ -167,7 +166,7 @@ describe('node pool automation settings', () => {
         ...settings,
         node_daily_restart: { ...settings.node_daily_restart, enabled: true },
       });
-    const wrapper = mountSchedule(['ap-southeast-1']);
+    const wrapper = mountSchedule('请先在订阅管理中设置通用模板。');
 
     try {
       await wrapper.get('[aria-label="每日重启节点"]').trigger('click');

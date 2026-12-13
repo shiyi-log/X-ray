@@ -15,15 +15,14 @@ import SubscriptionList from './index.vue';
 
 type CreationTemplates = SystemInfo['node_pool_sync']['creation_templates'];
 
-const singapore: CreationTemplates[number] = {
-  region: 'ap-southeast-1',
+const shared: CreationTemplates[number] = {
   cloud_account_id: 'fixture-account',
   plan_id: 'nano_3_0',
   image_id: 'ubuntu_24_04',
 };
 
 const lightsail: CloudAccount = {
-  id: singapore.cloud_account_id, name: 'Lightsail 测试账号', provider: 'aws_lightsail',
+  id: shared.cloud_account_id, name: 'Lightsail 测试账号', provider: 'aws_lightsail',
   external_account_id: '111111111111', credential_version: 1, enabled: true,
   validated_at: null, last_validation_code: 'OK',
 };
@@ -97,12 +96,11 @@ async function clickOption(label: string, optionLabel: string) {
 }
 
 async function fillTemplate(wrapper: SubscriptionWrapper) {
-  await choose(wrapper, '创建模板地区', singapore.region);
-  await choose(wrapper, '创建模板云账号', singapore.cloud_account_id);
+  await choose(wrapper, '创建模板云账号', shared.cloud_account_id);
   await choose(wrapper, '创建模板预设', 'lightsail-nano');
 }
 
-describe('订阅管理配置的模板池', () => {
+describe('订阅管理配置的通用模板', () => {
   beforeEach(() => {
     const page = { items: [], total: 0, page: 1, page_size: 25 };
     vi.spyOn(resourcesApi, 'subscriptions').mockResolvedValue(page);
@@ -114,10 +112,10 @@ describe('订阅管理配置的模板池', () => {
     vi.spyOn(authApi, 'session').mockResolvedValue(activeSession);
   });
 
-  it('opens the template pool from the subscriptions toolbar and uses existing settings', async () => {
+  it('在订阅工具栏内配置唯一一套通用模板，无需加载地区', async () => {
     const load = vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([]));
     const update = vi.spyOn(resourcesApi, 'updateSystem')
-      .mockResolvedValueOnce(systemInfo([singapore]))
+      .mockResolvedValueOnce(systemInfo([shared]))
       .mockResolvedValueOnce(systemInfo([]));
     const { wrapper, router } = await mountSubscriptions('/subscriptions');
 
@@ -129,23 +127,26 @@ describe('订阅管理配置的模板池', () => {
       expect(router.currentRoute.value.query.config).toBe('templates');
       expect(getTabKey(router.currentRoute.value)).toBe(tabKey);
       expect(load).toHaveBeenCalledOnce();
-      expect(configuration().text()).toContain('模板池');
+      expect(configuration().text()).toContain('通用模板');
+      expect(configuration().text()).toContain('所有地区');
+      expect(configuration().text()).toContain('费用');
+      expect(configuration().find('[aria-label="创建模板地区"]').exists()).toBe(false);
+      expect(resourcesApi.nodePools).not.toHaveBeenCalled();
 
-      await clickOption('创建模板地区', '新加坡（ap-southeast-1）');
       await clickOption('创建模板云账号', 'Lightsail 测试账号（AWS Lightsail）');
       await clickOption('创建模板预设', 'Nano / Ubuntu 24.04 LTS');
       expect(selectField(wrapper, '创建模板云账号').props('options')).not.toContainEqual(expect.objectContaining({ value: pending.id }));
       expect(selectField(wrapper, '创建模板套餐').props('value')).toBe('nano_3_0');
       expect(selectField(wrapper, '创建模板镜像').props('value')).toBe('ubuntu_24_04');
       expect(update).not.toHaveBeenCalled();
-      await configuration().get('button[aria-label="添加创建模板"]').trigger('click');
+      await configuration().get('button[aria-label="保存通用模板"]').trigger('click');
       await flushPromises();
-      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [singapore] });
-      expect(configuration().text()).toContain('新加坡');
-      await configuration().get('button[aria-label="删除 ap-southeast-1 创建模板"]').trigger('click');
+      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [shared] });
+      expect(configuration().text()).toContain(shared.plan_id);
+      await configuration().get('button[aria-label="删除通用模板"]').trigger('click');
       await flushPromises();
       expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [] });
-      expect(configuration().text()).not.toContain('新加坡');
+      expect(configuration().text()).toContain('暂无通用模板');
       await configuration().get('.ant-modal-close').trigger('click');
       await flushPromises();
       expect(router.currentRoute.value.query.config).toBeUndefined();
@@ -158,99 +159,95 @@ describe('订阅管理配置的模板池', () => {
     vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([]));
     const update = vi.spyOn(resourcesApi, 'updateSystem')
       .mockRejectedValueOnce(new ApiError(403, { code: 'ACTION_UNAVAILABLE', message: '模板保存失败' }))
-      .mockResolvedValueOnce(systemInfo([singapore]));
+      .mockResolvedValueOnce(systemInfo([shared]));
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
 
     try {
       await fillTemplate(wrapper);
-      await configuration().get('button[aria-label="添加创建模板"]').trigger('click');
+      await configuration().get('button[aria-label="保存通用模板"]').trigger('click');
       await flushPromises();
       expect(document.querySelector('input[type="password"]')).toBeNull();
       expect(configuration().text()).toContain('模板保存失败');
-      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [singapore] });
-      expect(selectField(wrapper, '创建模板地区').props('value')).toBe(singapore.region);
-      await configuration().get('button[aria-label="添加创建模板"]').trigger('click');
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [shared] });
+      expect(selectField(wrapper, '创建模板套餐').props('value')).toBe(shared.plan_id);
+      await configuration().get('button[aria-label="保存通用模板"]').trigger('click');
       await flushPromises();
       expect(update).toHaveBeenCalledTimes(2);
-      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [singapore] });
+      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [shared] });
       expect(configuration().text()).not.toContain('模板保存失败');
-      expect(configuration().find('button[aria-label="删除 ap-southeast-1 创建模板"]').exists()).toBe(true);
+      expect(configuration().find('button[aria-label="删除通用模板"]').exists()).toBe(true);
     } finally {
       wrapper.unmount();
     }
   });
 
-  it('标明停用账号并原位替换模板，保存失败后保留草稿和其他地区', async () => {
+  it('替换通用模板的停用账号，保存失败时保留草稿和原配置', async () => {
     const disabled = { ...lightsail, id: 'old-account', name: '旧账号', enabled: false };
-    const original = { ...singapore, cloud_account_id: disabled.id };
-    const other: CreationTemplates[number] = { ...singapore, region: 'ap-northeast-1' };
+    const original = { ...shared, cloud_account_id: disabled.id };
     vi.mocked(resourcesApi.cloudAccounts).mockResolvedValue({
       items: [disabled, lightsail], total: 2, page: 1, page_size: 2,
     });
-    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([original, other]));
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([original]));
     const update = vi.spyOn(resourcesApi, 'updateSystem')
       .mockRejectedValueOnce(new Error('暂时无法保存'))
-      .mockResolvedValueOnce(systemInfo([singapore, other]));
+      .mockResolvedValueOnce(systemInfo([shared]));
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
 
     try {
       expect(configuration().text()).toContain('云账号已停用');
-      await configuration().get('button[aria-label="编辑 ap-southeast-1 创建模板"]').trigger('click');
-      expect(selectField(wrapper, '创建模板地区').props('disabled')).toBe(true);
+      await configuration().get('button[aria-label="编辑通用模板"]').trigger('click');
       await choose(wrapper, '创建模板云账号', lightsail.id);
       expect(selectField(wrapper, '创建模板套餐').props('value')).toBe(original.plan_id);
       expect(selectField(wrapper, '创建模板镜像').props('value')).toBe(original.image_id);
-      const save = configuration().get('button[aria-label="保存模板修改"]');
+      const save = configuration().get('button[aria-label="保存通用模板"]');
       await save.trigger('click');
       await flushPromises();
-      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [singapore, other] });
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [shared] });
       expect(configuration().text()).toContain('暂时无法保存');
       expect(configuration().text()).toContain('云账号已停用');
       expect(selectField(wrapper, '创建模板云账号').props('value')).toBe(lightsail.id);
       await save.trigger('click');
       await flushPromises();
       expect(update).toHaveBeenCalledTimes(2);
-      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [singapore, other] });
+      expect(update).toHaveBeenLastCalledWith({ node_pool_sync_creation_templates: [shared] });
       expect(configuration().text()).not.toContain('云账号已停用');
-      expect(configuration().find('button[aria-label="添加创建模板"]').exists()).toBe(true);
+      expect(configuration().find('button[aria-label="保存通用模板"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }
   });
 
-  it('显示缺失和未验证账号，取消编辑不提交草稿', async () => {
-    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([
-      { ...singapore, cloud_account_id: 'missing' },
-      { ...singapore, region: 'ap-northeast-1', cloud_account_id: pending.id },
-    ]));
+  it.each([
+    ['missing', '云账号不存在'],
+    [pending.id, '云账号未验证'],
+  ])('标明账号 %s 的问题，取消编辑不提交草稿', async (account, issue) => {
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([{ ...shared, cloud_account_id: account }]));
     const update = vi.spyOn(resourcesApi, 'updateSystem');
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
     try {
-      expect(configuration().text()).toContain('云账号不存在');
-      expect(configuration().text()).toContain('云账号未验证');
-      await configuration().get('button[aria-label="编辑 ap-southeast-1 创建模板"]').trigger('click');
+      expect(configuration().text()).toContain(issue);
+      await configuration().get('button[aria-label="编辑通用模板"]').trigger('click');
       await choose(wrapper, '创建模板云账号', lightsail.id);
       await choose(wrapper, '创建模板预设', 'lightsail-micro');
       await configuration().get('button[aria-label="取消编辑"]').trigger('click');
       expect(update).not.toHaveBeenCalled();
-      expect(selectField(wrapper, '创建模板地区').props('disabled')).toBe(false);
-      expect(selectField(wrapper, '创建模板套餐').props('value')).toBeUndefined();
-      expect(configuration().text()).toContain('云账号不存在');
+      expect(configuration().find('button[aria-label="保存通用模板"]').exists()).toBe(false);
+      expect(configuration().text()).toContain(issue);
     } finally {
       wrapper.unmount();
     }
   });
 
   it('keeps the template visible when deletion fails', async () => {
-    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([singapore]));
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([shared]));
     vi.spyOn(resourcesApi, 'updateSystem').mockRejectedValue(new Error('模板删除失败'));
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
 
     try {
-      await configuration().get('button[aria-label="删除 ap-southeast-1 创建模板"]').trigger('click');
+      await configuration().get('button[aria-label="删除通用模板"]').trigger('click');
       await flushPromises();
       expect(configuration().text()).toContain('模板删除失败');
-      expect(configuration().text()).toContain('新加坡');
+      expect(configuration().text()).toContain(shared.plan_id);
     } finally {
       wrapper.unmount();
     }
@@ -273,10 +270,10 @@ describe('订阅管理配置的模板池', () => {
       await choose(wrapper, '创建模板镜像', '__custom_id__');
       await configuration().get('input[aria-label="自定义套餐 ID"]').setValue('fixture-alicloud-plan');
       await configuration().get('input[aria-label="自定义镜像 ID"]').setValue('fixture-alicloud-image');
-      await configuration().get('button[aria-label="添加创建模板"]').trigger('click');
+      await configuration().get('button[aria-label="保存通用模板"]').trigger('click');
       await flushPromises();
       expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [{
-        region: singapore.region, cloud_account_id: aliyun.id,
+        cloud_account_id: aliyun.id,
         plan_id: 'fixture-alicloud-plan', image_id: 'fixture-alicloud-image',
       }] });
     } finally {
@@ -284,26 +281,31 @@ describe('订阅管理配置的模板池', () => {
     }
   });
 
-  it('offers saved templates from the selected provider and marks configured regions', async () => {
-    const saved: CreationTemplates[number] = {
-      region: 'ap-east-1', cloud_account_id: aliyun.id,
-      plan_id: 'saved-plan', image_id: 'saved-image',
-    };
-    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([saved]));
+  it('旧模板冲突时不默认选取，选择并保存后只剩一套', async () => {
+    const other = { cloud_account_id: aliyun.id, plan_id: 'saved-plan', image_id: 'saved-image' };
+    const settings = systemInfo([]);
+    settings.node_pool_sync.legacy_creation_templates = [shared, other];
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(settings);
+    const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue(systemInfo([other]));
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
 
     try {
-      expect(selectField(wrapper, '创建模板地区').props('options')).toContainEqual(
-        expect.objectContaining({ value: saved.region, disabled: true }),
-      );
-      await choose(wrapper, '创建模板云账号', lightsail.id);
-      expect(selectField(wrapper, '创建模板预设').props('options')).not.toContainEqual(
-        expect.objectContaining({ value: 'template-ap-east-1' }),
-      );
-      await choose(wrapper, '创建模板云账号', aliyun.id);
-      await choose(wrapper, '创建模板预设', 'template-ap-east-1');
-      expect(selectField(wrapper, '创建模板套餐').props('value')).toBe(saved.plan_id);
-      expect(selectField(wrapper, '创建模板镜像').props('value')).toBe(saved.image_id);
+      expect(configuration().text()).toContain('旧模板');
+      expect(selectField(wrapper, '创建模板云账号').props('value')).toBeUndefined();
+      expect(configuration().text()).toContain(other.plan_id);
+      expect(configuration().text()).toContain(shared.plan_id);
+      await configuration().get('button[aria-label="使用旧模板 2"]').trigger('click');
+      await flushPromises();
+      expect(update).not.toHaveBeenCalled();
+      expect(selectField(wrapper, '创建模板云账号').props('value')).toBe(aliyun.id);
+      expect(selectField(wrapper, '创建模板套餐').props('value')).toBe(other.plan_id);
+      expect(selectField(wrapper, '创建模板镜像').props('value')).toBe(other.image_id);
+      await configuration().get('button[aria-label="保存通用模板"]').trigger('click');
+      await flushPromises();
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_pool_sync_creation_templates: [other] });
+      expect(configuration().text()).not.toContain('旧模板');
+      expect(configuration().text()).toContain(other.plan_id);
+      expect(configuration().text()).not.toContain(shared.plan_id);
     } finally {
       wrapper.unmount();
     }

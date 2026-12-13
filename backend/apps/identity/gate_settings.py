@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import re
 from datetime import datetime
-from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
@@ -11,6 +10,7 @@ from django.db import transaction
 from django.db.models import F
 
 from apps.audit.services import AuditService
+from apps.nodes.creation_templates import normalize_creation_template, resolve_creation_template
 
 from .models import (
     NodeAutomationSetting,
@@ -137,6 +137,8 @@ def node_automation_settings() -> dict:
         source = "DEFAULT"
     else:
         source = "DATABASE"
+    template, conflicts = resolve_creation_template(setting.pool_sync_creation_templates)
+
     def timestamp(value: datetime | None) -> str | None:
         return value.isoformat() if value else None
 
@@ -144,7 +146,8 @@ def node_automation_settings() -> dict:
         "node_pool_sync": {
             "enabled": setting.pool_sync_enabled,
             "interval_minutes": setting.pool_sync_interval_minutes,
-            "creation_templates": setting.pool_sync_creation_templates,
+            "creation_templates": [template] if template else [],
+            **({"legacy_creation_templates": conflicts} if conflicts else {}),
             "last_scheduled_at": timestamp(setting.pool_sync_last_scheduled_at),
             "source": source,
         },
@@ -176,7 +179,7 @@ _AUTOMATION_FIELD_MAP = {
 }
 
 
-def _validate_automation_candidate(candidate: dict, *, previous: dict, changes: dict) -> dict:
+def _validate_automation_candidate(candidate: dict, *, changes: dict) -> dict:
     for field in (
         "pool_sync_enabled",
         "daily_restart_enabled",
@@ -210,72 +213,36 @@ def _validate_automation_candidate(candidate: dict, *, previous: dict, changes: 
     if not enabling and "node_pool_sync_creation_templates" not in changes:
         return candidate
 
-    templates = candidate["pool_sync_creation_templates"]
-    if not isinstance(templates, list):
-        raise ValueError("pool_sync_creation_templates must be a list")
     from apps.cloud_accounts.models import CloudAccount
-    from apps.nodes.models import NodePool, NodePoolRegionAllocation
+    from apps.nodes.models import NodePool
     from apps.nodes.quota import ensure_pool_allocations
-    from common.regions import is_supported_region, normalize_region
 
-    required_regions = set()
+    templates = candidate["pool_sync_creation_templates"]
+    if "node_pool_sync_creation_templates" in changes:
+        if not isinstance(templates, list) or len(templates) > 1:
+            raise ValueError("只能保存一套通用模板")
+        template = normalize_creation_template(templates[0]) if templates else None
+    else:
+        template, conflicts = resolve_creation_template(templates)
+        if conflicts:
+            raise ValueError("旧地区模板配置不一致，请在订阅管理中选择一套通用模板")
+
     if candidate["pool_sync_enabled"]:
         pool = NodePool.objects.filter(singleton_key=1).first()
         if pool is None or (enabling and not pool.allow_create):
             raise ValueError("pool synchronization requires an existing pool with creation enabled")
-        required_regions = {row.region for row in ensure_pool_allocations(pool) if row.quota > 0}
+        if not template and any(row.quota > 0 for row in ensure_pool_allocations(pool)):
+            raise ValueError("请先在订阅管理中设置通用模板")
 
-    normalized = []
-    seen_regions = set()
-    saved = {item["region"]: item for item in previous["pool_sync_creation_templates"]}
-    template_keys = {"region", "cloud_account_id", "plan_id", "image_id"}
-    for item in templates:
-        if not isinstance(item, dict) or set(item) != template_keys:
-            raise ValueError(
-                "each creation template requires region, cloud_account_id, plan_id, and image_id"
-            )
-        if not isinstance(item["region"], str) or not item["region"].strip():
-            raise ValueError("请选择创建模板地区")
-        region = normalize_region(item["region"])
-        if region in seen_regions:
-            raise ValueError("creation template regions must be unique")
-        seen_regions.add(region)
-        try:
-            account_id = UUID(str(item["cloud_account_id"]))
-        except (TypeError, ValueError) as exc:
-            raise ValueError("cloud_account_id must be a UUID") from exc
-        for field in ("plan_id", "image_id"):
-            value = item[field]
-            if not isinstance(value, str) or not value.strip() or len(value) > 160:
-                raise ValueError(f"{field} must be a non-empty string of at most 160 characters")
-        template = {
-            "region": region,
-            "cloud_account_id": str(account_id),
-            "plan_id": item["plan_id"].strip(),
-            "image_id": item["image_id"].strip(),
-        }
-        normalized.append(template)
-        # 前端每次提交完整列表，允许分次修复多个失效地区。重新启用时核对全部正配额地区。
-        if saved.get(region) == template and not (enabling and region in required_regions):
-            continue
-        if (
-            not is_supported_region(region)
-            and region not in saved
-            and not NodePoolRegionAllocation.objects.filter(region=region).exists()
-        ):
-            raise ValueError("不支持该创建模板地区")
-        if not CloudAccount.objects.filter(
-            pk=account_id,
-            enabled=True,
-            external_account_id__gt="",
-            credential_versions__version=F("credential_version"),
-            credential_versions__identity_verified_at__isnull=False,
-        ).exists():
-            raise ValueError("创建模板的云账号不可用，请在订阅管理中更换已启用且已验证的账号")
-    candidate["pool_sync_creation_templates"] = normalized
-
-    if not required_regions.issubset(seen_regions):
-        raise ValueError("a creation template is required for each allocated region")
+    if template and not CloudAccount.objects.filter(
+        pk=template["cloud_account_id"],
+        enabled=True,
+        external_account_id__gt="",
+        credential_versions__version=F("credential_version"),
+        credential_versions__identity_verified_at__isnull=False,
+    ).exists():
+        raise ValueError("通用模板的云账号不可用，请更换已启用且已验证的账号")
+    candidate["pool_sync_creation_templates"] = [template] if template else []
     return candidate
 
 
@@ -292,7 +259,7 @@ def set_node_automation_settings(*, actor, values: dict) -> dict:
     for request_field, model_field in _AUTOMATION_FIELD_MAP.items():
         if request_field in values:
             candidate[model_field] = values[request_field]
-    candidate = _validate_automation_candidate(candidate, previous=previous, changes=values)
+    candidate = _validate_automation_candidate(candidate, changes=values)
     changed_fields = [field for field in fields if previous[field] != candidate[field]]
     changed = created or bool(changed_fields)
     if changed:

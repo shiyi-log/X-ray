@@ -920,8 +920,6 @@ export interface components {
             readonly cloud_account_id: string;
             readonly image_id: string;
             readonly plan_id: string;
-            /** @enum {string} */
-            readonly region: "ap-east-1" | "ap-northeast-1" | "ap-northeast-2" | "ap-south-1" | "ap-southeast-1" | "ap-southeast-2" | "ap-southeast-3" | "ap-southeast-5" | "ca-central-1" | "eu-central-1" | "eu-north-1" | "eu-south-2" | "eu-west-1" | "eu-west-2" | "eu-west-3" | "sa-east-1" | "us-east-1" | "us-east-2" | "us-west-2";
         };
         readonly NodePoolPatchRequest: {
             readonly allocations?: readonly components["schemas"]["NodePoolAllocationInput"][];
@@ -942,6 +940,8 @@ export interface components {
             readonly interval_minutes: number;
             /** Format: date-time */
             readonly last_scheduled_at: string | null;
+            /** @description 旧地区模板不一致时供管理员选择，保存一套通用模板后恢复自动补机。 */
+            readonly legacy_creation_templates?: readonly components["schemas"]["NodePoolCreationTemplate"][];
             /** @enum {string} */
             readonly source: "DATABASE" | "DEFAULT";
         };

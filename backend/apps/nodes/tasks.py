@@ -13,7 +13,8 @@ from apps.identity.models import NodeAutomationSetting
 from apps.operations.models import Operation
 from apps.operations.services import ActionPreviewService, OperationService
 from common.errors import DomainError
-from common.regions import normalize_region
+
+from .creation_templates import resolve_creation_template
 
 
 @shared_task
@@ -179,10 +180,7 @@ def schedule_node_pool_sync(*, scale_up_only: bool = False):
             }
 
         allocations = ensure_pool_allocations(pool)
-        templates = {
-            normalize_region(item["region"]): item
-            for item in setting.pool_sync_creation_templates
-        }
+        template, _ = resolve_creation_template(setting.pool_sync_creation_templates)
         oldest_overages = []
         for allocation in sorted(allocations, key=lambda item: (item.region, str(item.pk))):
             allocation = type(allocation).objects.select_for_update().get(pk=allocation.pk)
@@ -194,7 +192,6 @@ def schedule_node_pool_sync(*, scale_up_only: bool = False):
             used = consuming.count()
             if used < allocation.quota:
                 deficit = allocation.quota - used
-                template = templates.get(allocation.region)
                 if not pool.allow_create or template is None:
                     blocked += deficit
                     continue

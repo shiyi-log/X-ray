@@ -736,10 +736,9 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             },
             "NodePoolCreationTemplate": {
                 "type": "object",
-                "required": ["region", "cloud_account_id", "plan_id", "image_id"],
+                "required": ["cloud_account_id", "plan_id", "image_id"],
                 "additionalProperties": False,
                 "properties": {
-                    "region": {"type": "string", "enum": list(SUPPORTED_REGIONS)},
                     "cloud_account_id": {"type": "string", "format": "uuid"},
                     "plan_id": {"type": "string", "minLength": 1, "maxLength": 160},
                     "image_id": {"type": "string", "minLength": 1, "maxLength": 160},
@@ -759,6 +758,12 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "interval_minutes": {"type": "integer", "minimum": 5, "maximum": 1440},
                     "creation_templates": {
                         "type": "array",
+                        "maxItems": 1,
+                        "items": _ref("NodePoolCreationTemplate"),
+                    },
+                    "legacy_creation_templates": {
+                        "type": "array",
+                        "description": "旧地区模板不一致时供管理员选择，保存一套通用模板后恢复自动补机。",
                         "items": _ref("NodePoolCreationTemplate"),
                     },
                     "last_scheduled_at": {
@@ -824,6 +829,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     },
                     "node_pool_sync_creation_templates": {
                         "type": "array",
+                        "maxItems": 1,
                         "items": _ref("NodePoolCreationTemplate"),
                     },
                     "node_daily_restart_enabled": {"type": "boolean"},

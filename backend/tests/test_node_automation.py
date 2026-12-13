@@ -56,7 +56,6 @@ def test_system_persists_configurable_automation_and_rejects_partial_invalid_pat
 ):
     NodePool.objects.create(name="automation-pool", region="us-east-1", quota=1)
     template = {
-        "region": "us-east-1",
         "cloud_account_id": str(cloud_account.pk),
         "plan_id": "nano",
         "image_id": "debian-12",
@@ -112,7 +111,6 @@ def test_automation_and_templates_can_be_saved_repeatedly_without_step_up(
 ):
     NodePool.objects.create(name="saved-schedule", region="us-east-1", quota=1)
     template = {
-        "region": "us-east-1",
         "cloud_account_id": str(cloud_account.pk),
         "plan_id": "nano",
         "image_id": "debian-12",
@@ -839,7 +837,6 @@ def test_pool_sync_reserves_exact_deficit_and_never_duplicates_unknown_create(
         pool_sync_enabled=True,
         pool_sync_creation_templates=[
             {
-                "region": node.region,
                 "cloud_account_id": str(node.cloud_account_id),
                 "plan_id": "nano",
                 "image_id": "debian-12",

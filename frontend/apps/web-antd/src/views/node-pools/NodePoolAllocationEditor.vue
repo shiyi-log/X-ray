@@ -4,7 +4,7 @@ import { Alert, Button, InputNumber, Modal, Select } from 'ant-design-vue';
 
 import { regionLabel, resourcesApi, SUPPORTED_REGIONS, type NodePool, type NodePoolAllocation } from '@/api/resources';
 
-const props = defineProps<{ open: boolean; pool: NodePool | null; templateRegions?: string[] }>();
+const props = defineProps<{ open: boolean; pool: NodePool | null }>();
 const emit = defineEmits<{
   'update:open': [value: boolean];
   saved: [pool: NodePool];
@@ -50,7 +50,7 @@ watch(() => props.open, (open) => {
   visibleRegions.value = new Set(configured
     .filter(({ region, quota, used }) =>
       configured.length === 1 || quota > 0 || (used ?? 0) > 0
-      || !supported.has(region) || props.templateRegions?.includes(region))
+      || !supported.has(region))
     .map(({ region }) => region));
   error.value = '';
 }, { immediate: true });

@@ -12,7 +12,6 @@ import {
   type ManagedNode,
   type NodePool,
   type NodePoolAllocation,
-  type NodePoolCreationTemplate,
   type SystemInfo,
 } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
@@ -40,26 +39,30 @@ const { data, loading, error, reload } = poolResource;
 const { data: settings, loading: loadingSettings, error: settingsError } = systemResource;
 const { data: instances, loading: loadingInstances, error: instancesError } = instancesResource;
 const pool = computed(() => data.value?.items[0] ?? null);
-const templates = computed(() => new Map<string, NodePoolCreationTemplate>(
-  settings.value?.node_pool_sync?.creation_templates?.map((item) => [item.region, item]),
+const poolSync = computed(() => settings.value?.node_pool_sync);
+const creationTemplate = computed(() => poolSync.value?.creation_templates[0]);
+const templateAccount = computed(() => accountsResource.data.value?.items.find(
+  (item) => item.id === creationTemplate.value?.cloud_account_id,
 ));
-const accounts = computed(() => new Map(
-  accountsResource.data.value?.items.map((item) => [item.id, item]),
-));
+const accountLabel = computed(() => {
+  if (!creationTemplate.value) return '—';
+  const account = templateAccount.value;
+  if (!account) return '账号未读取';
+  return account.enabled ? account.name : `${account.name}（已停用）`;
+});
 const allocations = computed(() => poolAllocations(pool.value));
-const missingTemplateRegions = computed(() => allocations.value
-  .filter(({ quota, region }) => quota > 0 && !templates.value.has(region))
-  .map(({ region }) => region));
-const invalidTemplateRegions = computed(() => {
-  if (!accountsResource.data.value || accountsResource.error.value) return [];
-  return allocations.value.filter(({ quota, region }) => {
-    const template = templates.value.get(region);
-    return quota > 0 && template && templateAccountIssue(accounts.value.get(template.cloud_account_id));
-  }).map(({ region }) => region);
+const templateIssue = computed(() => {
+  if (!allocations.value.some(({ quota }) => quota > 0)) return '';
+  if (poolSync.value?.legacy_creation_templates?.length) {
+    return '旧地区模板配置不一致，请在订阅管理中选择一套通用模板。';
+  }
+  if (!creationTemplate.value) return '请先在订阅管理中设置通用模板。';
+  if (!accountsResource.data.value || accountsResource.error.value) return '';
+  return templateAccountIssue(templateAccount.value)
+    ? '通用模板的云账号不可用，请更换已启用且已验证的账号。' : '';
 });
 const rows = computed(() => allocations.value.filter(
-  (item) => allocations.value.length <= 1
-    || item.quota > 0 || (item.used ?? 0) > 0 || templates.value.has(item.region),
+  (item) => allocations.value.length <= 1 || item.quota > 0 || (item.used ?? 0) > 0,
 ));
 const quantityOpen = shallowRef(false);
 const saving = shallowRef(false);
@@ -96,14 +99,6 @@ useRefreshOnReturn(refreshing, refreshPage);
 
 function updateSettings(saved: SystemInfo) {
   settings.value = saved;
-}
-
-function accountLabel(region: string) {
-  const id = templates.value.get(region)?.cloud_account_id;
-  if (!id) return '—';
-  const account = accounts.value.get(id);
-  if (!account) return '账号未读取';
-  return account.enabled ? account.name : `${account.name}（已停用）`;
 }
 
 function showSavedPool(saved: NodePool) {
@@ -154,7 +149,7 @@ async function updatePermission(checked: unknown) {
         </template>
 
         <PageState :loading="loading" :error="error" @retry="reload">
-          <Alert class="mb-4" type="info" show-icon message="套餐来自创建模板。当前版本未提供单台月费上限设置。" />
+          <Alert class="mb-4" type="info" show-icon message="所有地区共用通用模板的云账号、套餐和镜像。当前版本未提供单台月费上限设置。" />
           <Table
             :columns="columns"
             :data-source="rows"
@@ -165,8 +160,8 @@ async function updatePermission(checked: unknown) {
           >
             <template #bodyCell="{ column, record }">
               <strong v-if="column.key === 'region'">{{ regionLabel(record.region) }}</strong>
-              <span v-else-if="column.key === 'account'">{{ accountLabel(record.region) }}</span>
-              <span v-else-if="column.key === 'plan'">{{ templates.get(record.region)?.plan_id || '—' }}</span>
+              <span v-else-if="column.key === 'account'">{{ accountLabel }}</span>
+              <span v-else-if="column.key === 'plan'">{{ creationTemplate?.plan_id || '—' }}</span>
               <span v-else-if="column.key === 'price'" class="text-muted-foreground">—</span>
             </template>
           </Table>
@@ -177,8 +172,7 @@ async function updatePermission(checked: unknown) {
         :settings="settings"
         :loading="loadingSettings"
         :error="settingsError"
-        :missing-template-regions="missingTemplateRegions"
-        :invalid-template-regions="invalidTemplateRegions"
+        :template-issue="templateIssue"
         @retry="systemResource.reload"
         @saved="updateSettings"
       >
@@ -211,7 +205,6 @@ async function updatePermission(checked: unknown) {
     <NodePoolAllocationEditor
       v-model:open="quantityOpen"
       :pool="pool"
-      :template-regions="[...templates.keys()]"
       @saved="showSavedPool"
     />
   </Page>
