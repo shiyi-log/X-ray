@@ -155,6 +155,27 @@ describe('订阅管理配置的通用模板', () => {
     }
   });
 
+  it('只为当前 Lightsail 模板说明跨地区套餐匹配和价格限制', async () => {
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([shared]));
+    const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
+
+    try {
+      const note = 'Lightsail 各地区的套餐编号可能不同';
+      expect(configuration().text()).toContain(note);
+      expect(configuration().text()).toContain('规格和公网 IP 类型与模板一致');
+      expect(configuration().text()).toContain('价格不高于模板');
+      expect(configuration().text()).toContain('无法核实或匹配结果不唯一时，不会自动下单');
+      await configuration().get('button[aria-label="编辑通用模板"]').trigger('click');
+      expect(configuration().text()).toContain(note);
+      await choose(wrapper, '创建模板云账号', aliyun.id);
+      expect(configuration().text()).not.toContain(note);
+      await configuration().get('button[aria-label="取消编辑"]').trigger('click');
+      expect(configuration().text()).toContain(note);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('retains a failed template draft and lets the administrator retry without a password prompt', async () => {
     vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo([]));
     const update = vi.spyOn(resourcesApi, 'updateSystem')

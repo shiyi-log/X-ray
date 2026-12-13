@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from common.errors import DomainError
 from providers.base import (
     Address,
     FirewallSnapshot,
+    Image,
     Instance,
     MutationResult,
+    Plan,
     ResourceRef,
 )
 
@@ -69,6 +72,20 @@ class FakeCloudProvider:
             for instance in self.instances.values()
             if instance.name == request.name
             and instance.tags.get("xray-operation") == operation_key
+        )
+
+    def list_plans(self, region):
+        return (
+            Plan(
+                "nano", region, Decimal("5"), "USD", None, datetime.now(UTC),
+                cpu_count=1, ram_gb=Decimal("0.5"), disk_gb=20, public_ipv4_count=1,
+                active=True, platforms=("LINUX_UNIX",), power=300, transfer_gb=1000,
+            ),
+        )
+
+    def list_images(self, region):
+        return (
+            Image("debian-12", region, "Debian", "LINUX_UNIX", "debian", True, 0),
         )
 
     def list_instances(self, region):

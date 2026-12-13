@@ -61,6 +61,14 @@ class Plan:
     period: str | None
     captured_at: datetime
     exclusions: tuple[str, ...] = ()
+    cpu_count: int | None = None
+    ram_gb: Decimal | None = None
+    disk_gb: int | None = None
+    public_ipv4_count: int | None = None
+    active: bool | None = None
+    platforms: tuple[str, ...] = ()
+    power: int | None = None
+    transfer_gb: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +78,8 @@ class Image:
     name: str
     architecture: str
     os_family: str
+    active: bool | None = None
+    min_power: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

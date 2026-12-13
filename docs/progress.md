@@ -666,3 +666,7 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 ## 2026-12-13 v0.0.10 通用模板发版
 
 - `release-prod-010` 版本候选源码 24 项、边界、锁、矩阵、空白、脱敏检查通过。通用模板回归见 shared-template-20261213。生产升级结果另行核对。
+
+## 2026-12-14 v0.0.11 地区套餐匹配
+
+- `regional-bundles-1214` 跨区自动补机与单笔对账已实现。内存 SQLite 回归 372 passed，旧版和本版同一行锁测试在 SQLite 上均 OperationalError，单独标记待独立 PostgreSQL 验证。源码 24 passed，前端 185 passed，lint、typecheck、Django、迁移差异、边界、锁和验收矩阵通过。生产结果另记。

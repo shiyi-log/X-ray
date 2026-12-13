@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -84,6 +85,121 @@ def test_bundle_pagination_preserves_unknown_price():
     assert plans[0].price is not None
     assert plans[1].price is None
     assert "price unavailable" in plans[1].exclusions
+
+
+def _regional_provider(client):
+    return AwsLightsailProvider(
+        account(), "ap-east-1", lightsail_client=client, sts_client=Mock()
+    )
+
+
+def test_regional_catalog_preserves_specs_and_reads_all_blueprints():
+    client = Mock()
+    client.get_bundles.return_value = {
+        "bundles": [{
+            "bundleId": "small_3_1", "price": 12.1, "cpuCount": 2, "ramSizeInGb": 1.5,
+            "diskSizeInGb": 60, "publicIpv4AddressCount": 1, "isActive": True,
+            "supportedPlatforms": ["LINUX_UNIX"], "power": 500, "transferPerMonthInGb": 3000,
+        }]
+    }
+    client.get_blueprints.side_effect = [
+        {"blueprints": [{"blueprintId": "old", "isActive": False}], "nextPageToken": "p2"},
+        {"blueprints": [{
+            "blueprintId": "ubuntu_24_04", "platform": "LINUX_UNIX",
+            "isActive": True, "minPower": 0,
+        }]},
+    ]
+    provider = _regional_provider(client)
+    (plan,) = provider.list_plans("ap-east-1")
+    assert plan.id == "small_3_1" and plan.active is True
+    assert plan.price == Decimal("12.1") and plan.currency == "USD"
+    assert (plan.cpu_count, plan.ram_gb, plan.disk_gb) == (2, Decimal("1.5"), 60)
+    assert (plan.public_ipv4_count, plan.power, plan.transfer_gb) == (1, 500, 3000)
+    assert plan.platforms == ("LINUX_UNIX",)
+    old, image = provider.list_images("ap-east-1")
+    assert old.active is False and old.min_power is None
+    assert image.id == "ubuntu_24_04" and image.active is True
+    assert image.architecture == "LINUX_UNIX" and image.min_power == 0
+    client.get_blueprints.assert_called_with(pageToken="p2")
+
+
+@pytest.mark.parametrize("bad", [True, False, -1, float("nan"), float("inf"), "1", None])
+def test_regional_catalog_never_invents_specs_or_prices(bad):
+    client = Mock()
+    client.get_bundles.return_value = {"bundles": [{
+        "bundleId": "bad", "price": bad, "cpuCount": bad, "ramSizeInGb": bad,
+        "diskSizeInGb": bad, "publicIpv4AddressCount": bad, "isActive": 1,
+        "supportedPlatforms": ["LINUX_UNIX", None], "power": bad, "transferPerMonthInGb": bad,
+    }, {"bundleId": "ipv6", "publicIpv4AddressCount": 0}]}
+    client.get_blueprints.return_value = {
+        "blueprints": [{"blueprintId": "bad", "minPower": bad, "isActive": "true"}]
+    }
+    provider = _regional_provider(client)
+    plan, ipv6 = provider.list_plans("ap-east-1")
+    assert plan.price is None and plan.currency is None and plan.active is None
+    assert plan.cpu_count is None and plan.ram_gb is None and plan.disk_gb is None
+    assert plan.power is None and plan.transfer_gb is None and not plan.platforms
+    assert plan.public_ipv4_count is None and ipv6.public_ipv4_count == 0
+    (image,) = provider.list_images("ap-east-1")
+    assert image.min_power is None and image.active is None
+
+
+@pytest.mark.parametrize(("method", "key", "identifier"), [
+    ("list_plans", "bundles", "bundleId"),
+    ("list_images", "blueprints", "blueprintId"),
+])
+@pytest.mark.parametrize("issue", ["missing", "bad_id", "duplicate", "loop", "bad_token", "error"])
+def test_regional_catalog_rejects_partial_responses(method, key, identifier, issue):
+    client = Mock()
+    first = {key: [{identifier: "first"}], "nextPageToken": "p2"}
+    second = {
+        "error": ClientError({"Error": {"Code": "ServiceException"}}, "GetCatalog"),
+        "missing": {},
+        "bad_id": {key: [{identifier: " "}]},
+        "duplicate": {key: [{identifier: "first"}]},
+        "loop": {key: [{identifier: "second"}], "nextPageToken": "p2"},
+        "bad_token": {key: [{identifier: "second"}], "nextPageToken": False},
+    }[issue]
+    getattr(client, "get_" + key).side_effect = [first, second]
+    provider = _regional_provider(client)
+    with pytest.raises(DomainError) as caught:
+        getattr(provider, method)("ap-east-1")
+    if issue == "error":
+        assert caught.value.code == "CLOUD_PROVIDER_ERROR"
+        return
+    expected = "PAGINATION" if issue in {"loop", "bad_token"} else "RESPONSE"
+    assert caught.value.code == f"CLOUD_INVENTORY_{expected}_INVALID"
+
+
+@pytest.mark.parametrize("partial", [{}, {"instance": None}, {"instance": {}}])
+def test_incomplete_get_instance_does_not_prove_absence(partial):
+    ref = account()
+    client = Mock()
+    client.get_instance.return_value = partial
+    provider = AwsLightsailProvider(ref, "ap-east-1", lightsail_client=client, sts_client=Mock())
+    with pytest.raises(DomainError) as caught:
+        provider.get_instance(ResourceRef(ref, "ap-east-1", "expected"))
+    assert caught.value.code == "CLOUD_INVENTORY_RESPONSE_INVALID"
+
+
+@pytest.mark.parametrize("partial", [
+    {},
+    {"instances": [{"name": 123, "tags": []}]},
+    {"instances": [{"name": "one", "instanceName": "another", "tags": []}]},
+    {"instances": [{"name": "node", "tags": [{"key": "xray-node"}]}]},
+    {"instances": [{"name": "node", "tags": [{}]}]},
+    {"instances": [{"name": "node", "tags": [{"key": "xray-operation", "value": 1}]}]},
+    {"instances": [{"name": "node", "tags": [
+        {"key": "xray-operation", "value": "one"}, {"key": "xray-operation", "value": "two"},
+    ]}]},
+])
+def test_incomplete_list_cannot_exclude_an_operation_match(partial):
+    client = Mock()
+    client.get_instances.return_value = partial
+    provider = _regional_provider(client)
+    with pytest.raises(DomainError) as caught:
+        provider.list_instances("ap-east-1")
+    assert caught.value.code == "CLOUD_INVENTORY_RESPONSE_INVALID"
 
 
 def test_accepted_stop_is_not_reported_completed():
