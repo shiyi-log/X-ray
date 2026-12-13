@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from ipaddress import IPv4Address
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -218,11 +219,14 @@ def validate_automated_restart(
         or automation.get("kind") != "daily_restart"
         or isinstance(policy_version, bool)
         or not isinstance(policy_version, int)
+        or policy_version < 1
         or automation.get("policy_version") != policy_version
     ):
         raise DomainError("AUTOMATION_POLICY_STALE", "每日重启策略已变化", status_code=409)
 
-    setting = NodeAutomationSetting.objects.select_for_update().filter(singleton_key=1).first()
+    # 开机以本轮停机记录为准，健康复核时不反向获取调度设置锁。
+    if phase in {"stop", "reboot"}:
+        setting = NodeAutomationSetting.objects.select_for_update().filter(singleton_key=1).first()
     node = ManagedNode.objects.select_for_update().get(pk=node.pk)
     local_date_text = str(automation.get("local_date") or "")
     try:
@@ -284,10 +288,34 @@ def validate_automated_restart(
             name="cloud.stop.automation_preflight", status="CONFIRMED"
         ).first()
         if snapshot is not None:
-            if snapshot.evidence.get("external_id") != node.external_id:
+            if (
+                not isinstance(snapshot.evidence, dict)
+                or snapshot.evidence.get("external_id") != node.external_id
+            ):
                 raise DomainError("AUTOMATION_POLICY_STALE", "每日重启实例已变化", status_code=409)
             saved = snapshot.evidence.get("previous_ipv4")
             previous_ipv4 = tuple(saved) if isinstance(saved, list) else ()
+        if node.raw_cloud_state.casefold() != "stopped":
+            from .reboot_recovery import confirmed_health_failure
+
+            # 已开机只能复核本次操作，必须保留本轮停机前地址，禁止重新启动实例。
+            current_ipv4 = dynamic_ipv4_addresses(node)
+            try:
+                for address in (*previous_ipv4, *current_ipv4):
+                    IPv4Address(str(address))
+            except ValueError as exc:
+                raise DomainError(
+                    "AUTOMATION_TARGET_INELIGIBLE", "每日重启地址快照无效", status_code=409
+                ) from exc
+            if (
+                snapshot is None
+                or stop.cloud_credential_version_id != node.cloud_credential_version_id
+                or not any(ip not in previous_ipv4 for ip in current_ipv4)
+                or not confirmed_health_failure(node, operation, daily_start=True)
+            ):
+                raise DomainError(
+                    "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标尚未确认停机", status_code=409
+                )
 
     if (
         node.desired_state != "PRESENT"
@@ -303,10 +331,6 @@ def validate_automated_restart(
     ):
         raise DomainError(
             "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标状态已变化", status_code=409
-        )
-    if phase == "start" and node.raw_cloud_state.casefold() != "stopped":
-        raise DomainError(
-            "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标尚未确认停机", status_code=409
         )
     if not previous_ipv4:
         raise DomainError(

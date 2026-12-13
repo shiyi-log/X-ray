@@ -221,10 +221,7 @@ class Publisher:
                 endpoints.append(
                     {
                         "node_id": str(node.pk),
-                        "name": (
-                            f"{display_host}-{subscription.profile.name}-"
-                            f"{str(node.pk)[:8]}-{protocol.protocol}-v{family}"
-                        ),
+                        "name": f"{display_host}:{protocol.port}-{node.deterministic_name}",
                         "protocol": protocol.protocol,
                         "protocol_id": str(protocol.pk),
                         "host": host,
@@ -338,7 +335,7 @@ class Publisher:
             return revision
 
     @classmethod
-    def refresh_node_address(cls, node_id: UUID) -> dict[str, int]:
+    def refresh_node_address(cls, node_id: UUID, *, allow_empty: bool = False) -> dict[str, int]:
         """Republish affected subscriptions and fail closed on stale node addresses."""
         with transaction.atomic():
             subscriptions = list(
@@ -394,6 +391,9 @@ class Publisher:
                         SubscriptionRevision.objects.filter(
                             pk=revision.pk, usable=True
                         ).update(usable=False, invalidated_at=timezone.now())
+                    # 最后一个端点下线时旧版必须失效，不能因此阻断后续开机。
+                    if allow_empty and isinstance(exc, NoPublishableEndpoints):
+                        continue
                     if (
                         isinstance(exc, DomainError)
                         and exc.code == "SUBSCRIPTION_TOKEN_INACTIVE"

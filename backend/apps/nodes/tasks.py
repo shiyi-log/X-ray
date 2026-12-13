@@ -18,10 +18,10 @@ from common.regions import normalize_region
 
 @shared_task
 def schedule_node_status_refreshes():
-    """Queue due read-only refreshes, leaving provider calls to the worker."""
+    """定期核对云状态和节点服务，探测及云端读回由工作进程执行。"""
     from apps.identity.models import NodeStatusSyncSetting, SuperAdmin
     from apps.nodes.models import ManagedNode
-    from apps.operations.services import OperationService
+    from apps.nodes.reboot_recovery import retry_confirmed_health_check
 
     scheduled = 0
     skipped = 0
@@ -52,7 +52,10 @@ def schedule_node_status_refreshes():
         )
         for node in nodes:
             if _node_has_inflight_operation(node.pk):
-                skipped += 1
+                if retry_confirmed_health_check(node, admin=admin, now=now):
+                    scheduled += 1
+                else:
+                    skipped += 1
                 continue
 
             OperationService.submit(
@@ -61,6 +64,7 @@ def schedule_node_status_refreshes():
                 params={
                     "region": node.region,
                     "account_id": str(node.cloud_account_id),
+                    "check_health": True,
                 },
                 key=uuid5(
                     NAMESPACE_URL,

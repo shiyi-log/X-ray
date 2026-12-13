@@ -82,7 +82,7 @@ def test_publish_includes_each_ready_node_address(publishable_subscription):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("format", ["shadowrocket", "v2ray", "clash", "mihomo"])
-def test_published_node_labels_display_each_endpoint_ip(publishable_subscription, format):
+def test_published_node_labels_show_only_ip_port_and_server_name(publishable_subscription, format):
     from apps.subscriptions.publishing import Publisher, decrypt_payload
 
     _issued, subscription, node, _credential = publishable_subscription
@@ -102,10 +102,9 @@ def test_published_node_labels_display_each_endpoint_ip(publishable_subscription
     else:
         labels = {proxy["name"] for proxy in yaml.safe_load(payload)["proxies"]}
 
-    prefix = f"{subscription.profile.name}-{str(node.pk)[:8]}-trojan"
     assert labels == {
-        f"192.0.2.50-{prefix}-v4",
-        f"[2001:db8::50]-{prefix}-v6",
+        f"192.0.2.50:443-{node.deterministic_name}",
+        f"[2001:db8::50]:443-{node.deterministic_name}",
     }
 
 
@@ -208,9 +207,7 @@ def test_address_refresh_republishes_with_new_ip_and_invalidates_old_revision(
     assert "198.51.100.77" in payload
     assert "192.0.2.50" not in payload
     labels = {unquote(urlsplit(uri).fragment) for uri in payload.splitlines()}
-    assert labels == {
-        f"198.51.100.77-{subscription.profile.name}-{str(node.pk)[:8]}-trojan-v4"
-    }
+    assert labels == {f"198.51.100.77:443-{node.deterministic_name}"}
 
 
 @pytest.mark.django_db
