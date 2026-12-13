@@ -57,7 +57,6 @@ export type Overview = components['schemas']['Overview'];
 export type ProviderIdentityChecksNetworkSource = 'DATABASE' | 'ENVIRONMENT';
 export type NodeAutomationSettingSource = 'DATABASE' | 'DEFAULT';
 export interface NodePoolCreationTemplate {
-  region: string;
   cloud_account_id: string;
   plan_id: string;
   image_id: string;
@@ -77,6 +76,7 @@ export type SystemInfo = components['schemas']['SystemInfo'] & {
     enabled: boolean;
     interval_minutes: number;
     creation_templates: NodePoolCreationTemplate[];
+    legacy_creation_templates?: NodePoolCreationTemplate[];
     last_scheduled_at: string | null;
     source: NodeAutomationSettingSource;
   };

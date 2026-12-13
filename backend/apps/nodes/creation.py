@@ -8,6 +8,7 @@ from apps.operations.claims import assert_current
 from apps.operations.models import Operation, OperationStep
 from common.errors import DomainError
 
+from .creation_templates import resolve_creation_template
 from .models import ManagedNode, NodePool
 from .quota import release_quota
 
@@ -108,13 +109,12 @@ def creation_blocker(node, operation, claim):
             or not setting.pool_sync_enabled
         ):
             return "AUTOMATION_POLICY_STALE"
-        # 其他定时任务也会递增策略版本，按本地区的实际创建参数判断变更。
-        template = {
-            "region": node.region,
+        # 配额按实际地区校验，模板只比较已预留的云账号、套餐和镜像。
+        template, _ = resolve_creation_template(setting.pool_sync_creation_templates)
+        if template != {
             "cloud_account_id": str(account.pk),
             "plan_id": node.plan_id,
             "image_id": node.image_id,
-        }
-        if template not in setting.pool_sync_creation_templates:
+        }:
             return "AUTOMATION_TEMPLATE_CHANGED"
     return ""

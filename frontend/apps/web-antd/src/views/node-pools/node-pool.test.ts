@@ -334,7 +334,7 @@ describe('node pool region allocation', () => {
       node_pool_sync: {
         ...defaults.node_pool_sync, enabled: true,
         creation_templates: [{
-          region: 'ap-southeast-1', cloud_account_id: 'account-1', plan_id: 'nano', image_id: 'ubuntu',
+          cloud_account_id: 'account-1', plan_id: 'nano', image_id: 'ubuntu',
         }],
       },
     };
@@ -360,7 +360,7 @@ describe('node pool region allocation', () => {
     try {
       await flushPromises();
       expect(wrapper.text()).toContain('旧账号（已停用）');
-      expect(wrapper.text()).toContain('创建模板的云账号不可用');
+      expect(wrapper.text()).toContain('通用模板的云账号不可用');
       await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
       await wrapper.get('form').trigger('submit');
       await flushPromises();
@@ -372,13 +372,92 @@ describe('node pool region allocation', () => {
     }
   });
 
-  it('asks for templates only in missing regions with positive targets', async () => {
+  it('各地区展示同一账号和套餐，新增目标地区无需单独配置模板', async () => {
+    const defaults = await resourcesApi.system();
+    vi.mocked(resourcesApi.system).mockResolvedValue({
+      ...defaults,
+      node_pool_sync: {
+        ...defaults.node_pool_sync,
+        creation_templates: [{ cloud_account_id: 'account-1', plan_id: 'nano', image_id: 'ubuntu' }],
+      },
+    });
+    vi.mocked(resourcesApi.cloudAccounts).mockResolvedValue({
+      items: [{
+        id: 'account-1', name: '通用账号', provider: 'aws_lightsail', enabled: true,
+        credential_version: 1, external_account_id: 'verified',
+      }],
+      total: 1, page: 1, page_size: 20,
+    });
     vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
       items: [{
-        id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 2,
-        allow_create: true, used: 0, available: 2,
+        id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota: 3,
+        allow_create: true, used: 2, available: 1,
         allocations: [
-          { region: 'ap-southeast-1', quota: 2 },
+          { region: 'ap-southeast-1', quota: 2, used: 2 },
+          { region: 'ap-east-1', quota: 1, used: 0 },
+          { region: 'us-east-1', quota: 0, used: 0 },
+        ],
+      }],
+      total: 1, page: 1, page_size: 20,
+    });
+    const wrapper = mount(NodePools, { global: { stubs: { RouterLink: RouterLinkStub } } });
+    try {
+      await flushPromises();
+      for (const region of ['ap-southeast-1', 'ap-east-1']) {
+        const row = wrapper.get(`tr[data-row-key="${region}"]`);
+        expect(row.text()).toContain('通用账号');
+        expect(row.text()).toContain('nano');
+      }
+      expect(wrapper.find('tr[data-row-key="us-east-1"]').exists()).toBe(false);
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+      expect(wrapper.text()).toContain('可能产生费用');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('旧模板冲突时不擅自套用任何一套，并指引配置通用模板', async () => {
+    const defaults = await resourcesApi.system();
+    vi.mocked(resourcesApi.system).mockResolvedValue({
+      ...defaults,
+      node_pool_sync: {
+        ...defaults.node_pool_sync,
+        legacy_creation_templates: ['nano', 'micro'].map((plan_id) => ({
+          cloud_account_id: 'account-1', plan_id, image_id: 'ubuntu',
+        })),
+      },
+    });
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [{
+        id: 'pool-1', name: 'IP', region: 'ap-east-1', quota: 1,
+        allow_create: true, used: 0, available: 1,
+      }],
+      total: 1, page: 1, page_size: 20,
+    });
+    const wrapper = mount(NodePools, { global: { stubs: { RouterLink: RouterLinkStub } } });
+    try {
+      await flushPromises();
+      await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
+      expect(wrapper.text()).toContain('旧地区模板配置不一致');
+      expect(wrapper.text()).not.toContain('nano');
+      expect(wrapper.text()).not.toContain('micro');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+      expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
+        name: 'subscriptions', query: { config: 'templates' },
+      });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it.each([0, 2])('无模板时仅在目标总数大于零时阻止启用数量对齐（目标 %i）', async (quota) => {
+    vi.spyOn(resourcesApi, 'nodePools').mockResolvedValue({
+      items: [{
+        id: 'pool-1', name: 'IP', region: 'ap-southeast-1', quota,
+        allow_create: true, used: 0, available: quota,
+        allocations: [
+          { region: 'ap-southeast-1', quota },
           { region: 'us-east-1', quota: 0 },
         ],
       }],
@@ -389,9 +468,14 @@ describe('node pool region allocation', () => {
     try {
       await flushPromises();
       await wrapper.get('[aria-label="服务器数量对齐"]').trigger('click');
-      const hint = wrapper.findAll('.ant-alert').find((alert) => alert.text().includes('缺少创建模板'));
-      expect(hint?.text()).toContain('新加坡（ap-southeast-1）');
-      expect(hint?.text()).not.toContain('us-east-1');
+      const disabled = wrapper.get('button[type="submit"]').attributes('disabled');
+      if (!quota) {
+        expect(disabled).toBeUndefined();
+        expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false);
+        return;
+      }
+      expect(disabled).toBeDefined();
+      expect(wrapper.text()).toContain('请先在订阅管理中设置通用模板');
       expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
         name: 'subscriptions', query: { config: 'templates' },
       });

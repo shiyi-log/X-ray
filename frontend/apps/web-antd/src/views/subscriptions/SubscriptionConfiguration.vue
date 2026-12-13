@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef } from 'vue';
+import { computed, reactive, shallowRef } from 'vue';
 
 import { Alert, Button, Input, Modal, Select } from 'ant-design-vue';
 
-import { regionLabel, resourcesApi, SUPPORTED_REGIONS, type NodePoolCreationTemplate } from '@/api/resources';
+import { resourcesApi, type NodePoolCreationTemplate } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 import { useResource } from '@/composables/useResource';
 import { templateAccountIssue } from '@/views/node-pools/templateAccount';
 
 const emit = defineEmits<{ close: [] }>();
-const blankTemplate = { region: '', cloud_account_id: '', plan_id: '', image_id: '' };
+const blankTemplate = { cloud_account_id: '', plan_id: '', image_id: '' };
 const draft = reactive<NodePoolCreationTemplate>({ ...blankTemplate });
-const editingRegion = shallowRef('');
+const editing = shallowRef(false);
 const customId = '__custom_id__';
 const idFields = [{ key: 'plan_id', label: '套餐' }, { key: 'image_id', label: '镜像' }] as const;
 type IdField = typeof idFields[number]['key'];
@@ -27,22 +27,16 @@ const lightsailImages = [
 ];
 const { data, loading, error, reload } = useResource(resourcesApi.system);
 const { data: accounts, loading: accountsLoading, error: accountsError, reload: reloadAccounts } = useResource(resourcesApi.cloudAccounts);
-const { data: serverPools } = useResource(resourcesApi.nodePools);
-const templates = computed(() => data.value?.node_pool_sync?.creation_templates ?? []);
-const regionOptions = computed(() => {
-  const configured = new Set<string>(templates.value.map((template) => template.region));
-  const poolRegions = serverPools.value?.items.flatMap((pool) => [
-    pool.region, ...(pool.allocations?.map(({ region }) => region) ?? []),
-  ]) ?? [];
-  return [...new Set([...poolRegions, ...SUPPORTED_REGIONS, ...configured])].map((value) => ({
-    value, label: regionLabel(value), disabled: configured.has(value),
-  }));
-});
+const savedTemplate = computed(() => data.value?.node_pool_sync.creation_templates[0]);
+const legacyTemplates = computed(() => data.value?.node_pool_sync.legacy_creation_templates ?? []);
+const templates = computed(() => savedTemplate.value ? [savedTemplate.value] : legacyTemplates.value);
+const showForm = computed(() => !savedTemplate.value || editing.value);
 const knownAccounts = computed(() => new Map(accounts.value?.items.map((account) => [account.id, account])));
 const templateRows = computed(() => templates.value.map((template) => {
   const account = knownAccounts.value.get(template.cloud_account_id);
   return {
     template,
+    key: JSON.stringify([template.cloud_account_id, template.plan_id, template.image_id]),
     accountName: account?.name ?? template.cloud_account_id,
     issue: accountsLoading.value || accountsError.value ? '' : templateAccountIssue(account),
   };
@@ -59,25 +53,18 @@ const compatibleTemplates = computed(() => {
     ? templates.value.filter((template) => knownAccounts.value.get(template.cloud_account_id)?.provider === provider)
     : [];
 });
-const presets = computed(() => [
-  ...(selectedAccount.value?.provider === 'aws_lightsail' ? lightsailPlans.map(({ label, value }) => ({
+const presets = computed(() => selectedAccount.value?.provider === 'aws_lightsail'
+  ? lightsailPlans.map(({ label, value }) => ({
     value: `lightsail-${label.toLowerCase()}`,
     label: `${label} / Ubuntu 24.04 LTS`,
     plan_id: value,
     image_id: 'ubuntu_24_04',
-  })) : []),
-  ...compatibleTemplates.value.map((template) => ({
-    value: `template-${template.region}`,
-    label: `复用${regionLabel(template.region)}模板`,
-    plan_id: template.plan_id,
-    image_id: template.image_id,
-  })),
-]);
+  })) : []);
 const selectedPreset = computed(() => presets.value.find(
   (preset) => preset.plan_id === draft.plan_id && preset.image_id === draft.image_id,
 )?.value);
-const saving = ref(false);
-const saveError = ref('');
+const saving = shallowRef(false);
+const saveError = shallowRef('');
 const editable = computed(() => !loading.value && !saving.value && Boolean(data.value));
 
 function idOptions(field: IdField) {
@@ -111,23 +98,22 @@ function applyPreset(value: string) {
   chooseId('image_id', preset.image_id);
 }
 
-async function saveTemplates(next: NodePoolCreationTemplate[]) {
-  if (!editable.value) return false;
+async function saveTemplate(next: NodePoolCreationTemplate | null) {
+  if (!editable.value) return;
   saving.value = true;
   saveError.value = '';
   try {
-    data.value = await resourcesApi.updateSystem({ node_pool_sync_creation_templates: next });
-    return true;
+    data.value = await resourcesApi.updateSystem({ node_pool_sync_creation_templates: next ? [next] : [] });
+    resetDraft();
   } catch (caught) {
     saveError.value = caught instanceof Error ? caught.message : '无法保存创建模板，请重试。';
-    return false;
   } finally {
     saving.value = false;
   }
 }
 
 function resetDraft() {
-  editingRegion.value = '';
+  editing.value = false;
   Object.assign(draft, blankTemplate);
   manualId.plan_id = false;
   manualId.image_id = false;
@@ -136,30 +122,22 @@ function resetDraft() {
 
 function editTemplate(template: NodePoolCreationTemplate) {
   resetDraft();
-  editingRegion.value = template.region;
+  editing.value = true;
   Object.assign(draft, template);
 }
 
-async function submitTemplate() {
+function submitTemplate() {
   if (!editable.value) return;
   const template = {
-    region: draft.region.trim(),
     cloud_account_id: draft.cloud_account_id.trim(),
     plan_id: draft.plan_id.trim(),
     image_id: draft.image_id.trim(),
   };
   if (!selectedAccount.value || Object.values(template).some((value) => !value)) {
-    saveError.value = '请选择地区、云账号、套餐和镜像。';
+    saveError.value = '请选择云账号、套餐和镜像。';
     return;
   }
-  const next = editingRegion.value
-    ? templates.value.map((item) => item.region === editingRegion.value ? template : item)
-    : [...templates.value, template];
-  if (await saveTemplates(next)) resetDraft();
-}
-
-function removeTemplate(region: string) {
-  void saveTemplates(templates.value.filter((template) => template.region !== region));
+  void saveTemplate(template);
 }
 </script>
 
@@ -178,50 +156,44 @@ function removeTemplate(region: string) {
     <PageState :loading="loading" :error="error" @retry="reload">
       <section class="space-y-4">
         <div>
-          <h2 class="text-base font-semibold">模板池</h2>
-          <p class="mt-1 text-sm text-muted-foreground">服务器数量对齐时，按各地区的模板创建服务器。</p>
+          <h2 class="text-base font-semibold">通用模板</h2>
+          <p class="mt-1 text-sm text-muted-foreground">所有地区共用同一云账号、套餐和镜像，按各地区的目标台数补机。启用数量对齐后，自动补机可能产生费用。</p>
         </div>
-
-        <ul v-if="templates.length" class="divide-y divide-border rounded-md border border-border">
-          <li v-for="{ template, accountName, issue } in templateRows" :key="template.region" class="flex flex-wrap items-center justify-between gap-2 p-3">
+        <Alert
+          v-if="legacyTemplates.length"
+          type="warning"
+          show-icon
+          message="旧模板的配置不一致，自动补机已暂停。请选择一套或填写新配置，保存为通用模板。"
+        />
+        <ul v-if="templateRows.length" class="divide-y divide-border rounded-md border border-border">
+          <li v-for="({ template, accountName, issue, key }, index) in templateRows" :key="key" class="flex flex-wrap items-center justify-between gap-2 p-3">
             <div>
-              <p class="font-medium">{{ regionLabel(template.region) }}</p>
+              <p class="font-medium">{{ accountName }}</p>
               <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>账号 {{ accountName }}</span>
                 <span>套餐 {{ template.plan_id }}</span>
                 <span>镜像 {{ template.image_id }}</span>
               </p>
-              <p v-if="issue" class="mt-1 text-sm text-destructive">{{ issue }}，请编辑模板并更换账号。</p>
+              <p v-if="issue" class="mt-1 text-sm text-destructive">{{ issue }}，请更换云账号。</p>
             </div>
-            <div class="flex">
-              <Button type="link" :disabled="!editable || !!editingRegion" :aria-label="`编辑 ${template.region} 创建模板`" @click="editTemplate(template)">
+            <div v-if="savedTemplate" class="flex">
+              <Button type="link" :disabled="!editable || editing" aria-label="编辑通用模板" @click="editTemplate(template)">
                 编辑
               </Button>
-              <Button type="link" danger :disabled="!editable || !!editingRegion" :aria-label="`删除 ${template.region} 创建模板`" @click="removeTemplate(template.region)">
+              <Button type="link" danger :disabled="!editable || editing" aria-label="删除通用模板" @click="saveTemplate(null)">
                 删除
               </Button>
             </div>
+            <Button v-else type="link" :disabled="!editable" :aria-label="`使用旧模板 ${index + 1}`" @click="editTemplate(template)">
+              使用此配置
+            </Button>
           </li>
         </ul>
-        <p v-else class="rounded-md border border-border px-3 py-4 text-sm text-muted-foreground">暂无创建模板</p>
+        <p v-else class="rounded-md border border-border px-3 py-4 text-sm text-muted-foreground">暂无通用模板</p>
 
         <Alert v-if="accountsError" type="error" show-icon message="云账号加载失败。" role="alert">
           <template #action><Button size="small" @click="reloadAccounts">重试</Button></template>
         </Alert>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <label class="grid gap-1 text-sm">
-            地区
-            <Select
-              :value="draft.region || undefined"
-              :options="regionOptions"
-              aria-label="创建模板地区"
-              placeholder="选择地区"
-              :disabled="!editable || !!editingRegion"
-              show-search
-              option-filter-prop="label"
-              @change="(value) => { if (typeof value === 'string') draft.region = value; }"
-            />
-          </label>
+        <div v-if="showForm" class="grid gap-3 sm:grid-cols-2">
           <label class="grid gap-1 text-sm">
             云账号
             <Select
@@ -237,7 +209,7 @@ function removeTemplate(region: string) {
               @change="(value) => { if (typeof value === 'string') chooseAccount(value); }"
             />
           </label>
-          <label class="grid gap-1 text-sm sm:col-span-2">
+          <label class="grid gap-1 text-sm">
             预设
             <Select
               :value="selectedPreset"
@@ -272,11 +244,11 @@ function removeTemplate(region: string) {
           </div>
         </div>
         <Alert v-if="saveError" type="error" show-icon :message="saveError" role="alert" />
-        <div class="flex gap-2">
-          <Button type="primary" :aria-label="editingRegion ? '保存模板修改' : '添加创建模板'" :loading="saving" :disabled="!editable" @click="submitTemplate">
-            {{ editingRegion ? '保存模板修改' : '添加创建模板' }}
+        <div v-if="showForm" class="flex gap-2">
+          <Button type="primary" aria-label="保存通用模板" :loading="saving" :disabled="!editable" @click="submitTemplate">
+            保存通用模板
           </Button>
-          <Button v-if="editingRegion" aria-label="取消编辑" :disabled="!editable" @click="resetDraft">取消编辑</Button>
+          <Button v-if="editing" aria-label="取消编辑" :disabled="!editable" @click="resetDraft">取消编辑</Button>
         </div>
       </section>
     </PageState>
