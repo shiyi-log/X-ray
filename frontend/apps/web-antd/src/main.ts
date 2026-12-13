@@ -1,6 +1,7 @@
 import { initPreferences } from '@vben/preferences';
 import { unmountGlobalLoading } from '@vben/utils';
 
+import { handlePreloadError } from './module-recovery';
 import { overridesPreferences } from './preferences';
 
 async function initApplication() {
@@ -17,4 +18,5 @@ async function initApplication() {
   unmountGlobalLoading();
 }
 
+window.addEventListener('vite:preloadError', handlePreloadError);
 void initApplication();
