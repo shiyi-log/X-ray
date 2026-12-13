@@ -33,3 +33,11 @@ def recover_expired_creates():
         error_code="CREATE_LEASE_EXPIRED",
         updated_at=now,
     )
+
+
+@shared_task
+def recover_deleted_quarantines():
+    """收回目标已删除的过期隔离任务，不调用云端。"""
+    from apps.nodes.quarantine_recovery import recover_expired_for_deleted_nodes
+
+    return recover_expired_for_deleted_nodes()

@@ -15,7 +15,7 @@ def liveness(request):
 
 
 @require_GET
-def readiness(request):
+def readiness(request, *, check_redis: bool = True):
     checks: dict[str, str] = {}
     try:
         with connection.cursor() as cursor:
@@ -23,18 +23,20 @@ def readiness(request):
             cursor.fetchone()
         checks["database"] = "ok"
     except Exception:
-        logger.exception("readiness database check failed")
+        logger.error("readiness database check failed")
         checks["database"] = "unavailable"
-    try:
-        import redis
-        from django.conf import settings
-        redis.Redis.from_url(
-            settings.REDIS_URL, socket_connect_timeout=1
-        ).ping()
-        checks["redis"] = "ok"
-    except Exception:
-        logger.exception("readiness redis check failed")
-        checks["redis"] = "unavailable"
+    if check_redis:
+        try:
+            import redis
+            from django.conf import settings
+
+            pong = redis.Redis.from_url(
+                settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1
+            ).ping()
+            checks["redis"] = "ok" if pong else "unavailable"
+        except Exception:
+            logger.error("readiness redis check failed")
+            checks["redis"] = "unavailable"
     ready = all(value == "ok" for value in checks.values())
     return JsonResponse(
         {"status": "ok" if ready else "unavailable", "checks": checks},

@@ -30,6 +30,14 @@ deploy/scripts/release.sh \
 
 发布证据至少记录 Git commit/tag、两个镜像 digest、Compose config 摘要、备份 manifest、迁移计划、门禁结果和操作者审批。任何输出进入 `artifacts/acceptance/<version>/` 前都要脱敏。
 
+## 升级后的运行核对
+
+- 两个投递容器各常驻一个 Django 命令进程。检查空闲时进程是否稳定、队列中最早未投递事件的等待时间和投递失败情况。空闲轮次不打印计数。原有命令省略 `--poll-interval` 时仍只运行一轮。
+- `XRAY_OUTBOX_INTERVAL_SECONDS` 和 `XRAY_SECURITY_OUTBOX_INTERVAL_SECONDS` 是各自的基础轮询间隔，单位为秒，取正整数，默认 2。默认空闲等待依次为 2、4、5 秒，投递后恢复 2 秒。自定义基础间隔超过 5 秒时保持该间隔。退出信号会等待当前批次结束。
+- 从各服务内部访问 `/health/ready`。管理服务要求数据库和 Redis 都可用，订阅服务只检查数据库，不应为了通过检查而将订阅服务接入队列网络。`/health/live` 仅表示进程存活。
+- 每 5 分钟检查一次已删除节点上的遗留隔离任务。只处理运行中、租约过期超过 5 分钟且超过 10 分钟未更新的记录，每次最多 100 条。两个节点状态都为 `DELETED` 且已释放配额时，任务记为 `CANCELLED` 并追加 `operation.cancel.node.quarantine` 审计。核对原因 `QUARANTINE_TARGET_DELETED`，不将取消计作隔离成功。应用回退保留这些终态及审计。
+- 在相近业务量下比较升级前后的主机 CPU steal、两个投递容器的 CPU 时间增量和事件等待时间。若宿主机调度等待仍高，先确认管理主机的云平台和实例归属，再核对该实例的资源指标。受管节点和管理主机应分开统计。
+
 ## 回退
 
 应用回退使用已验证的上一版本镜像配置：
