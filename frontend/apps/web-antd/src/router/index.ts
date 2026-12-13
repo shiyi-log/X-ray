@@ -15,6 +15,7 @@ import {
 import { useAccessStore } from '@vben/stores';
 import { generateMenus } from '@vben/utils';
 
+import { recoverStaleModule } from '../module-recovery';
 import { installSessionGuards } from './guards';
 
 export const businessRoutes: RouteRecordRaw[] = [
@@ -130,4 +131,5 @@ export function initializeStaticAccess() {
   access.setRefreshToken(null);
 }
 
+router.onError(recoverStaleModule);
 installSessionGuards(router);

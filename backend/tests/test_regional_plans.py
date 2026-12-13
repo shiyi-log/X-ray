@@ -90,7 +90,7 @@ def test_prefer_exact_bundle_and_skip_unneeded_lookup(queued):
     {"price": Decimal("12.01")}, {"price": None}, {"currency": "EUR"}, {"active": False},
     {"ram_gb": Decimal(4)}, {"cpu_count": 1}, {"disk_gb": 40}, {"public_ipv4_count": 0},
     {"public_ipv4_count": None}, {"platforms": ("WINDOWS",)}, {"power": 100},
-    {"transfer_gb": 1000}, {"region": SG}, {"id": "micro_3_1"}, {"id": "small_4_1"},
+    {"transfer_gb": None}, {"region": SG}, {"id": "micro_3_1"}, {"id": "small_4_1"},
 ])
 def test_unacceptable_local_bundle_cannot_be_ordered(queued, change):
     queued[3].list_plans.return_value = [replace(plan(HK, LOCAL), **change)]
@@ -181,3 +181,23 @@ def test_manual_creation_does_not_translate_template(prepared_node):
     assert op.status == "SUCCEEDED"
     provider.list_plans.assert_not_called()
     provider.list_images.assert_not_called()
+
+
+def test_local_transfer_allowance_is_region_specific(queued):
+    queued[3].list_plans.return_value = [replace(plan(HK, LOCAL), transfer_gb=1500)]
+    node, op, target, _ = execute(queued)
+    assert op.status == "SUCCEEDED" and node.plan_id == LOCAL
+    assert target.create_calls == 1
+
+
+def test_replacement_resolves_approved_plan_without_changing_original(queued):
+    from apps.nodes.regional_plans import resolve_automatic_plan
+
+    _, node, _, reader, factory = queued
+    original = replace(plan(SG, "micro_3_0"), price=Decimal(7), transfer_gb=2048)
+    factory.return_value.list_plans.return_value.append(original)
+    reader.list_plans.return_value.append(
+        replace(original, id="micro_3_1", region=HK, transfer_gb=1024),
+    )
+    assert resolve_automatic_plan(node, reader, template_plan_id="micro_3_0") == "micro_3_1"
+    assert node.plan_id == BASE

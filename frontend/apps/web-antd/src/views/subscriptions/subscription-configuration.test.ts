@@ -160,7 +160,7 @@ describe('订阅管理配置的通用模板', () => {
     const { wrapper } = await mountSubscriptions('/subscriptions?config=templates');
 
     try {
-      const note = 'Lightsail 各地区的套餐编号可能不同';
+      const note = 'Lightsail 的套餐编号和所含流量因地区而异';
       expect(configuration().text()).toContain(note);
       expect(configuration().text()).toContain('规格和公网 IP 类型与模板一致');
       expect(configuration().text()).toContain('价格不高于模板');

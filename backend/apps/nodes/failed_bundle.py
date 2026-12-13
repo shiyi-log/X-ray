@@ -28,7 +28,7 @@ def _require(condition, code="BUNDLE_RECONCILIATION_INELIGIBLE"):
         raise DomainError(code, "自动创建预留未满足安全释放条件")
 
 
-def _validate(op, node, setting):
+def _validate(op, node, setting, replacement_plan_id):
     params = op.params
     _require(isinstance(params, dict))
     automation = params.get("automation")
@@ -66,7 +66,9 @@ def _validate(op, node, setting):
         and params.get("account_id") == str(account.pk) and params.get("plan_id") == node.plan_id
         and params.get("image_id") == node.image_id
         and template == {
-            "cloud_account_id": str(account.pk), "plan_id": node.plan_id, "image_id": node.image_id,
+            "cloud_account_id": str(account.pk),
+            "plan_id": node.plan_id if replacement_plan_id is None else replacement_plan_id,
+            "image_id": node.image_id,
         },
         "BUNDLE_TEMPLATE_CHANGED",
     )
@@ -94,7 +96,19 @@ def _validate(op, node, setting):
     )
 
 
-def _confirm_absence(node):
+def _regional_price(plans, plan_id):
+    matches = [p for p in plans if p.id == plan_id]
+    _require(len(matches) == 1, "BUNDLE_REPLACEMENT_UNCONFIRMED")
+    plan = matches[0]
+    _require(
+        plan.currency == "USD" and plan.price is not None
+        and plan.price.is_finite() and plan.price > 0,
+        "BUNDLE_PRICE_UNCONFIRMED",
+    )
+    return plan.price
+
+
+def _confirm_absence(node, replacement_plan_id):
     account = NodeLifecycle._account_ref(node)
     reader = build_read_provider(
         account.id, node.region, credential_version=account.credential_version,
@@ -110,10 +124,22 @@ def _confirm_absence(node):
         plans and all(p.region == node.region and p.id and p.id != node.plan_id for p in plans),
         "BUNDLE_ABSENCE_UNCONFIRMED",
     )
-    replacement = resolve_automatic_plan(node, reader)
+    original = resolve_automatic_plan(node, reader)
     _require(
-        replacement and any(p.id == replacement for p in plans), "BUNDLE_REPLACEMENT_UNCONFIRMED"
+        original and any(p.id == original for p in plans), "BUNDLE_REPLACEMENT_UNCONFIRMED"
     )
+    evidence = {}
+    if replacement_plan_id is not None:
+        # 复用同一份目标地区价目表比较两套模板，保留原任务与预留中的历史编号。
+        replacement = resolve_automatic_plan(node, reader, template_plan_id=replacement_plan_id)
+        _require(
+            _regional_price(plans, replacement) <= _regional_price(plans, original),
+            "BUNDLE_REPLACEMENT_PRICE_INCREASE",
+        )
+        evidence = {
+            "replacement_plan_id": replacement_plan_id,
+            "resolved_plan_id": replacement,
+        }
     # 按请求匹配会漏掉失去标签的同名实例，因此须核对完整分页清单和按名称查询两份证据。
     for instance in reader.list_instances(node.region):
         _require(
@@ -132,11 +158,13 @@ def _confirm_absence(node):
             and exc.details.get("provider") == "aws_lightsail"
             and exc.details.get("provider_code") == "NotFoundException"
         ):
-            return
+            return evidence
     raise DomainError("BUNDLE_INSTANCE_UNCONFIRMED", "实例缺失证据不足")
 
 
-def reconcile_failed_bundle(operation_id: UUID, *, apply: bool = False) -> str:
+def reconcile_failed_bundle(
+    operation_id: UUID, *, apply: bool = False, replacement_plan_id: str | None = None,
+) -> str:
     operations = Operation.objects.filter(pk=operation_id, kind="node.create", target_type="node")
     op = operations.first()
     _require(op, "OPERATION_NOT_FOUND")
@@ -148,10 +176,10 @@ def reconcile_failed_bundle(operation_id: UUID, *, apply: bool = False) -> str:
     )
     setting, node = settings.first(), nodes.first()
     _require(setting and node)
-    snapshot = _validate(op, node, setting)
+    snapshot = _validate(op, node, setting, replacement_plan_id)
     # 所有云端读取在数据库事务外完成。异常信息只暴露稳定错误码。
     try:
-        _confirm_absence(node)
+        evidence = _confirm_absence(node, replacement_plan_id)
     except DomainError:
         raise
     except Exception:
@@ -164,13 +192,16 @@ def reconcile_failed_bundle(operation_id: UUID, *, apply: bool = False) -> str:
         op = operations.select_for_update().first()
         node = nodes.select_for_update().first()
         _require(setting and node and op and node.pk == op.target_id)
-        _require(snapshot == _validate(op, node, setting), "BUNDLE_RECONCILIATION_CHANGED")
+        _require(
+            snapshot == _validate(op, node, setting, replacement_plan_id),
+            "BUNDLE_RECONCILIATION_CHANGED",
+        )
         release_quota(node.pk, cloud_absence_confirmed=True)
         op.status = "FAILED"
         op.error_code = _RELEASED
         op.current_step = "cloud.reconcile"
         op.lease_fence += 1
-        op.result = {"cloud_absence_confirmed": True, "quota_released": True}
+        op.result = {"cloud_absence_confirmed": True, "quota_released": True, **evidence}
         op.save(update_fields=[
             "status", "error_code", "current_step", "lease_fence", "result", "updated_at",
         ])
