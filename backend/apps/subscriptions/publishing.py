@@ -221,10 +221,7 @@ class Publisher:
                 endpoints.append(
                     {
                         "node_id": str(node.pk),
-                        "name": (
-                            f"{display_host}-{subscription.profile.name}-"
-                            f"{str(node.pk)[:8]}-{protocol.protocol}-v{family}"
-                        ),
+                        "name": f"{display_host}:{protocol.port}-{node.deterministic_name}",
                         "protocol": protocol.protocol,
                         "protocol_id": str(protocol.pk),
                         "host": host,

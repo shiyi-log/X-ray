@@ -133,6 +133,7 @@ def test_repeated_health_does_not_overwrite_unchanged_revision_but_protocol_chan
     subscription.refresh_from_db()
     document = yaml.safe_load(decrypt_payload(subscription.current_revision, "mihomo"))
     assert document["proxies"][0]["port"] == 8443
+    assert document["proxies"][0]["name"] == f"192.0.2.50:8443-{node.deterministic_name}"
     assert subscription.revisions.count() == 2
 
 
@@ -179,6 +180,9 @@ def test_sync_retries_failed_publication_only_without_reapplying_generation(
     assert transport.calls == 1
     document = yaml.safe_load(decrypt_payload(profile.subscription.current_revision, "mihomo"))
     names = document["proxy-groups"][0]["proxies"]
-    assert len(set(names)) == 2
+    assert set(names) == {
+        f"192.0.2.50:21113-{ready_node.deterministic_name}",
+        f"192.0.2.50:21114-{ready_node.deterministic_name}",
+    }
     assert {item["port"] for item in document["proxies"]} == {21113, 21114}
     assert names == [item["name"] for item in document["proxies"]]
