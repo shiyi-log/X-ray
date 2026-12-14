@@ -252,7 +252,8 @@ class AwsLightsailProvider:
         normalized_state = str(raw_state or "UNKNOWN")
         addresses = []
         if item.get("publicIpAddress"):
-            addresses.append(Address(str(item["publicIpAddress"]), 4, "dynamic", resource_id))
+            kind = "static" if item.get("isStaticIp") is True else "dynamic"
+            addresses.append(Address(str(item["publicIpAddress"]), 4, kind, resource_id))
         if item.get("ipv6Addresses"):
             addresses.extend(
                 Address(str(value), 6, "dynamic", resource_id) for value in item["ipv6Addresses"]

@@ -60,3 +60,14 @@ def test_database_roles_keep_subscription_process_out_of_control_tables():
     assert "cloud_accounts_cloudcredentialversion" in sql
     assert "REVOKE SELECT, INSERT, UPDATE, DELETE" in sql
     assert "audit_auditevent" in sql
+
+
+def test_google_checks_get_dual_stack_on_worker_without_exposing_ports():
+    compose = yaml.safe_load((ROOT / "deploy/compose/production.yml").read_text())
+    networks = compose["networks"]
+    services = compose["services"]
+    dual = {key for key, net in networks.items() if net.get("enable_ipv6") is True}
+    assert dual and dual.intersection(services["worker"]["networks"])
+    assert all(not networks[key].get("internal") for key in dual)
+    assert not services["worker"].get("ports")
+    assert not dual.intersection(services["subscription-api"]["networks"])

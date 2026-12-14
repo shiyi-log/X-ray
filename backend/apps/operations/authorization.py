@@ -81,7 +81,12 @@ class DatabaseWriteAuthorizer:
             raise DomainError("CLOUD_WRITE_NOT_AUTHORIZED", "云凭据版本不匹配", status_code=403)
 
         automation = operation.params.get("automation")
-        if automation is not None and action in {"delete", "reboot"}:
+        google_restart = (
+            isinstance(automation, dict)
+            and automation.get("kind") == "google_recovery"
+            and action in {"stop", "start"}
+        )
+        if automation is not None and (action in {"delete", "reboot"} or google_restart):
             if operation.target_type != "node":
                 raise DomainError(
                     "AUTOMATION_TARGET_INVALID", "自动化目标无效", status_code=409
@@ -105,7 +110,13 @@ class DatabaseWriteAuthorizer:
                     "AUTOMATION_POLICY_INVALID", "自动化策略版本无效", status_code=409
                 )
             try:
-                if action == "delete" and operation.kind == "node.delete":
+                if google_restart and operation.kind == f"node.{action}" and resource_id:
+                    from apps.nodes.google_recovery import validate_google_recovery
+
+                    validate_google_recovery(
+                        operation, node, automation, write_resource_id=resource_id,
+                    )
+                elif action == "delete" and operation.kind == "node.delete":
                     from apps.nodes.automation import validate_automated_delete
 
                     if not isinstance(automation, dict) or automation.get("kind") != "pool_sync":

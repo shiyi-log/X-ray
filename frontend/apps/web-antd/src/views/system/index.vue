@@ -8,6 +8,7 @@ import { Alert, Button, Card, Descriptions, DescriptionsItem, Input, InputNumber
 import { resourcesApi } from '@/api/resources';
 import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import { googleCheckPolicy } from '@/views/nodes/googlePolicy';
 import SecuritySettings from './SecuritySettings.vue';
 import OnlineUpgrade from './OnlineUpgrade.vue';
 import { useResource } from '@/composables/useResource';
@@ -243,6 +244,7 @@ function saveStatusSyncInterval() {
                 :loading="savingStatusSync"
                 :disabled="loading || savingStatusSync || !data"
                 aria-label="服务器状态同步"
+                aria-describedby="node-status-sync-policy"
                 @change="handleStatusSyncChange"
               />
               <span>重复时间</span>
@@ -257,6 +259,15 @@ function saveStatusSyncInterval() {
               />
               <Button :loading="savingStatusSync" :disabled="loading || !data" @click="saveStatusSyncInterval">保存间隔</Button>
             </Space>
+            <Alert
+              id="node-status-sync-policy"
+              class="mt-2"
+              type="warning"
+              show-icon
+              role="note"
+              message="开启状态同步将同时启用故障自动重启，独立于每日重启计划。"
+              :description="googleCheckPolicy"
+            />
             <div class="mt-2 text-xs text-muted-foreground">
               最近排程：{{ data?.node_status_sync?.last_scheduled_at ? new Date(data.node_status_sync.last_scheduled_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '尚未运行' }}
             </div>
@@ -341,15 +352,7 @@ function saveStatusSyncInterval() {
           show-icon
           role="note"
           message="自动运维会提交云资源操作"
-          description="启用服务器数量对齐或每日重启前请确认配额、资源归属和订阅影响。缩容按地区删除最早创建的服务器，后台会重新验证目标并读取云端状态。"
-        />
-        <Alert
-          class="mt-3"
-          type="info"
-          show-icon
-          role="note"
-          message="状态同步只读取云端服务器状态，不会创建、启停或删除资源。"
-          description="任务由后台调度器按分钟检查，到达重复时间后提交状态更新操作；已有更新操作时会跳过该服务器。"
+          description="启用服务器状态同步、数量对齐或每日重启前请确认配额、资源归属和订阅影响。缩容按地区删除最早创建的服务器，后台会重新验证目标并读取云端状态。"
         />
       </PageState>
     </Card>

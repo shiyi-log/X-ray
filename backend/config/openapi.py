@@ -494,6 +494,22 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     },
                 ],
             },
+            "GoogleAddressCheck": {
+                "type": "object",
+                "required": [
+                    "address", "family", "status", "latency_ms", "failures", "withdrawn",
+                    "checked_at",
+                ],
+                "properties": {
+                    "address": {"type": "string"},
+                    "family": {"type": "integer", "enum": [4, 6]},
+                    "status": {"type": "string", "enum": ["PASSED", "FAILED", "UNAVAILABLE"]},
+                    "latency_ms": {"type": "integer", "minimum": 0, "nullable": True},
+                    "failures": {"type": "integer", "minimum": 0},
+                    "withdrawn": {"type": "boolean"},
+                    "checked_at": {"type": "string", "format": "date-time"},
+                },
+            },
             "ManagedNode": {
                 "type": "object",
                 "required": [
@@ -521,6 +537,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "image_id": {"type": "string"},
                     "external_id": {"type": "string"},
                     "addresses": {"type": "array", "items": {"type": "object"}},
+                    "google_checks": {"type": "array", "items": _ref("GoogleAddressCheck")},
                     "traffic_upload_bytes": {"type": "integer", "minimum": 0},
                     "traffic_download_bytes": {"type": "integer", "minimum": 0},
                     "traffic_total_bytes": {"type": "integer", "minimum": 0},

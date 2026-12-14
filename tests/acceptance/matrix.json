@@ -1,5 +1,5 @@
 {
-  "version": "0.0.12",
+  "version": "0.0.13",
   "generated_at": "2026-12-13T01:19:36+08:00",
   "allowed_statuses": [
     "passed",

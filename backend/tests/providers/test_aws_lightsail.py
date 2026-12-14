@@ -93,6 +93,28 @@ def _regional_provider(client):
     )
 
 
+@pytest.mark.parametrize(
+    ("flags", "kind"),
+    [({"isStaticIp": True}, "static"), ({"isStaticIp": False}, "dynamic"), ({}, "dynamic")],
+)
+def test_instance_readback_distinguishes_static_ipv4_without_changing_ipv6(flags, kind):
+    client = Mock()
+    provider = _regional_provider(client)
+    resource = ResourceRef(provider.account, "ap-east-1", "node-1")
+    client.get_instance.return_value = {
+        "instance": {
+            "name": "node-1",
+            "publicIpAddress": "203.0.113.10",
+            "ipv6Addresses": ["2001:db8::10"],
+            **flags,
+        },
+    }
+    assert [(ip.family, ip.kind, ip.resource_id) for ip in provider.get_public_ip(resource)] == [
+        (4, kind, "node-1"),
+        (6, "dynamic", "node-1"),
+    ]
+
+
 def test_regional_catalog_preserves_specs_and_reads_all_blueprints():
     client = Mock()
     client.get_bundles.return_value = {

@@ -175,7 +175,7 @@ services:
       XRAY_DATABASE_USER: xray_worker
       XRAY_DATABASE_PASSWORD_FILE: /run/secrets/worker_db_password
     secrets: [django_secret_key, control_master_key, subscription_master_key, worker_db_password, cloud_credentials]
-    networks: [data, queue, egress]
+    networks: [data, queue, worker-egress]
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -287,6 +287,8 @@ services:
 networks:
   edge: {}
   egress: {}
+  worker-egress:
+    enable_ipv6: true
   control: {internal: true}
   public-app: {internal: true}
   data: {internal: true}

@@ -199,6 +199,18 @@ def dynamic_ipv4_addresses(node: ManagedNode) -> tuple[str, ...]:
     )
 
 
+def daily_restart_eligible(node: ManagedNode) -> bool:
+    """应用检查可能先恢复，整机尚未通过 IPv4 复验时不能发起每日停机。"""
+    from .google_health import google_checks
+
+    return (
+        node.health_state == "HEALTHY"
+        and node.raw_cloud_state.casefold() == "running"
+        and not node.google_probe_state.get("restart")
+        and not any(row["family"] == 4 and row["withdrawn"] for row in google_checks(node))
+    )
+
+
 @transaction.atomic
 def validate_automated_restart(
     operation: Operation, node: ManagedNode, policy_version: int
@@ -216,13 +228,17 @@ def validate_automated_restart(
         or operation.target_type != "node"
         or operation.target_id != node.pk
         or not isinstance(automation, dict)
-        or automation.get("kind") != "daily_restart"
+        or automation.get("kind") not in {"daily_restart", "google_recovery"}
         or isinstance(policy_version, bool)
         or not isinstance(policy_version, int)
         or policy_version < 1
         or automation.get("policy_version") != policy_version
     ):
         raise DomainError("AUTOMATION_POLICY_STALE", "每日重启策略已变化", status_code=409)
+    if automation["kind"] == "google_recovery":
+        from .google_recovery import validate_google_recovery
+
+        return validate_google_recovery(operation, node, automation)
 
     # 开机以本轮停机记录为准，健康复核时不反向获取调度设置锁。
     if phase in {"stop", "reboot"}:
@@ -326,9 +342,7 @@ def validate_automated_restart(
         raise DomainError(
             "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标状态已变化", status_code=409
         )
-    if phase in {"stop", "reboot"} and (
-        node.health_state != "HEALTHY" or node.raw_cloud_state.casefold() != "running"
-    ):
+    if phase in {"stop", "reboot"} and not daily_restart_eligible(node):
         raise DomainError(
             "AUTOMATION_TARGET_INELIGIBLE", "每日重启目标状态已变化", status_code=409
         )

@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
+from apps.nodes.google_health import google_checks
 from common.crypto import configured_subscription_store
 from common.errors import DomainError
 
@@ -27,11 +28,16 @@ from .renderers import NoCompatibleEndpoints, render_subscription
 from .security_barrier import SecurityBarrier
 
 
-def _usable_addresses(node) -> list[tuple[int, str]]:
-    """Return deduplicated addresses whose declared family matches the IP value."""
+def publishable_addresses(node) -> list[tuple[int, str]]:
+    """发布、健康统计和定时核对使用同一组去重后的可用地址。"""
+    checks = google_checks(node)
+    if node.google_probe_state.get("restart") or any(
+        row["family"] == 4 and row["withdrawn"] for row in checks
+    ):
+        return []
     addresses = node.addresses if isinstance(node.addresses, list) else []
     usable = []
-    seen_hosts = set()
+    seen_hosts = {row["address"] for row in checks if row["withdrawn"]}
     for item in addresses:
         if not isinstance(item, dict) or not item.get("value"):
             continue
@@ -61,7 +67,7 @@ def node_publish_ready(node, *, allow_bootstrapping: bool = False) -> bool:
         or node.security_state != "OPEN"
         or node.observation_error
         or node.desired_generation != node.applied_generation
-        or not _usable_addresses(node)
+        or not publishable_addresses(node)
     ):
         return False
     from apps.nodes.models import NodeConfigRevision
@@ -216,7 +222,7 @@ class Publisher:
                 credential, allow_bootstrapping=allow_bootstrapping
             ):
                 continue
-            for family, host in _usable_addresses(node):
+            for family, host in publishable_addresses(node):
                 display_host = f"[{host}]" if family == 6 else host
                 endpoints.append(
                     {

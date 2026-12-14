@@ -4,6 +4,7 @@ import ast
 
 from django.db.models import Count, Max, Sum
 
+from .google_health import google_checks
 from .models import ManagedNode, NodePool, NodePoolRegionAllocation
 
 
@@ -103,6 +104,7 @@ def node_representation(node: ManagedNode) -> dict:
         "image_id": node.image_id,
         "external_id": node.external_id,
         "addresses": node.addresses,
+        "google_checks": google_checks(node),
         "traffic_upload_bytes": upload_bytes,
         "traffic_download_bytes": download_bytes,
         "traffic_total_bytes": upload_bytes + download_bytes,

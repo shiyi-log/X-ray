@@ -6,7 +6,7 @@ import { Eye, MapPin, Play, Plus, RefreshCw, RotateCw, Square, Trash2 } from 'lu
 import { Page } from '@vben/common-ui';
 
 import {
-  Alert, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Switch, Table,
+  Alert, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Switch, Table, Tag,
 } from 'ant-design-vue';
 
 import {
@@ -23,15 +23,18 @@ import PageState from '@/components/PageState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { usePaginatedResource } from '@/composables/usePaginatedResource';
 import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn';
+import { useVisibleRefresh } from '@/composables/useVisibleRefresh';
 import NodePoolAllocationEditor from '@/views/node-pools/NodePoolAllocationEditor.vue';
 
+import NodeAddresses from './NodeAddresses.vue';
+import { googleCheckPolicy } from './googlePolicy';
 import { useCreationRegions } from './useCreationRegions';
 
 const FormItem = Form.Item;
 const DescriptionItem = Descriptions.Item;
 const columns = [
   { title: '服务器', dataIndex: 'name', key: 'name' },
-  { title: 'IP', key: 'ip' },
+  { title: 'IP 与 Google 代理检查', key: 'ip' },
   { title: '运行状态', key: 'runtime_status' },
   { title: '流量统计', key: 'traffic' },
   { title: '操作', key: 'actions' },
@@ -51,32 +54,6 @@ const knownRuntimeStates = new Set([
 
 function providerLabel(provider: string) {
   return providerLabels[provider] ?? provider;
-}
-
-function isIpv4(value: unknown): value is string {
-  return typeof value === 'string'
-    && /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(value);
-}
-
-function isIp(value: unknown): value is string {
-  if (isIpv4(value)) return true;
-  if (typeof value !== 'string' || !value.includes(':') || !/^[\da-f:.]+$/i.test(value)) return false;
-  try {
-    return new URL(`http://[${value}]/`).hostname.startsWith('[');
-  } catch {
-    return false;
-  }
-}
-
-function nodeIp(node: ManagedNode) {
-  const addresses = (node.addresses ?? []).flatMap((entry) => {
-    if (typeof entry === 'string') return isIp(entry) ? [entry] : [];
-    return [entry.value, entry.address, entry.ip_address, entry.ip].filter(
-      (value): value is string => isIp(value)
-        && (entry.family === undefined || entry.family === (isIpv4(value) ? 4 : 6)),
-    );
-  });
-  return [...new Set(addresses)].join(', ') || '-';
 }
 
 function formatBytes(value?: number) {
@@ -110,6 +87,12 @@ function runtimeStatus(node: ManagedNode) {
 
 function canManageInstance(node: ManagedNode) {
   return Boolean(node.external_id) && node.desired_state !== 'DELETED';
+}
+
+function serviceHealth(state: string) {
+  if (state === 'HEALTHY') return 'NORMAL';
+  if (state === 'UNHEALTHY') return 'ERROR';
+  return state;
 }
 
 function trafficTotal(node: ManagedNode) {
@@ -165,6 +148,32 @@ const dangerOpen = ref(false);
 const dangerBusy = ref(false);
 const dangerErrorMessage = ref('');
 const deletePreview = ref<ActionPreview | null>(null);
+
+useVisibleRefresh(
+  (signal) => resourcesApi.nodes(
+    pagination.value.current, pagination.value.pageSize, includeMissingNodes.value, signal,
+  ),
+  (snapshot) => {
+    if (pagination.value.current > 1 && !snapshot.items.length) {
+      void reload();
+      return;
+    }
+    data.value = snapshot;
+    error.value = '';
+  },
+  () => Boolean(
+    loading.value || detailLoading.value || statusRefreshing.value || busyAction.value ||
+    open.value || allocationOpen.value || dangerOpen.value,
+  ),
+  // 缓存页切回由 useRefreshOnReturn 补刷，避免重复请求。
+  { refreshOnActivate: false },
+);
+
+watch(data, (snapshot) => {
+  if (!detailOpen.value || detailLoading.value || !selectedNode.value) return;
+  const updated = snapshot?.items.find((item) => item.id === selectedNode.value?.id);
+  if (updated) selectedNode.value = updated;
+});
 
 let formRequest = 0;
 
@@ -258,7 +267,7 @@ async function refreshCloudStatuses() {
     if (failed) {
       statusRefreshError.value = `${accepted} 台已提交，${failed} 台提交失败`;
     } else {
-      statusRefreshNotice.value = `已提交 ${accepted} 台服务器的云端状态更新；操作完成后刷新列表查看，进度可在操作中心查看`;
+      statusRefreshNotice.value = `已提交 ${accepted} 台服务器的云端状态更新。列表每 30 秒自动刷新，进度可在操作中心查看。`;
     }
   } catch (caught) {
     statusRefreshError.value = caught instanceof Error ? caught.message : '读取服务器列表失败';
@@ -429,8 +438,11 @@ function closeDelete() {
               <strong>{{ record.name }}</strong>
               <div class="text-xs text-muted-foreground">{{ providerLabel(record.provider) }} · {{ regionLabel(record.region) }}</div>
             </template>
-            <span v-else-if="column.key === 'ip'">{{ nodeIp(record as ManagedNode) }}</span>
-            <StatusBadge v-else-if="column.key === 'runtime_status'" :value="runtimeStatus(record as ManagedNode)" />
+            <NodeAddresses v-else-if="column.key === 'ip'" :node="record as ManagedNode" />
+            <Space v-else-if="column.key === 'runtime_status'" direction="vertical" size="small">
+              <StatusBadge :value="runtimeStatus(record as ManagedNode)" />
+              <Tag v-if="record.health_state === 'UNHEALTHY'" color="error">服务异常</Tag>
+            </Space>
             <div v-else-if="column.key === 'traffic'" :title="record.traffic_sampled_at || undefined">
               <strong>{{ trafficTotal(record as ManagedNode) }}</strong>
               <div v-if="record.traffic_state === 'COLLECTED'" class="text-xs text-muted-foreground">
@@ -536,11 +548,18 @@ function closeDelete() {
       <PageState :loading="detailLoading" :error="detailError || undefined" @retry="selectedNode && openDetails(selectedNode)">
         <Descriptions v-if="selectedNode" bordered :column="1">
           <DescriptionItem label="服务器">{{ selectedNode.name }}</DescriptionItem>
-          <DescriptionItem label="IP">{{ nodeIp(selectedNode) }}</DescriptionItem>
+          <DescriptionItem label="IP 与 Google 代理检查">
+            <NodeAddresses :node="selectedNode" />
+            <p class="mt-2 text-xs text-muted-foreground">
+              检查沿用服务器状态同步的开关和间隔，故障处理独立于每日重启。{{ googleCheckPolicy }}
+            </p>
+          </DescriptionItem>
           <DescriptionItem label="平台">{{ providerLabel(selectedNode.provider) }}</DescriptionItem>
           <DescriptionItem label="地区">{{ regionLabel(selectedNode.region) }}</DescriptionItem>
           <DescriptionItem label="运行状态"><StatusBadge :value="runtimeStatus(selectedNode)" /></DescriptionItem>
-          <DescriptionItem label="健康状态"><StatusBadge :value="selectedNode.health_state" /></DescriptionItem>
+          <DescriptionItem label="健康状态">
+            <StatusBadge :value="serviceHealth(selectedNode.health_state)" />
+          </DescriptionItem>
           <DescriptionItem label="安全状态"><StatusBadge :value="selectedNode.security_state" /></DescriptionItem>
           <DescriptionItem label="流量统计">
             {{ trafficTotal(selectedNode) }}

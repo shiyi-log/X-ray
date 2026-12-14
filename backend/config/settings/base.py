@@ -150,6 +150,8 @@ XRAY_NODE_BOOTSTRAP_FACTORY = os.getenv(
 XRAY_NODE_HEALTH_PROBE = os.getenv(
     "XRAY_NODE_HEALTH_PROBE", "apps.nodes.bootstrap_runtime.health_probe"
 )
+# 仅生产环境默认允许在已开启的定时状态同步中发起公网请求。
+XRAY_GOOGLE_CHECK_ENABLED = XRAY_ENV == "production"
 XRAY_USAGE_FETCHER = os.getenv(
     "XRAY_USAGE_FETCHER", "apps.subscriptions.node_agent.fetch_usage"
 )

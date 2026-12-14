@@ -21,6 +21,7 @@ from .creation_templates import resolve_creation_template
 def schedule_node_status_refreshes():
     """定期核对云状态和节点服务，探测及云端读回由工作进程执行。"""
     from apps.identity.models import NodeStatusSyncSetting, SuperAdmin
+    from apps.nodes.google_recovery import advance_google_recovery
     from apps.nodes.models import ManagedNode
     from apps.nodes.reboot_recovery import retry_confirmed_health_check
 
@@ -32,6 +33,8 @@ def schedule_node_status_refreshes():
             .filter(singleton_key=1)
             .first()
         )
+        if setting is not None:
+            advance_google_recovery(setting)
         if setting is None or not setting.enabled:
             return {"scheduled": 0, "skipped": 0, "disabled": True}
 
@@ -470,6 +473,7 @@ def schedule_node_bootstrap():
 def schedule_daily_node_restart():
     """Queue one stop/start cycle at a time, resuming a confirmed stop before new work."""
     from apps.identity.models import SuperAdmin
+    from apps.nodes.automation import daily_restart_eligible, dynamic_ipv4_addresses
     from apps.nodes.models import ManagedNode, NodeConfigRevision
 
     with transaction.atomic():
@@ -644,6 +648,8 @@ def schedule_daily_node_restart():
             candidate
             for candidate in nodes
             if candidate.desired_generation == candidate.applied_generation
+            and dynamic_ipv4_addresses(candidate)
+            and daily_restart_eligible(candidate)
             and NodeConfigRevision.objects.filter(
                 node=candidate,
                 generation=candidate.applied_generation,
@@ -653,27 +659,14 @@ def schedule_daily_node_restart():
         if not nodes:
             return {"scheduled": 0, "no_usable_configuration": True}
 
-        rotation_node_id = setting.daily_restart_last_success_node_id
-        if rotation_node_id is None:
-            rotation_node_id = (
-                latest_success.target_id if latest_success is not None else None
-            )
-            if rotation_node_id is not None:
-                setting.daily_restart_last_success_node_id = rotation_node_id
-                setting.save(
-                    update_fields=["daily_restart_last_success_node_id", "updated_at"]
-                )
-
-        previous_index = next(
-            (
-                index
-                for index, node in enumerate(nodes)
-                if node.pk == rotation_node_id
-            ),
-            None,
+        # 上次轮到的节点可能正在故障恢复，仍从它的创建顺序向后轮换。
+        previous = (
+            ManagedNode.objects.filter(pk=setting.daily_restart_last_success_node_id)
+            .values_list("created_at", "pk")
+            .first()
         )
-        if previous_index is not None:
-            nodes = nodes[previous_index + 1 :] + nodes[: previous_index + 1]
+        if previous is not None:
+            nodes.sort(key=lambda item: (item.created_at, item.pk) <= previous)
         node = (
             next(
                 (

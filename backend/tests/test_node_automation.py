@@ -1366,8 +1366,9 @@ def test_daily_restart_blocks_when_health_probe_is_unavailable(prepared_node, mo
 
 
 @pytest.mark.django_db
-def test_daily_restart_skips_known_unhealthy_node_without_consuming_its_turn(
-    prepared_node, monkeypatch
+@pytest.mark.parametrize("reason", ["unhealthy", "static"])
+def test_daily_restart_skips_ineligible_node_without_consuming_its_turn(
+    prepared_node, monkeypatch, reason
 ):
     from apps.identity.models import NodeAutomationSetting
     from apps.nodes.tasks import schedule_daily_node_restart
@@ -1377,7 +1378,11 @@ def test_daily_restart_skips_known_unhealthy_node_without_consuming_its_turn(
     _rebootable_node(oldest)
     younger = _sibling(oldest, "younger")
     _rebootable_node(younger)
-    ManagedNode.objects.filter(pk=oldest.pk).update(health_state="UNHEALTHY")
+    if reason == "static":
+        oldest.addresses[0]["kind"] = "static"
+        oldest.save(update_fields=["addresses"])
+    else:
+        ManagedNode.objects.filter(pk=oldest.pk).update(health_state="UNHEALTHY")
     setting = NodeAutomationSetting.objects.create(daily_restart_enabled=True)
     monkeypatch.setattr("apps.nodes.probes.configured_health_probe", lambda: lambda _node: {})
     monkeypatch.setattr(

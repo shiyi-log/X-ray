@@ -143,6 +143,32 @@ describe('system provider identity network setting', () => {
 });
 
 describe('node automation settings', () => {
+  it('在默认关闭的同步开关旁说明 IPv4 故障处理与每日重启相互独立', async () => {
+    vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo);
+    const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue({
+      ...systemInfo, node_status_sync: { ...systemInfo.node_status_sync, enabled: true },
+    });
+    const wrapper = mountSystemSettings();
+    try {
+      await flushPromises();
+      const toggle = wrapper.get('[aria-label="服务器状态同步"]');
+      expect(toggle.attributes('aria-checked')).toBe('false');
+      const warning = toggle.element.closest('tr')?.textContent;
+      expect(warning).toContain('IPv4 连续 3 轮失败');
+      expect(warning).toContain('每次故障只自动尝试一次停机再启动');
+      expect(warning).toContain('独立于每日重启');
+      expect(warning).toContain('动态 IPv4 可能变化');
+      expect(warning).toContain('重新核验');
+      expect(warning).toContain('通过后恢复发布');
+      expect(warning).toContain('IPv6');
+      expect(wrapper.text()).not.toContain('不会创建、启停或删除');
+      await toggle.trigger('click');
+      await flushPromises();
+      expect(update).toHaveBeenCalledExactlyOnceWith({ node_status_sync_enabled: true });
+      expect(wrapper.get('[aria-label="每日服务器重启"]').attributes('aria-checked')).toBe('false');
+    } finally { wrapper.unmount(); }
+  });
+
   it('saves the server alignment interval independently of template settings', async () => {
     vi.spyOn(resourcesApi, 'system').mockResolvedValue(systemInfo);
     const update = vi.spyOn(resourcesApi, 'updateSystem').mockResolvedValue(systemInfo);
