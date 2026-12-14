@@ -38,6 +38,20 @@ const node = {
   traffic_sampled_at: '2026-10-30T10:00:00Z',
 } as ManagedNode;
 
+const checkedNode = {
+  ...node,
+  google_checks: [
+    {
+      address: '2001:db8::10', family: 6, checked_at: '2026-12-14T01:02:03.123456Z',
+      status: 'UNAVAILABLE', latency_ms: null, failures: 0, withdrawn: false,
+    },
+    {
+      address: '203.0.113.10', family: 4, checked_at: '2026-12-14T09:01:03+08:00',
+      status: 'PASSED', latency_ms: 215, failures: 0, withdrawn: false,
+    },
+  ],
+} as const satisfies ManagedNode;
+
 const account = {
   id: 'account-1',
   name: '测试账号',
@@ -85,6 +99,11 @@ function mountNodes() {
 
 type NodesWrapper = ReturnType<typeof mountNodes>['wrapper'];
 
+function detailText() {
+  return [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')]
+    .find((item) => item.style.display !== 'none' && item.textContent?.includes('服务器详情'))?.textContent;
+}
+
 function selectField(wrapper: NodesWrapper, label: string) {
   const field = wrapper.findAllComponents(Select).find((entry) => entry.attributes('aria-label') === label);
   expect(field).toBeDefined();
@@ -119,6 +138,135 @@ async function openRegionalForm(wrapper: NodesWrapper, regions: string[]) {
 describe('server management', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('按地址匹配 Google 检查，区分成功、无法验证和过期地址', async () => {
+    const current = {
+      ...checkedNode,
+      google_checks: [
+        { ...checkedNode.google_checks[1], address: '203.0.113.80', latency_ms: 960 },
+        { ...checkedNode.google_checks[0], family: 4, status: 'FAILED', failures: 5 },
+        ...checkedNode.google_checks,
+      ],
+    } as const;
+    mockNodes([current]);
+    vi.spyOn(resourcesApi, 'nodeDetail').mockResolvedValue(current);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      const ipv4 = wrapper.get('[aria-label="IPv4 203.0.113.10"]');
+      const ipv6 = wrapper.get('[aria-label="IPv6 2001:db8::10"]');
+      expect(ipv4.text()).toContain('Google 通过');
+      expect(ipv4.text()).toContain('215 ms');
+      expect(ipv4.text()).toContain('2026-12-14 09:01');
+      expect(ipv6.text()).toContain('Google 未验证');
+      expect(ipv6.text()).toContain('2026-12-14 09:02');
+      expect(ipv6.text()).not.toContain('ms');
+      expect(wrapper.text()).not.toMatch(/960 ms|203\.0\.113\.80|连续失败|已从订阅撤下/);
+      await wrapper.findAll('button').find((button) => button.text().includes('详情'))!.trigger('click');
+      await flushPromises();
+      expect(detailText()).toContain('215 ms');
+      expect(detailText()).toContain('Google 未验证');
+      expect(detailText()).toContain('服务器状态同步');
+      expect(detailText()).toContain('每次故障只自动尝试一次停机再启动');
+      expect(detailText()).not.toContain('备用节点');
+      expect(detailText()).toContain('不触发重启');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('只有服务端确认撤下才标记撤下，未验证仍保留撤下状态', async () => {
+    mockNodes([{
+      ...node,
+      google_checks: [
+        { ...checkedNode.google_checks[0], failures: 3, withdrawn: true },
+        { ...checkedNode.google_checks[1], status: 'FAILED', failures: 2, latency_ms: null },
+      ],
+    }]);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      const ipv4 = wrapper.get('[aria-label="IPv4 203.0.113.10"]');
+      const ipv6 = wrapper.get('[aria-label="IPv6 2001:db8::10"]');
+      expect(ipv4.text()).toContain('Google 失败');
+      expect(ipv4.text()).toContain('连续失败 2 次');
+      expect(ipv4.text()).not.toContain('已从订阅撤下');
+      expect(ipv6.text()).toContain('Google 未验证');
+      expect(ipv6.text()).toContain('已从订阅撤下');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('IPv4 异常导致整台撤下时，仍保留 IPv6 的检查结果并显示撤下原因', async () => {
+    mockNodes([{
+      ...node, health_state: 'UNHEALTHY',
+      google_checks: [
+        { ...checkedNode.google_checks[0], status: 'PASSED', latency_ms: 136, withdrawn: true },
+        { ...checkedNode.google_checks[1], status: 'FAILED', failures: 3, latency_ms: null, withdrawn: true },
+      ],
+    }]);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      const ipv4 = wrapper.get('[aria-label="IPv4 203.0.113.10"]');
+      const ipv6 = wrapper.get('[aria-label="IPv6 2001:db8::10"]');
+      expect(wrapper.text()).toContain('服务异常');
+      expect(ipv4.text()).toContain('连续失败 3 次');
+      expect(ipv4.text()).toContain('已从订阅撤下');
+      expect(ipv6.text()).toContain('Google 通过');
+      expect(ipv6.text()).toContain('136 ms');
+      expect(ipv6.text()).toContain('IPv4 异常，整台服务器已撤下');
+      expect(ipv6.text()).not.toContain('失败');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('每 30 秒自动更新列表和已打开的详情，保留旧接口且不发起云端操作', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const items = [node];
+    const load = mockNodes(items);
+    const detail = vi.spyOn(resourcesApi, 'nodeDetail').mockResolvedValue(node);
+    const refreshCloud = vi.spyOn(resourcesApi, 'refreshNodeStatus');
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('Google 未检测');
+      await wrapper.findAll('button').find((button) => button.text().includes('详情'))!.trigger('click');
+      await flushPromises();
+      items[0] = checkedNode;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).toContain('215 ms');
+      expect(detailText()).toContain('215 ms');
+      expect(detail).toHaveBeenCalledTimes(1);
+      expect(refreshCloud).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('隐藏页不轮询，前台手动刷新覆盖晚到的探测快照', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const items = [node];
+    const load = mockNodes(items);
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof resourcesApi.nodes>>>();
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(load).toHaveBeenCalledTimes(1);
+      load.mockReturnValueOnce(pending.promise);
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(2);
+      items[0] = checkedNode;
+      await wrapper.get('[aria-label="刷新列表"]').trigger('click');
+      await flushPromises();
+      pending.resolve({ items: [node], total: 1, page: 1, page_size: 25 });
+      await flushPromises();
+      expect(wrapper.text()).toContain('215 ms');
+      expect(load.mock.calls[1]?.[3]?.aborted).toBe(true);
+    } finally { visibility.mockRestore(); wrapper.unmount(); }
   });
 
   it('加载中切回服务器管理时等待旧请求结束后补一次刷新', async () => {
@@ -334,7 +482,7 @@ describe('server management', () => {
       expect(refreshNodeStatus).toHaveBeenCalledWith('node-1');
       expect(refreshNodeStatus).toHaveBeenCalledWith('node-gone');
       expect(wrapper.text()).toContain('已提交 2 台服务器的云端状态更新');
-      expect(wrapper.text()).toContain('操作完成后刷新列表查看');
+      expect(wrapper.text()).toContain('每 30 秒自动刷新');
     } finally {
       wrapper.unmount();
     }

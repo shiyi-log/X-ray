@@ -5,6 +5,7 @@ export function useVisibleRefresh<T>(
   load: (signal: AbortSignal) => Promise<T>,
   apply: (value: T) => void,
   paused: () => boolean,
+  { refreshOnActivate = true } = {},
 ) {
   let active = true;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -51,7 +52,7 @@ export function useVisibleRefresh<T>(
   });
   onActivated(() => {
     active = true;
-    sync();
+    sync(refreshOnActivate);
   });
   onDeactivated(() => {
     active = false;

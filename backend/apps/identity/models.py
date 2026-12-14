@@ -88,7 +88,7 @@ class ProviderIdentityNetworkSetting(models.Model):
 
 
 class NodeStatusSyncSetting(models.Model):
-    """Database-backed schedule for read-only cloud node status refreshes."""
+    """控制云状态同步、节点健康检查和 IPv4 故障恢复。"""
 
     singleton_key = models.PositiveSmallIntegerField(default=1, unique=True, editable=False)
     enabled = models.BooleanField(default=False)

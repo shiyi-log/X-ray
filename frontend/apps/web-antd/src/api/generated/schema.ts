@@ -806,6 +806,18 @@ export interface components {
         readonly GenericObject: {
             readonly [key: string]: unknown;
         };
+        readonly GoogleAddressCheck: {
+            readonly address: string;
+            /** Format: date-time */
+            readonly checked_at: string;
+            readonly failures: number;
+            /** @enum {integer} */
+            readonly family: 4 | 6;
+            readonly latency_ms: number | null;
+            /** @enum {string} */
+            readonly status: "PASSED" | "FAILED" | "UNAVAILABLE";
+            readonly withdrawn: boolean;
+        };
         readonly LocalLoginCapability: {
             readonly enabled: boolean;
         };
@@ -838,6 +850,7 @@ export interface components {
             readonly desired_generation?: number;
             readonly desired_state?: string;
             readonly external_id?: string;
+            readonly google_checks?: readonly components["schemas"]["GoogleAddressCheck"][];
             readonly health_state: string;
             /** Format: uuid */
             readonly id: string;

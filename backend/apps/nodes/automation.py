@@ -216,13 +216,17 @@ def validate_automated_restart(
         or operation.target_type != "node"
         or operation.target_id != node.pk
         or not isinstance(automation, dict)
-        or automation.get("kind") != "daily_restart"
+        or automation.get("kind") not in {"daily_restart", "google_recovery"}
         or isinstance(policy_version, bool)
         or not isinstance(policy_version, int)
         or policy_version < 1
         or automation.get("policy_version") != policy_version
     ):
         raise DomainError("AUTOMATION_POLICY_STALE", "每日重启策略已变化", status_code=409)
+    if automation["kind"] == "google_recovery":
+        from .google_recovery import validate_google_recovery
+
+        return validate_google_recovery(operation, node, automation)
 
     # 开机以本轮停机记录为准，健康复核时不反向获取调度设置锁。
     if phase in {"stop", "reboot"}:

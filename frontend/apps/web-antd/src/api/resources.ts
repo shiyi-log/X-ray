@@ -249,9 +249,10 @@ export const resourcesApi = {
     expected_allocations?: { region: string; quota: number; used: number }[];
   }) =>
     apiRequest<NodePool>(`/api/v1/node-pools/${id}/`, json('PATCH', payload)),
-  nodes: (page = 1, pageSize = 25, includeMissing?: boolean) =>
+  nodes: (page = 1, pageSize = 25, includeMissing?: boolean, signal?: AbortSignal) =>
     apiRequest<Page<ManagedNode> & { missing_count?: number }>(
       `/api/v1/nodes/?page=${page}&page_size=${pageSize}${includeMissing === undefined ? '' : `&include_missing=${includeMissing}`}`,
+      { signal },
     ),
   nodeDetail: (id: string) => apiRequest<ManagedNode>(`/api/v1/nodes/${id}/`),
   refreshNodeStatus: (id: string, idempotencyKey: string = crypto.randomUUID()) =>

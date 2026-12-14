@@ -1,14 +1,14 @@
+from django.conf import settings
 from django.db import transaction
 
 from apps.operations.claims import Claim, assert_current
 from apps.operations.models import Operation
-from apps.subscriptions.models import NodeCredential
 from apps.subscriptions.policy import assignable_subscriptions
-from apps.subscriptions.publishing import Publisher
+from apps.subscriptions.publishing import Publisher, publishable_addresses
 from apps.subscriptions.security_barrier import PublishingBlocked, SecurityBarrier
 
 from .automation import has_confirmed_instance_resource
-from .bootstrap import BOOTSTRAP_PROTOCOL
+from .google_health import managed_credentials, measure_google, record_google
 from .models import ManagedNode, NodeConfigRevision
 from .probes import record_node_health_probe, run_node_health_probe
 
@@ -28,15 +28,7 @@ def has_managed_service(node: ManagedNode) -> bool:
         ).exists()
     ):
         return False
-    return NodeCredential.objects.filter(
-        node=node,
-        profile_id__in=assignable_subscriptions().values("profile_id"),
-        desired_generation=node.applied_generation,
-        applied_generation=node.applied_generation,
-        revoked_at__isnull=True,
-        protocol__enabled=True,
-        **{f"protocol__{key}": value for key, value in BOOTSTRAP_PROTOCOL.items()},
-    ).exists()
+    return managed_credentials(node).exists()
 
 
 def _can_probe(node: ManagedNode, claim: Claim) -> bool:
@@ -64,7 +56,7 @@ def _publication_stale(node: ManagedNode, health: str) -> bool:
         profile__node_credentials__revoked_at__isnull=True,
         profile__node_credentials__applied_generation=node.applied_generation,
     )
-    expected = {a["value"] for a in node.addresses if isinstance(a, dict) and a.get("value")}
+    expected = {host for _, host in publishable_addresses(node)} if health == "HEALTHY" else set()
     for usable, versions in subscriptions.values_list(
         "current_revision__usable", "current_revision__node_versions"
     ).distinct():
@@ -73,7 +65,7 @@ def _publication_stale(node: ManagedNode, health: str) -> bool:
             for item in (versions or {}).values()
             if item.get("node_id") == str(node.pk)
         }
-        if health == "HEALTHY":
+        if expected:
             if not usable or published != expected:
                 return True
         elif usable and published:
@@ -81,7 +73,9 @@ def _publication_stale(node: ManagedNode, health: str) -> bool:
     return False
 
 
-def check_service(node: ManagedNode, claim: Claim, probe, observed: dict) -> dict:
+def check_service(
+    node: ManagedNode, claim: Claim, probe, observed: dict, *, recovering: bool = False,
+) -> dict:
     """网络检查在事务外执行。只允许当前云端快照的结果改变健康状态和订阅。"""
     node.refresh_from_db()
     if not _can_probe(node, claim):
@@ -91,7 +85,16 @@ def check_service(node: ManagedNode, claim: Claim, probe, observed: dict) -> dic
         # 短暂抖动时用一次独立新连接复验，避免因单次失败下线。
         status, health, evidence, generation = run_node_health_probe(node, probe)
     if status == "UNAVAILABLE":
-        return {"health_probe_status": status}
+        if not recovering:
+            return {"health_probe_status": status}
+        # 已经开机但应用尚不能验证，保留撤下状态，后续只复核原开机任务。
+        status, health = "FAILED", "UNHEALTHY"
+
+    sample = None
+    if settings.XRAY_GOOGLE_CHECK_ENABLED:
+        sample = measure_google(node)
+        if sample is None:
+            return {"health_probe_status": "STALE"}
 
     with transaction.atomic():
         Operation.objects.select_for_update().get(pk=claim.operation_id)
@@ -108,8 +111,24 @@ def check_service(node: ManagedNode, claim: Claim, probe, observed: dict) -> dic
             or current.applied_generation != node.applied_generation
             or generation != node.applied_generation
             or not _can_probe(current, claim)
+            or (
+                sample is not None
+                and not managed_credentials(current).filter(pk=sample.credential_id).exists()
+            )
         ):
             return {"health_probe_status": "STALE"}
+        google = {}
+        if sample is not None:
+            checks = record_google(
+                current, claim.operation_id, sample, service_passed=status == "CONFIRMED",
+                recovering=recovering,
+            )
+            google["google_checks"] = checks
+            # IPv4 是整台服务器的必需入口。IPv6 单独失败不影响健康的 IPv4。
+            if "restart" in current.google_probe_state or any(
+                row["family"] == 4 and row["withdrawn"] for row in checks
+            ):
+                status, health = "FAILED", "UNHEALTHY"
         record_node_health_probe(
             current,
             external_id=node.external_id,
@@ -119,8 +138,10 @@ def check_service(node: ManagedNode, claim: Claim, probe, observed: dict) -> dic
             probe_evidence=evidence,
         )
     # 健康证据提交后再发布，避免同时持有目标节点和全部活动订阅的锁。
-    if current.health_state != health or _publication_stale(current, health):
+    if not recovering and (current.health_state != health or _publication_stale(current, health)):
         publication = Publisher.refresh_node_address(node.pk, allow_empty=health != "HEALTHY")
         observed["published"] += publication["published"]
         observed["publication_failures"] += publication["failed"]
-    return {"health_probe_status": status, "health_state": health, "health_probe": evidence}
+    return {
+        "health_probe_status": status, "health_state": health, "health_probe": evidence, **google,
+    }

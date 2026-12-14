@@ -410,6 +410,7 @@ class NodeLifecycle:
         defer_subscription_refresh: bool = False,
         preserve_dynamic_ipv4_if_missing: bool = False,
         verify_new_address: bool = False,
+        already_withdrawn: bool = False,
     ) -> dict:
         if instance.ref != resource:
             raise DomainError(
@@ -486,7 +487,7 @@ class NodeLifecycle:
 
         # 发布器会锁定同一订阅涉及的其他节点，须先释放当前节点的行锁。
         publication = {"published": 0, "failed": 0}
-        withdraw = (stopped and not was_stopped) or pending_health
+        withdraw = (stopped and not was_stopped and not already_withdrawn) or pending_health
         if withdraw or (
             (addresses_changed or was_stopped != stopped or refresh_subscriptions)
             and not defer_subscription_refresh
@@ -1221,16 +1222,13 @@ class NodeLifecycle:
         )
         operation = assert_current(claim)
         automation = operation.params.get("automation")
-        daily_restart_phase = (
-            automation.get("phase", "reboot")
-            if isinstance(automation, dict) and automation.get("kind") == "daily_restart"
-            else None
-        )
-        is_daily_restart = daily_restart_phase is not None
-        is_daily_restart_start = kind == "start" and daily_restart_phase == "start"
+        restart_kind = automation.get("kind") if isinstance(automation, dict) else None
+        automated_restart = restart_kind in ("daily_restart", "google_recovery")
+        automated_start = automated_restart and kind == "start"
+        google_recovery_start = automated_start and restart_kind == "google_recovery"
         from .periodic_health import has_managed_service
 
-        requires_health_check = kind == "reboot" or is_daily_restart_start or (
+        requires_health_check = kind == "reboot" or automated_start or (
             kind == "start" and has_managed_service(node)
         )
 
@@ -1243,12 +1241,14 @@ class NodeLifecycle:
             )
             if (
                 not isinstance(automation, dict)
-                or automation.get("kind") != "daily_restart"
+                or not automated_restart
                 or isinstance(policy_version, bool)
                 or not isinstance(policy_version, int)
                 or policy_version < 1
-                or not isinstance(automation.get("local_date"), str)
-                or not automation.get("local_date")
+                or (restart_kind == "daily_restart" and (
+                    not isinstance(automation.get("local_date"), str)
+                    or not automation.get("local_date")
+                ))
             ):
                 error_code = "AUTOMATED_RESTART_POLICY_INVALID"
             else:
@@ -1269,7 +1269,7 @@ class NodeLifecycle:
                 )
                 self._finish(claim, status="FAILED", error_code=error_code)
                 return None
-            if kind == "stop":
+            if kind == "stop" and not operation.steps.filter(name="cloud.stop").exists():
                 self._record_step(
                     operation,
                     name="cloud.stop.automation_preflight",
@@ -1279,7 +1279,8 @@ class NodeLifecycle:
                         "previous_ipv4": list(previous_ipv4),
                     },
                 )
-        if requires_health_check or is_daily_restart:
+        # 故障停机前保留已撤下的异常证据，供发出云写入前再次核验。
+        if requires_health_check or restart_kind == "daily_restart":
             with transaction.atomic():
                 locked_node = ManagedNode.objects.select_for_update().get(pk=node.pk)
                 if (
@@ -1514,7 +1515,7 @@ class NodeLifecycle:
                 and bool(previous_ipv4)
                 and (
                     str(node.raw_cloud_state).casefold() == "stopped"
-                    or is_daily_restart_start
+                    or automated_start
                 )
             )
             instance, read_error_code = self._wait_for_instance_readback(
@@ -1587,8 +1588,9 @@ class NodeLifecycle:
                 resource,
                 instance,
                 refresh_subscriptions=force_subscription_refresh,
-                defer_subscription_refresh=requires_health_check or is_daily_restart,
+                defer_subscription_refresh=requires_health_check or automated_restart,
                 preserve_dynamic_ipv4_if_missing=kind == "stop",
+                already_withdrawn=kind == "stop" and restart_kind == "google_recovery",
             )
         except DomainError as exc:
             error_code = (
@@ -1645,35 +1647,50 @@ class NodeLifecycle:
             "published": observation["published"],
             "failed": observation["publication_failures"],
         }
+        google_result = {}
         if requires_health_check:
-            if state_matches:
-                (
-                    health_probe_status,
-                    health_state,
-                    health_probe_evidence,
-                    health_generation,
-                ) = self._probe_reboot_health(node)
+            if google_recovery_start and state_matches:
+                from .periodic_health import check_service
+
+                # 复用节点内部和外部检查。开机后的第一次 IPv4 成功之前不允许发布。
+                checked = check_service(
+                    node, claim, self.health_probe, observation, recovering=True,
+                )
+                health_probe_status = checked["health_probe_status"]
+                health_state = checked.get("health_state", "UNKNOWN")
+                health_probe_evidence = checked.get("health_probe", {})
+                google_result = {"google_checks": checked.get("google_checks", [])}
+                if health_probe_status != "CONFIRMED":
+                    health_error_code = "NODE_HEALTH_PROBE_FAILED"
             else:
-                health_probe_status = "SKIPPED_CLOUD_STATE_UNCONFIRMED"
-                health_state = "UNKNOWN"
-                health_generation = node.applied_generation
-                health_probe_evidence = {
-                    "accepted": None,
-                    "positive_control": None,
-                    "fresh_connection": None,
-                }
-            health_error_code = self._record_reboot_health(
-                node,
-                resource,
-                generation=health_generation,
-                health_state=health_state,
-                probe_status=(
-                    "UNAVAILABLE"
-                    if health_probe_status in {"UNAVAILABLE", "SKIPPED_CLOUD_STATE_UNCONFIRMED"}
-                    else health_probe_status
-                ),
-                probe_evidence=health_probe_evidence,
-            )
+                if state_matches:
+                    (
+                        health_probe_status,
+                        health_state,
+                        health_probe_evidence,
+                        health_generation,
+                    ) = self._probe_reboot_health(node)
+                else:
+                    health_probe_status = "SKIPPED_CLOUD_STATE_UNCONFIRMED"
+                    health_state = "UNKNOWN"
+                    health_generation = node.applied_generation
+                    health_probe_evidence = {
+                        "accepted": None,
+                        "positive_control": None,
+                        "fresh_connection": None,
+                    }
+                health_error_code = self._record_reboot_health(
+                    node,
+                    resource,
+                    generation=health_generation,
+                    health_state=health_state,
+                    probe_status=(
+                        "UNAVAILABLE"
+                        if health_probe_status in {"UNAVAILABLE", "SKIPPED_CLOUD_STATE_UNCONFIRMED"}
+                        else health_probe_status
+                    ),
+                    probe_evidence=health_probe_evidence,
+                )
             if not state_matches:
                 health_error_code = "CLOUD_STATE_UNEXPECTED"
 
@@ -1729,6 +1746,7 @@ class NodeLifecycle:
                         "health_probe_status": health_probe_status,
                         "health_state": health_state,
                         "health_probe": health_probe_evidence,
+                        **google_result,
                         "node_reconciliation": node_reconciliation,
                     }
                     if requires_health_check
@@ -1774,6 +1792,13 @@ class NodeLifecycle:
         if requires_health_check and health_error_code and status != "FAILED":
             status = "NEEDS_RECONCILIATION"
             error_code = health_error_code
+        if (
+            google_recovery_start and operation_confirmed and state_matches
+            and health_probe_status == "CONFIRMED"
+            and error_code == "SUBSCRIPTION_ADDRESS_REFRESH_PARTIAL"
+        ):
+            # 云端和连通性已经确认，释放任务，让下一轮状态同步补发缺失的入口。
+            status = "PARTIALLY_SUCCEEDED"
 
         self._finish(
             claim,
@@ -1807,6 +1832,7 @@ class NodeLifecycle:
                         "health_probe_status": health_probe_status,
                         "health_state": health_state,
                         "health_probe": health_probe_evidence,
+                        **google_result,
                         "node_reconciliation": node_reconciliation,
                     }
                     if requires_health_check

@@ -10,6 +10,7 @@ from .base import database_from_url, env_list
 # Local tests must inject Fake/Stub adapters instead of opening cloud or SSH connections.
 XRAY_NODE_BOOTSTRAP_FACTORY = ""
 XRAY_NODE_HEALTH_PROBE = ""
+XRAY_GOOGLE_CHECK_ENABLED = False
 
 TEST_DATABASE_URL = os.getenv("XRAY_TEST_DATABASE_URL")
 if not TEST_DATABASE_URL:
