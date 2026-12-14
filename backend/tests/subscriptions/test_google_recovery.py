@@ -4,7 +4,8 @@ import pytest
 from django.utils import timezone
 
 from apps.identity.models import NodeAutomationSetting, NodeStatusSyncSetting
-from apps.nodes.tasks import schedule_node_status_refreshes
+from apps.nodes.models import ManagedNode
+from apps.nodes.tasks import schedule_daily_node_restart, schedule_node_status_refreshes
 from apps.operations.models import Operation
 from providers.base import Address
 
@@ -421,3 +422,112 @@ def test_newer_manual_stop_prevents_automatic_start(pool, dual, sync, admin):
     Operation.objects.filter(pk=manual.pk).update(status="SUCCEEDED")
     schedule_node_status_refreshes()
     assert not Operation.objects.filter(kind="node.start").exists()
+
+
+def test_daily_rotation_continues_after_previous_node_enters_recovery(pool, dual, sync, admin):
+    from ..test_node_automation import _rebootable_node, _sibling
+
+    previous, oldest, _ = pool
+    ManagedNode.objects.filter(pk=oldest.pk).update(
+        region="ap-southeast-1", created_at=previous.created_at - timedelta(days=1),
+    )
+    following = _sibling(previous, "following", region="ap-east-1")
+    _rebootable_node(following)
+    daily = NodeAutomationSetting.objects.create(
+        daily_restart_enabled=True, daily_restart_time="00:00",
+        daily_restart_last_success_node_id=previous.pk,
+    )
+    _three_failures(previous, dual, admin)
+    schedule_node_status_refreshes()
+    assert Operation.objects.get(kind="node.stop").target_id == previous.pk
+    rotation = schedule_daily_node_restart()
+    assert rotation["node_id"] == str(following.pk)
+    assert schedule_daily_node_restart()["in_flight"]
+    daily.refresh_from_db()
+    assert daily.daily_restart_last_success_node_id == previous.pk
+    assert daily.daily_restart_last_node_id == following.pk
+
+
+@pytest.mark.parametrize("fault_first", [True, False])
+def test_daily_and_fault_restart_each_keep_their_own_cycle(pool, dual, sync, admin, fault_first):
+    node, _, sub = pool
+    lifecycle, provider, answers, _ = dual
+    daily = NodeAutomationSetting.objects.create(
+        daily_restart_enabled=True, daily_restart_time="00:00",
+    )
+    current = OLD
+    for fault, replacement in [(fault_first, NEW), (not fault_first, "192.0.2.79")]:
+        if fault:
+            answers[current] = ("FAILED", None)
+            for _ in range(3):
+                health.periodic(admin, node, lifecycle)
+            schedule = schedule_node_status_refreshes
+            kind = "google_recovery"
+        else:
+            schedule = schedule_daily_node_restart
+            kind = "daily_restart"
+        cycle = Operation.objects.filter(params__automation__kind=kind)
+        schedule()
+        stop = cycle.get(kind="node.stop")
+        assert stop.target_id == node.pk
+        lifecycle.dispatch("stop", node.pk, operation_id=stop.pk)
+        schedule()
+        start = cycle.get(kind="node.start")
+        assert start.params["automation"]["stop_operation_id"] == str(stop.pk)
+        provider.addresses_after_lifecycle_write = (
+            Address(replacement, 4, "dynamic", node.external_id),
+            Address(V6, 6, "dynamic", node.external_id),
+        )
+        answers[replacement] = ("PASSED", 41)
+        lifecycle.dispatch("start", node.pk, operation_id=start.pk)
+        start.refresh_from_db()
+        assert start.status == "SUCCEEDED"
+        assert checks.published(sub) == {replacement, V6, "192.0.2.11"}
+        provider.addresses_after_lifecycle_write = None
+        current = replacement
+        if fault and fault_first:
+            daily.refresh_from_db()
+            assert daily.daily_restart_last_local_date is None
+            assert daily.daily_restart_last_success_node_id is None
+    assert schedule_daily_node_restart()["scheduled"] == 0
+    schedule_node_status_refreshes()
+    daily.refresh_from_db()
+    assert daily.daily_restart_last_success_node_id == node.pk
+    assert Operation.objects.filter(kind="node.stop").count() == 2
+    assert Operation.objects.filter(kind="node.start").count() == 2
+    assert provider.action_calls == ["stop", "start", "stop", "start"]
+
+
+@pytest.mark.parametrize("queued", [True, False])
+def test_daily_skips_unresolved_fault_even_if_local_service_passes(pool, dual, sync, admin, queued):
+    node, other, _ = pool
+    _three_failures(node, dual, admin)
+    if queued:
+        schedule_node_status_refreshes()
+        Operation.objects.filter(kind="node.stop").update(status="CANCELLED")
+    ManagedNode.objects.filter(pk=node.pk).update(health_state="HEALTHY")
+    NodeAutomationSetting.objects.create(daily_restart_enabled=True, daily_restart_time="00:00")
+    assert schedule_daily_node_restart()["node_id"] == str(other.pk)
+
+
+def test_daily_rotation_keeps_node_with_only_ipv6_withdrawn(pool, dual, sync, admin):
+    node, _, _ = pool
+    lifecycle, _, answers, _ = dual
+    answers[V6] = ("FAILED", None)
+    for _ in range(3):
+        health.periodic(admin, node, lifecycle)
+    assert checks.checks(node)[V6]["withdrawn"]
+    NodeAutomationSetting.objects.create(daily_restart_enabled=True, daily_restart_time="00:00")
+    assert schedule_daily_node_restart()["node_id"] == str(node.pk)
+
+
+def test_daily_stop_rechecks_unresolved_fault_before_execution(pool, dual, sync):
+    node, _, _ = pool
+    NodeAutomationSetting.objects.create(daily_restart_enabled=True, daily_restart_time="00:00")
+    stop = Operation.objects.get(pk=schedule_daily_node_restart()["operation_id"])
+    assert stop.target_id == node.pk
+    ManagedNode.objects.filter(pk=node.pk).update(google_probe_state={"restart": {"cycle_id": "x"}})
+    dual[0].dispatch("stop", node.pk, operation_id=stop.pk)
+    stop.refresh_from_db()
+    assert stop.error_code == "AUTOMATION_TARGET_INELIGIBLE"
+    assert not dual[1].action_calls
