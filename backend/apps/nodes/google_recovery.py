@@ -1,5 +1,6 @@
 """IPv4 连续失败后，通过已有操作队列执行一次停机换址。"""
 
+import logging
 from uuid import NAMESPACE_URL, uuid5
 
 from django.conf import settings
@@ -23,6 +24,8 @@ from .reboot_recovery import (
     confirmed_stop_pending,
     retry_confirmed_health_check,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _active(node):
@@ -88,7 +91,47 @@ def _submit(node, admin, cycle, phase, stop=None):
     )
 
 
-def advance_google_recovery(sync):
+def queue_recovery_after_commit(operation):
+    """仅在本轮撤下或故障停机已确认后，接续同一目标的下一步。"""
+    if operation.kind == "node.refresh":
+        if not (
+            operation.status == "FAILED" and operation.error_code == "NODE_HEALTH_PROBE_FAILED"
+            and operation.result.get("subscription_publication_failures") == 0
+            and any(
+                row["family"] == 4 and row["status"] == "FAILED"
+                and row["failures"] >= FAILURE_LIMIT
+                for row in operation.result.get("google_checks", [])
+            )
+        ):
+            return
+    elif not (
+        operation.kind == "node.stop" and operation.status == "SUCCEEDED"
+        and (operation.params.get("automation") or {}).get("kind") == "google_recovery"
+        and operation.result.get("provider_operation_status") == "SUCCEEDED"
+        and operation.result.get("observed_state") == "stopped"
+    ):
+        return
+
+    operation_id = operation.pk
+
+    def resume():
+        # 终态事务已释放操作锁。按定时调度的相同顺序锁定同步设置和目标节点。
+        try:
+            with transaction.atomic():
+                sync = NodeStatusSyncSetting.objects.select_for_update().filter(
+                    singleton_key=1
+                ).first()
+                if sync is not None:
+                    completed = Operation.objects.only("kind", "target_id").get(pk=operation_id)
+                    advance_google_recovery(sync, completed=completed)
+        except Exception:
+            # 避免向任务日志输出异常原文。入队事务已回滚，由每分钟调度重新判断。
+            logger.warning("故障重启即时入队失败，等待调度复核，操作 %s", operation_id)
+
+    transaction.on_commit(resume)
+
+
+def advance_google_recovery(sync, *, completed=None):
     """调用方持有状态同步设置锁。先接续已确认的停机，再考虑新故障。"""
     if not settings.XRAY_GOOGLE_CHECK_ENABLED:
         return
@@ -106,8 +149,18 @@ def advance_google_recovery(sync):
         desired_state="PRESENT", security_state="OPEN", provisioning_state="READY",
         consumes_quota=True, cloud_account__enabled=True,
     ).order_by("pk")
+    if completed is not None:
+        # 旧回调不得接续其他服务器或同一服务器的新一轮故障。
+        nodes = nodes.filter(pk=completed.target_id)
+        if completed.kind == "node.refresh":
+            nodes = nodes.filter(
+                google_probe_state__operation_id=str(completed.pk),
+                google_probe_state__restart__isnull=True,
+            )
+        else:
+            nodes = nodes.filter(google_probe_state__restart__stop_id=str(completed.pk))
     # 已经停机后即使关闭了同步也应接续开机。任意失败或未知回执都不能发起第二轮。
-    if not sync.enabled:
+    if not sync.enabled and completed is None:
         pending_stops = cycles.filter(
             kind="node.stop", status="NEEDS_RECONCILIATION",
         ).values("target_id")

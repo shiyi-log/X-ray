@@ -320,6 +320,10 @@ class NodeLifecycle:
                 ]
             )
             automation = operation.params.get("automation")
+            if operation.kind in {"node.refresh", "node.stop"}:
+                from .google_recovery import queue_recovery_after_commit
+
+                queue_recovery_after_commit(operation)
             if (
                 status == "SUCCEEDED"
                 and operation.kind == "node.reboot"
@@ -605,7 +609,8 @@ class NodeLifecycle:
                 and untouched_reservation(node, operation)
             )
             claim = claim_operation(
-                operation_id, worker_id=self.worker_id, lease_seconds=LIFECYCLE_OPERATION_LEASE_SECONDS
+                operation_id, worker_id=self.worker_id,
+                lease_seconds=LIFECYCLE_OPERATION_LEASE_SECONDS,
             )
             stage = "cloud.create.lookup" if may_create else "cloud.reconcile"
             operation.current_step = stage

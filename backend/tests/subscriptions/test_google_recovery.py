@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 import pytest
+from django.db import transaction
 from django.utils import timezone
 
 from apps.identity.models import NodeAutomationSetting, NodeStatusSyncSetting
@@ -369,6 +370,7 @@ def test_unverified_ipv4_no_incident_or_reboot(pool, dual, sync, admin):
     assert not Operation.objects.filter(kind="node.stop").exists()
 
 
+@pytest.mark.django_db(transaction=True)
 def test_scheduler_to_worker_three_distinct_rounds_then_recovery(pool, dual, sync, monkeypatch):
     from apps.operations.tasks import execute_operation
 
@@ -396,11 +398,10 @@ def test_scheduler_to_worker_three_distinct_rounds_then_recovery(pool, dual, syn
         assert checks.checks(node)[OLD]["failures"] == attempt
         assert not provider.action_calls
     assert checks.published(sub) == {"192.0.2.11"}
-    now += timedelta(minutes=1)
-    schedule_node_status_refreshes()
+    # 第三轮失败提交时已撤下整机并排队停机，两次动作之间不再运行定时器。
+    assert queue.get(kind="node.stop").created_at == now
     run_once("node.stop", "SUCCEEDED")
-    now += timedelta(minutes=1)
-    schedule_node_status_refreshes()
+    assert queue.get(kind="node.start").created_at == now
     provider.addresses_after_lifecycle_write = _addresses(node)
     answers[NEW] = ("PASSED", 73)
     run_once("node.start", "SUCCEEDED")
@@ -408,6 +409,128 @@ def test_scheduler_to_worker_three_distinct_rounds_then_recovery(pool, dual, syn
     assert provider.action_calls == ["stop", "start"]
     assert probe.call_count == 8
     assert checks.published(sub) == {NEW, V6, "192.0.2.11"}
+
+
+def test_immediate_recovery_after_commit_only_once(
+    pool, dual, sync, admin, django_capture_on_commit_callbacks,
+):
+    node, _, sub = pool
+    lifecycle, provider, _, _ = dual
+    daily = NodeAutomationSetting.objects.create(
+        daily_restart_enabled=True, daily_restart_time="04:00",
+    )
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        failure = _three_failures(node, dual, admin)
+        assert checks.published(sub) == {"192.0.2.11"}
+        assert not Operation.objects.filter(kind="node.stop").exists()
+    stop = Operation.objects.get(kind="node.stop")
+    assert stop.params["automation"]["cycle_id"] == str(failure.pk)
+    assert stop.outbox_events.count() == 1
+    for callback in callbacks:
+        callback()
+    schedule_node_status_refreshes()
+    assert Operation.objects.filter(kind="node.stop").count() == 1
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        lifecycle.dispatch("stop", node.pk, operation_id=stop.pk)
+        assert not Operation.objects.filter(kind="node.start").exists()
+        NodeStatusSyncSetting.objects.update(enabled=False)
+    for callback in callbacks:
+        callback()
+    start = Operation.objects.get(kind="node.start")
+    assert start.params["automation"]["stop_operation_id"] == str(stop.pk)
+    assert start.outbox_events.count() == 1
+    assert provider.action_calls == ["stop"]
+    daily.refresh_from_db()
+    assert daily.daily_restart_last_local_date is None
+    assert daily.daily_restart_last_scheduled_at is None
+    assert not Operation.objects.filter(params__automation__kind="daily_restart").exists()
+
+
+def test_immediate_recovery_submit_error_leaves_scheduler_fallback(
+    pool, dual, sync, admin, monkeypatch, django_capture_on_commit_callbacks, caplog,
+):
+    node, _, _ = pool
+    attempts = []
+
+    def unavailable(node, admin, cycle, phase, stop=None):
+        attempts.append(phase)
+        raise RuntimeError("unpublished-debug-payload")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("apps.nodes.google_recovery._submit", unavailable)
+        with django_capture_on_commit_callbacks(execute=True):
+            failure = _three_failures(node, dual, admin)
+    assert attempts == ["stop"]
+    assert "unpublished-debug-payload" not in caplog.text
+    failure.refresh_from_db()
+    node.refresh_from_db()
+    assert failure.status == "FAILED" and "restart" not in node.google_probe_state
+    schedule_node_status_refreshes()
+    stop = Operation.objects.get(kind="node.stop")
+    assert stop.params["automation"]["cycle_id"] == str(failure.pk)
+
+
+def test_immediate_recovery_drops_rolled_back_failure(
+    pool, dual, sync, admin, django_capture_on_commit_callbacks,
+):
+    node, _, sub = pool
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        with transaction.atomic():
+            _three_failures(node, dual, admin)
+            transaction.set_rollback(True)
+    assert not callbacks
+    assert not Operation.objects.filter(kind="node.stop").exists()
+    assert checks.published(sub) == {OLD, V6, "192.0.2.11"}
+
+
+def test_immediate_recovery_ignores_superseded_failure(
+    pool, dual, sync, admin, django_capture_on_commit_callbacks,
+):
+    node, _, _ = pool
+    with django_capture_on_commit_callbacks() as earlier:
+        _three_failures(node, dual, admin)
+    with django_capture_on_commit_callbacks() as later:
+        newest = health.periodic(admin, node, dual[0])
+    assert len(earlier) == len(later) == 1
+    earlier[0]()
+    assert not Operation.objects.filter(kind="node.stop").exists()
+    later[0]()
+    stop = Operation.objects.get(kind="node.stop")
+    assert stop.params["automation"]["cycle_id"] == str(newest.pk)
+
+
+def test_failed_withdrawal_does_not_queue_immediate_stop(
+    pool, dual, sync, admin, monkeypatch, django_capture_on_commit_callbacks,
+):
+    node, _, sub = pool
+    monkeypatch.setattr(
+        checks.Publisher, "refresh_node_address", lambda *a, **kw: {"failed": 1, "published": 0},
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        failure = _three_failures(node, dual, admin)
+    assert failure.error_code == "SUBSCRIPTION_ADDRESS_REFRESH_PARTIAL"
+    assert OLD in checks.published(sub)
+    assert not Operation.objects.filter(kind="node.stop").exists()
+
+
+def test_immediate_start_rechecks_newer_manual_stop(
+    pool, dual, sync, admin, django_capture_on_commit_callbacks,
+):
+    from ..test_node_lifecycle import make_node_action
+
+    node, _, _ = pool
+    lifecycle, provider, _, _ = dual
+    with django_capture_on_commit_callbacks(execute=True):
+        _three_failures(node, dual, admin)
+    stop = Operation.objects.get(kind="node.stop")
+    with django_capture_on_commit_callbacks(execute=True):
+        lifecycle.dispatch("stop", node.pk, operation_id=stop.pk)
+    start = Operation.objects.get(kind="node.start")
+    manual = make_node_action(admin, node, "stop")
+    Operation.objects.filter(pk=manual.pk).update(status="SUCCEEDED")
+    lifecycle.dispatch("start", node.pk, operation_id=start.pk)
+    start.refresh_from_db()
+    assert start.status == "FAILED" and provider.action_calls == ["stop"]
 
 
 def test_newer_manual_stop_prevents_automatic_start(pool, dual, sync, admin):
