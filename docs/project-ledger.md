@@ -9357,3 +9357,21 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 16:40–16:42。登记主机严格身份检查 SSH 只读版本、运行状态、磁盘与定时器均 0，运行 v0.0.12 / 36d63f1，10 项运行、6 健康，Docker Compose v5.6.0，剩余约 38 GiB，db-readback.py 聚合 0，两份活动订阅、无非终态操作。旧发布工具 4 份按属主、权限、源码与 gitleaks 检查均 0。独立部署复核 git、rg、sed、Python 0，空通配及忽略 SQL 的查找 1，按跟踪清单和真实路径复读 0，部署快照 47 文件。节点迁移有数据库默认值，worker 具备整表权限。回退须同时核对 beat，不覆盖历史安全状态。
 - v0.0.13 版本元数据、安装器默认标签、前后端包、验收矩阵、版本记录、CHANGELOG 和升级说明同步。两份 uv lock --check --offline 0，初次 git diff --exit-code 锁检查发现后端项目自身版本更新退出 1，定向规范化版本后 cmp 0，其他锁文件无变更。bash scripts/check-boundary.sh、python3 scripts/validate-acceptance.py、bash -n 安装器与打包脚本、git diff --check、git merge-base、镜像元数据、版本和磁盘检查均 0。未改依赖来源、许可或工作流。
+
+## 2026-12-15T01:32:02+08:00 · 新加坡 IPv4 超时排查与第三轮故障立即停启
+
+- 用户查询 01:25 的客户端超时与未重启、未换址，明确保留后台 IPv4 连续三轮失败，第三轮确认后立即停启，与每日轮换独立。仅本地测试、源码、说明和记录，保留三份原有文档差异，不修改调度周期、地区或配额。检测成功清零、不可验证不计失败；复用撤下、权限、锁、去重和执行前核验，保留每分钟调度兜底。风险为重复停启、锁顺序、未提交即触发或订阅撤下失败仍操作。回退限于新增的即时入队与测试说明，保留原有定时路径，不还原云状态和历史数据。未授权的 SSH、公网复测、云操作、上线均未执行。
+- 01:26 起，pwd、date、git status/log/diff、规则技能与台账、rg/sed 读取状态同步、日轮换、故障恢复、订阅发布、队列及测试、Mac 本地路由观察均退出 0。浏览器已有页面为 12 月 13 日旧记录，当前管理界面要求登录，未获取本次后台连续失败与重启记录，未触发更新或登录。独立只读核对源码，未发现因 IPv6 成功或未到 04:00 就忽略 IPv4 三次失败的判断。多次 rg 查找未命中特定调度文件、当日记录、回调与投递参数退出 1，改查 tasks.py、outbox.py 与 common/dispatch_loop.py 退出 0。mktemp、原文档备份、uv sync --project backend --offline --frozen --group test 临时环境退出 0，Python 3.13.18，模拟服务和全新内存 SQLite，禁止网络、监听和子进程。基线 bash 临时目录/run backend/tests/subscriptions/{test_google_recovery,test_google_health}.py backend/tests/test_node_status_scheduler.py 73 passed，退出 0。
+
+- 01:31–01:34。独立复核操作终态、事务顺序、每日轮换与幂等策略。先改 backend/tests/subscriptions/test_google_recovery.py，bash 临时目录/run backend/tests/subscriptions/test_google_recovery.py -k 'immediate or scheduler_to_worker' 在旧实现 4 failed、32 deselected，退出 1。backend/apps/nodes/lifecycle.py 在刷新与停机完成时注册回调，backend/apps/nodes/google_recovery.py 复用原有状态同步设置锁、目标与故障轮次、资格和幂等操作队列。第三轮明确失败并撤下成功后立即提交停机，确认停机后立即提交开机，按分钟兜底。相同测试复跑 4 passed、32 deselected，退出 0。独立代码复核无阻断，保留另一台已有故障操作时的串行约束。uvx --offline ruff check 初跑 E501 退出 1，分行新增断言和 lifecycle.py 既有超长行后复跑 0。
+- 01:34–01:37。新增事务回滚、迟到回调、撤下失败测试，docs/subscriptions.md 说明即时提交、每日独立和兜底。bash 临时目录/run backend/tests/subscriptions/{test_google_health,test_google_recovery,test_periodic_health}.py backend/tests/{test_node_automation,test_node_status_scheduler,test_google_readback_retry,test_node_lifecycle}.py 208 passed 退出 0。bash 临时目录/run backend/tests/test_boundary.py backend/tests/test_logging.py backend/tests/test_protocol_capabilities.py backend/tests/subscriptions/test_formats.py tests/deploy/test_runner_workflows.py 24 passed 退出 0。uv lock --check --offline、uv lock --project backend --check --offline、bash scripts/check-boundary.sh、python3 scripts/validate-acceptance.py、git diff --check、git diff | gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml 均 0。未修改依赖、来源、许可、数据库结构、版本或工作流。未执行 PostgreSQL 多进程并发、实际云停启或生产部署。客户端超时不参与后台计数，不能从截图推断本次实际失败轮数。
+
+- 2026-12-15T01:37:44+08:00 最终核验。git diff --exit-code 对照三份锁文件、原文档字节保护、临时 SQLite 测试目录清理、git status --short --branch、git diff --cached --quiet、git diff --check 和 gitleaks stdin --redact=100 均 0。三份既有记录差异完整，docs/version-record.md 本次未动。本地未提交，未发布。
+
+## 2026-12-15T17:04:40+08:00 · v0.0.14 正式发布与生产升级
+
+- 本次用户明确要求发布新版本并升级线上。以 d11a6d7 为基准，仅交付本轮 IPv4 第三轮确认后直接提交停启的功能、测试、说明和版本元数据，保持与每日轮换独立。使用既有候选远端分支与 PR 保护，正式版发布后按已登记主机流程核验备份、锁、队列、容器、探测和订阅。只读核对历史新加坡探测，不主动停启、改配额、修改开关、发起额外云操作。回退时先核清在途动作，沿用旧镜像和配置，保持数据库、安全事件与云操作历史。风险包括中途执行、重复排队、版本不一致、旧入口或短时中断。
+- 17:03–17:04。pwd、date、git status/log/worktree/diff/ls-remote、gh api、工具和工作树、项目约定与技能、台账、升级脚本、版本、磁盘、临时目录创建与两工作树记录备份均退出 0。生产严格 SSH 只读主机及应用 0.0.13，10 容器运行、6 项健康、定时器开启，镜像和 runner 摘要与历史一致，剩余 38 GiB。docker inspect 本机旧版标签缺失退出 1，确认旧版生产镜像可作为未改动依赖的校验来源。保留工作区全部历史差异，不切分支、不重置。
+
+- 17:05–17:07。升级 0.0.14 版本字段并同步变更记录。两个 uv lock --check --offline、源码边界、验收矩阵、安装及打包脚本 bash -n、Ruff、git diff --check、uv sync --offline --frozen --group test、新建内存 SQLite 离线回归 232 passed（含 24 项源码检查）均退出 0。独立复核旧依赖、权限、迁移和镜像兼容性，git、rg、Python 退出 0，敏感文件名无匹配 grep 1。已验证无后端文件删除、无迁移、依赖、工作流、来源或许可变化。
+- 生产只读基线与历史回读 0，三地六个入口通过，两个订阅修订 9 和 18 均完整。12 月 15 日 01:25:41 前后各一小时，新加坡同一 IPv4 后台 21/21 轮通过，失败计数 0，未触发停机。客户端路径不能由后台检查代替。生产已启用每 5 分钟同步与每日 04:00 轮换。旧版升级工具与只读宿主校验 0。全量回传旧版镜像过慢，核实本次传输进程后主动终止下载，SSH 255。改在生产主机复用上述相同摘要的旧镜像层，在独立构建环境仅覆盖受控源码或静态产物，验证后才切换。
