@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -463,6 +464,17 @@ class NodeLifecycle:
                 ]
                 addresses = [*previous_dynamic_ipv4, *addresses]
             addresses_changed = locked.addresses != addresses
+            from .google_health import (
+                managed_credentials,
+                retain_verified_addresses,
+                verified_addresses,
+            )
+
+            gate_changed_addresses = (
+                addresses_changed and settings.XRAY_GOOGLE_CHECK_ENABLED
+                and (bool(locked.google_probe_state) or managed_credentials(locked).exists())
+            )
+            previous = verified_addresses(locked) if gate_changed_addresses else set()
             stopped = str(instance.state).casefold() == "stopped"
             was_stopped = locked.raw_cloud_state.casefold() == "stopped"
             pending_health = verify_new_address and addresses_changed
@@ -475,12 +487,15 @@ class NodeLifecycle:
                 # 旧地址的健康证据不能用于发布尚未验证的新地址。
                 locked.health_state = "UNKNOWN"
             locked.addresses = addresses
+            if gate_changed_addresses:
+                retain_verified_addresses(locked, previous)
             locked.raw_cloud_state = instance.raw_state
             locked.observed_at = instance.observed_at
             locked.observation_error = ""
             locked.save(
                 update_fields=[
                     "addresses",
+                    "google_probe_state",
                     "raw_cloud_state",
                     "health_state",
                     "observed_at",
@@ -498,7 +513,7 @@ class NodeLifecycle:
         ):
             from apps.subscriptions.publishing import Publisher
 
-            if stopped or pending_health:
+            if stopped or pending_health or gate_changed_addresses:
                 publication = Publisher.refresh_node_address(locked.pk, allow_empty=True)
             else:
                 publication = Publisher.refresh_node_address(locked.pk)
@@ -855,6 +870,13 @@ class NodeLifecycle:
             result={"cloud_status": "PRESENT", **result},
             error_code=error,
         )
+        if (
+            health.get("health_probe_status") in {"CONFIRMED", "FAILED"}
+            or health.get("management_unavailable") is True
+        ):
+            from .bt_health import queue_bt_checks
+
+            queue_bt_checks(node, operation_id)
 
     @staticmethod
     def _firewall_safe(snapshot) -> bool:
@@ -1275,6 +1297,12 @@ class NodeLifecycle:
                 self._finish(claim, status="FAILED", error_code=error_code)
                 return None
             if kind == "stop" and not operation.steps.filter(name="cloud.stop").exists():
+                if restart_kind == "google_recovery" and automation.get("trigger") == "bt":
+                    from .bt_recovery import firewall_ready
+
+                    if not firewall_ready(node):
+                        self._finish(claim, status="FAILED", error_code="BT_FIREWALL_UNCONFIRMED")
+                        return None
                 self._record_step(
                     operation,
                     name="cloud.stop.automation_preflight",
@@ -1654,8 +1682,12 @@ class NodeLifecycle:
         }
         google_result = {}
         if requires_health_check:
-            if google_recovery_start and state_matches:
-                from .periodic_health import check_service
+            from .periodic_health import check_service, has_managed_service
+
+            if state_matches and (
+                google_recovery_start
+                or (settings.XRAY_GOOGLE_CHECK_ENABLED and has_managed_service(node))
+            ):
 
                 # 复用节点内部和外部检查。开机后的第一次 IPv4 成功之前不允许发布。
                 checked = check_service(

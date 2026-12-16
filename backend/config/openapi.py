@@ -494,6 +494,30 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     },
                 ],
             },
+            "BtSiteCheck": {
+                "type": "object",
+                "required": ["node_id", "status", "latency_ms"],
+                "properties": {
+                    "node_id": {"type": "integer"},
+                    "status": {"type": "string", "enum": ["PASSED", "FAILED", "UNAVAILABLE"]},
+                    "latency_ms": {"type": "integer", "minimum": 0, "nullable": True},
+                },
+            },
+            "BtAddressCheck": {
+                "type": "object",
+                "required": ["address", "family", "port", "checked_at", "status", "sites"],
+                "properties": {
+                    "address": {"type": "string"},
+                    "family": {"type": "integer", "enum": [4, 6]},
+                    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+                    "checked_at": {"type": "string", "format": "date-time"},
+                    "status": {
+                        "type": "string",
+                        "enum": ["PENDING", "PASSED", "PARTIAL", "FAILED", "UNAVAILABLE"],
+                    },
+                    "sites": {"type": "array", "items": _ref("BtSiteCheck")},
+                },
+            },
             "GoogleAddressCheck": {
                 "type": "object",
                 "required": [
@@ -538,6 +562,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "external_id": {"type": "string"},
                     "addresses": {"type": "array", "items": {"type": "object"}},
                     "google_checks": {"type": "array", "items": _ref("GoogleAddressCheck")},
+                    "bt_checks": {"type": "array", "items": _ref("BtAddressCheck")},
                     "traffic_upload_bytes": {"type": "integer", "minimum": 0},
                     "traffic_download_bytes": {"type": "integer", "minimum": 0},
                     "traffic_total_bytes": {"type": "integer", "minimum": 0},

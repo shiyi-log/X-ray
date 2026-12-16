@@ -3,10 +3,13 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 
 from django.conf import settings
 from django.db import transaction
 from django.utils.module_loading import import_string
+
+from common.errors import DomainError
 
 from .execution_types import ProbeResult
 from .models import ManagedNode, NodeConfigRevision
@@ -51,12 +54,48 @@ def run_node_health_probe(node, health_probe=None):
             field: value if isinstance(value, bool) else None
             for field, value in values.items()
         }
+    except DomainError as exc:
+        if exc.code == "SSH_UNAVAILABLE":
+            # 只有明确的管理通道不可用才视为未验证，主机身份与授权失败仍按失败处理。
+            return (
+                "UNAVAILABLE", "UNKNOWN", {**empty, "management_unavailable": True},
+                candidate.applied_generation,
+            )
+        return "FAILED", "UNHEALTHY", empty, candidate.applied_generation
     except Exception:
         return "FAILED", "UNHEALTHY", empty, candidate.applied_generation
 
     if all(value is True for value in evidence.values()):
         return "CONFIRMED", "HEALTHY", evidence, candidate.applied_generation
     return "FAILED", "UNHEALTHY", evidence, candidate.applied_generation
+
+
+def run_post_apply_health_probe(node, health_probe=None):
+    """重启后端口可能尚未就绪，只短暂复验该代服务，不再下发配置。"""
+    def probe():
+        if health_probe is None:
+            return run_node_health_probe(node)
+        return run_node_health_probe(node, health_probe)
+
+    deadline = time.monotonic() + 5
+    result = probe()
+    for delay in (0.5, 1.0):
+        status, _, evidence, generation = result
+        if (
+            status != "FAILED" or evidence.get("accepted") is not False
+            or generation != node.applied_generation or time.monotonic() + delay >= deadline
+        ):
+            break
+        time.sleep(delay)
+        if time.monotonic() >= deadline or not ManagedNode.objects.filter(
+            pk=node.pk, external_id=node.external_id, cloud_account_id=node.cloud_account_id,
+            cloud_credential_version_id=node.cloud_credential_version_id,
+            region=node.region, security_state="OPEN", desired_state="PRESENT",
+            desired_generation=generation, applied_generation=generation,
+        ).exists():
+            break
+        result = probe()
+    return result
 
 
 def record_node_health_probe(

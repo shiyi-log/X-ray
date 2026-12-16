@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
-from apps.nodes.google_health import google_checks
+from apps.nodes.google_health import google_checks, public_probe_targets, verified_addresses
 from common.crypto import configured_subscription_store
 from common.errors import DomainError
 
@@ -35,6 +35,15 @@ def publishable_addresses(node) -> list[tuple[int, str]]:
         row["family"] == 4 and row["withdrawn"] for row in checks
     ):
         return []
+    if node.google_probe_state:
+        verified = verified_addresses(node)
+        targets = public_probe_targets(node)
+        # 新 IPv4 未通过时整台暂缓；仅新增 IPv6 时原 IPv4 仍可使用。
+        if not any(family == 4 for family in targets.values()) or any(
+            family == 4 and host not in verified for host, family in targets.items()
+        ):
+            return []
+        return [(family, host) for host, family in targets.items() if host in verified]
     addresses = node.addresses if isinstance(node.addresses, list) else []
     usable = []
     seen_hosts = {row["address"] for row in checks if row["withdrawn"]}

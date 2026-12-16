@@ -303,6 +303,37 @@ def _ensure_protocol_and_generation(
         ) from None
 
 
+def _verify_initial_addresses(node, claim) -> bool:
+    """在首次发布前逐地址核验，无法确认的入口由状态同步继续检查。"""
+    from apps.subscriptions.publishing import publishable_addresses
+
+    from .google_health import managed_credentials, measure_google, record_google
+
+    sample = measure_google(node)
+    with transaction.atomic():
+        Operation.objects.select_for_update().get(pk=claim.operation_id)
+        operation = assert_current(claim)
+        current = ManagedNode.objects.select_for_update().get(pk=node.pk)
+        if (
+            operation.status != "RUNNING" or current.external_id != node.external_id
+            or current.cloud_account_id != node.cloud_account_id
+            or current.cloud_credential_version_id != node.cloud_credential_version_id
+            or current.region != node.region or current.observed_at != node.observed_at
+            or current.addresses != node.addresses
+            or current.desired_generation != current.applied_generation
+            or current.applied_generation != node.applied_generation
+            or current.desired_state != "PRESENT" or current.security_state != "OPEN"
+            or current.raw_cloud_state.casefold() != "running" or current.observation_error
+            or sample is None
+            or not managed_credentials(current).filter(pk=sample.credential_id).exists()
+        ):
+            raise DomainError(
+                "BOOTSTRAP_TARGET_CHANGED", "核验入口期间节点或配置发生变化", status_code=409
+            )
+        record_google(current, claim.operation_id, sample, service_passed=True, initial=True)
+        return bool(publishable_addresses(current))
+
+
 class NodeBootstrapService:
     """Install a pinned runtime, verify ingress, then publish only a healthy node."""
 
@@ -531,10 +562,14 @@ class NodeBootstrapService:
                 )
             )
             node.refresh_from_db()
-            from .probes import record_node_health_probe, run_node_health_probe
+            from .probes import record_node_health_probe, run_post_apply_health_probe
 
             probe_status, health_state, probe_evidence, health_generation = lease.call(
-                lambda: run_node_health_probe(node, runtime.health_probe)
+                lambda: run_post_apply_health_probe(node, runtime.health_probe)
+            )
+            pending_addresses = (
+                probe_status == "CONFIRMED" and settings.XRAY_GOOGLE_CHECK_ENABLED
+                and not lease.call(lambda: _verify_initial_addresses(node, claim))
             )
             health_error = lease.call(
                 lambda: record_node_health_probe(
@@ -562,13 +597,22 @@ class NodeBootstrapService:
 
             from apps.subscriptions.publishing import Publisher
 
-            publication = lease.call(
-                lambda: Publisher.publish_for_node(
-                    node.pk,
-                    allow_bootstrapping=True,
-                    require_all=True,
+            if pending_addresses:
+                # 安装已完成，保留周期同步资格；下次成功再恢复发布。
+                lease.call(
+                    lambda: ManagedNode.objects.filter(pk=node.pk).update(health_state="UNKNOWN")
                 )
-            )
+                publication = lease.call(
+                    lambda: Publisher.refresh_node_address(node.pk, allow_empty=True)
+                )
+            else:
+                publication = lease.call(
+                    lambda: Publisher.publish_for_node(
+                        node.pk,
+                        allow_bootstrapping=True,
+                        require_all=True,
+                    )
+                )
             _step(
                 operation,
                 name="bootstrap.publish",
@@ -576,6 +620,7 @@ class NodeBootstrapService:
                 evidence={
                     "published": publication["published"],
                     "failed": publication["failed"],
+                    "pending_addresses": pending_addresses,
                 },
                 claim=claim,
             )

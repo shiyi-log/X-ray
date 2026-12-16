@@ -93,6 +93,7 @@ class NodeStatusSyncSetting(models.Model):
     singleton_key = models.PositiveSmallIntegerField(default=1, unique=True, editable=False)
     enabled = models.BooleanField(default=False)
     interval_minutes = models.PositiveSmallIntegerField(default=60)
+    bt_budget = models.JSONField(default=dict, db_default={}, blank=True)
     last_scheduled_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 

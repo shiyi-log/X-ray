@@ -74,12 +74,15 @@ def _trigger(node, sync, *, queued=False):
     return None
 
 
-def _submit(node, admin, cycle, phase, stop=None):
+def _submit(node, admin, cycle, phase, stop=None, *, trigger=None):
     automation = {
         "kind": "google_recovery", "phase": phase, "cycle_id": cycle, "policy_version": 1,
     }
     if stop is not None:
         automation["stop_operation_id"] = str(stop.pk)
+        trigger = stop.params["automation"].get("trigger")
+    if trigger:
+        automation["trigger"] = trigger
     return OperationService.submit(
         kind=f"node.{phase}", target_id=node.pk, admin=admin,
         key=uuid5(NAMESPACE_URL, f"xray-google-recovery:{node.pk}:{cycle}:{phase}"),
@@ -104,6 +107,15 @@ def queue_recovery_after_commit(operation):
             )
         ):
             return
+    elif (
+        operation.kind == "node.stop" and operation.status == "FAILED"
+        and (operation.params.get("automation") or {}).get("trigger") == "bt"
+        and not operation.steps.filter(name="cloud.stop").exists()
+    ):
+        from .bt_recovery import restore_after_rejected_stop
+
+        restore_after_rejected_stop(operation)
+        return
     elif not (
         operation.kind == "node.stop" and operation.status == "SUCCEEDED"
         and (operation.params.get("automation") or {}).get("kind") == "google_recovery"
@@ -202,6 +214,17 @@ def advance_google_recovery(sync, *, completed=None):
         node.save(update_fields=["google_probe_state"])
         return
 
+    # 同轮有多台失败时，上一台换址结束后只接续仍在有效期内的宝塔任务。
+    if completed is None:
+        from .bt_recovery import confirmed_failure, enabled, queue_after_commit
+
+        if enabled():
+            for node in nodes.filter(bt_probe_state__candidate=True):
+                cycle = node.bt_probe_state.get("operation_id")
+                if confirmed_failure(node, sync, cycle) and not _active(node).exists():
+                    queue_after_commit(node.pk, cycle)
+                    return
+
 
 def _require(condition):
     if not condition:
@@ -225,6 +248,7 @@ def validate_google_recovery(operation, node, automation, *, write_resource_id=N
         and operation.kind == f"node.{phase}" and operation.target_id == node.pk
         and settings.XRAY_GOOGLE_CHECK_ENABLED
         and restart and restart["cycle_id"] == automation.get("cycle_id")
+        and restart.get("trigger") == automation.get("trigger")
         and state["external_id"] == node.external_id
         and state["generation"] == node.applied_generation == node.desired_generation
         and operation.params.get("region") == node.region
@@ -254,10 +278,18 @@ def validate_google_recovery(operation, node, automation, *, write_resource_id=N
         if not writing and writes.exists():
             _require(confirmed_stop_pending(node, operation))
             return previous
-        _require(
-            probes.configured_health_probe() is not None
-            and _trigger(node, sync, queued=True) == restart["cycle_id"]
-        )
+        _require(probes.configured_health_probe() is not None)
+        if restart.get("trigger") == "bt":
+            from .bt_recovery import confirmed_failure
+            from .periodic_health import can_probe
+
+            _require(
+                node.health_state == "UNHEALTHY"
+                and confirmed_failure(node, sync, restart["cycle_id"], queued=True)
+                and can_probe(node, operation_id=operation.pk)
+            )
+        else:
+            _require(_trigger(node, sync, queued=True) == restart["cycle_id"])
         return previous
     _require(automation.get("stop_operation_id") == restart["stop_id"])
     stop = Operation.objects.filter(

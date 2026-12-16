@@ -1,0 +1,298 @@
+"""宝塔多测点失败后的安全换址流程，只使用替身。"""
+
+from datetime import timedelta
+from unittest.mock import Mock
+
+import pytest
+from django.utils import timezone
+
+from apps.identity.models import NodeStatusSyncSetting
+from apps.nodes import bt_client, tasks
+from apps.nodes.models import ManagedNode
+from apps.operations.models import Operation
+from apps.subscriptions.publishing import Publisher
+
+from . import test_bt_health as bt
+from . import test_google_recovery as google
+
+pytestmark = pytest.mark.django_db
+pool, dual, queue, run = bt.pool, bt.dual, bt.queue, bt.run
+OLD, NEW, V6 = google.OLD, google.NEW, google.V6
+SITES = [7, 8, 9]
+
+
+@pytest.fixture
+def enabled(queue, settings, monkeypatch):
+    settings.XRAY_BT_RECOVERY_ENABLED = True
+    settings.XRAY_BT_NODE_IDS = list(map(str, SITES))
+    NodeStatusSyncSetting.objects.update(last_scheduled_at=timezone.now())
+    monkeypatch.setattr("apps.nodes.probes.configured_health_probe", lambda: lambda _: bt.health.OK)
+    firewall = Mock(return_value=True)
+    monkeypatch.setattr("apps.nodes.bt_firewall.bt_firewall_ready", firewall)
+    return firewall
+
+
+@pytest.fixture
+def measure(enabled, run, queue, monkeypatch):
+    def sample(*, slots=SITES, failed=True, family=4, missing=False):
+        queue.reset_mock()
+        op = run()
+        rows = [
+            {"node_id": n, "status": "failed" if failed else "success",
+             "open": not failed}
+            for n in slots
+        ]
+        monkeypatch.setattr(bt_client, "create_task", Mock(return_value=("mock", slots)))
+        monkeypatch.setattr(bt_client, "poll_task", Mock(return_value=(
+            True, rows[:-1] if missing else rows,
+        )))
+        run(tasks.run_bt_probe, *queue.call_args_list[0 if family == 4 else 1].kwargs["args"])
+        run(tasks.run_bt_probe, *queue.call_args.kwargs["args"])
+        return op
+
+    return sample
+
+
+def test_bt_only_failure_immediately_replaces_once_and_waits_for_bt_success(
+    pool, dual, measure, enabled, run,
+):
+    node, _, sub = pool
+    lifecycle, provider, answers, _ = dual
+    trigger = measure()
+    stop = Operation.objects.get(kind="node.stop")
+    assert stop.params["automation"]["trigger"] == "bt"
+    assert stop.params["automation"]["cycle_id"] == str(trigger.pk)
+    assert enabled.call_count == 1
+    assert not {OLD, V6}.intersection(google.checks.published(sub))
+    run(lambda: lifecycle.dispatch("stop", node.pk, operation_id=stop.pk))
+    assert enabled.call_count == 2
+    start = Operation.objects.get(kind="node.start")
+    assert start.params["automation"]["trigger"] == "bt"
+    provider.addresses_after_lifecycle_write = google._addresses(node)
+    answers[NEW] = ("PASSED", 6)
+    run(lambda: lifecycle.dispatch("start", node.pk, operation_id=start.pk))
+    start.refresh_from_db()
+    assert start.status == "SUCCEEDED"
+    assert NEW in google.checks.published(sub) and OLD not in google.checks.published(sub)
+    for _ in range(2):
+        measure()
+    assert Operation.objects.filter(kind="node.stop").count() == 1
+    assert provider.action_calls == ["stop", "start"]
+    measure(failed=False)
+    measure()
+    assert Operation.objects.filter(kind="node.stop").count() == 2
+
+
+@pytest.mark.parametrize("block", [
+    "disabled", "single", "missing", "excluded", "firewall", "firewall_error", "ipv6",
+    "changed", "expired", "withdrawal", "success",
+])
+def test_failed_or_uncertain_evidence_cannot_stop(
+    pool, dual, measure, enabled, block, settings, monkeypatch,
+):
+    node, _, sub = pool
+    if block == "disabled":
+        settings.XRAY_BT_RECOVERY_ENABLED = False
+    if block == "single":
+        settings.XRAY_BT_NODE_IDS = ["7"]
+    if block == "firewall":
+        enabled.return_value = False
+    if block == "firewall_error":
+        enabled.side_effect = RuntimeError("mock")
+    if block == "changed":
+        def change(_):
+            ManagedNode.objects.filter(pk=node.pk).update(addresses=[])
+            return True
+        enabled.side_effect = change
+    if block == "expired":
+        def expire(_):
+            now = timezone.now()
+            monkeypatch.setattr(timezone, "now", lambda: now + timedelta(minutes=5))
+            return True
+        enabled.side_effect = expire
+    if block == "withdrawal":
+        monkeypatch.setattr(Publisher, "refresh_node_address", Mock(return_value={"failed": 1}))
+    measure(
+        slots=[7] if block == "single" else SITES[:2] if block == "excluded" else SITES,
+        missing=block == "missing", failed=block != "success", family=6 if block == "ipv6" else 4,
+    )
+    assert not Operation.objects.filter(kind="node.stop").exists()
+    assert OLD in google.checks.published(sub)
+    assert not dual[1].action_calls
+
+
+@pytest.mark.parametrize("block", ["disabled", "firewall", "expired", "sites", "changed"])
+def test_bt_stop_rechecks_target_before_cloud_write(
+    pool, dual, measure, enabled, block, settings, monkeypatch,
+):
+    node, _, _ = pool
+    measure()
+    stop = Operation.objects.get(kind="node.stop")
+    if block == "disabled":
+        settings.XRAY_BT_RECOVERY_ENABLED = False
+    if block == "firewall":
+        enabled.return_value = False
+    if block == "expired":
+        now = timezone.now()
+        monkeypatch.setattr(timezone, "now", lambda: now + timedelta(minutes=5))
+    if block == "sites":
+        settings.XRAY_BT_NODE_IDS = ["7", "8"]
+    if block == "changed":
+        ManagedNode.objects.filter(pk=node.pk).update(addresses=[])
+    dual[0].dispatch("stop", node.pk, operation_id=stop.pk)
+    stop.refresh_from_db()
+    assert stop.status == "FAILED" and not dual[1].action_calls
+
+
+def test_firewall_drift_before_first_write_restores_unchanged_healthy_entrance(
+    pool, dual, measure, enabled, run,
+):
+    node, _, sub = pool
+    measure()
+    stop = Operation.objects.get(kind="node.stop")
+    assert OLD not in google.checks.published(sub)
+    enabled.return_value = False
+    run(lambda: dual[0].dispatch("stop", node.pk, operation_id=stop.pk))
+    node.refresh_from_db()
+    assert node.health_state == "HEALTHY" and "restart" not in node.google_probe_state
+    assert OLD in google.checks.published(sub)
+    assert not dual[1].action_calls
+
+
+def test_other_recovery_not_interrupted_and_scheduler_resumes_once(
+    pool, measure, run, enabled, admin,
+):
+    from uuid import uuid4
+
+    from apps.operations.services import OperationService
+
+    other = pool[1]
+    busy = OperationService.submit(
+        kind="node.stop", target_id=other.pk, admin=admin, key=uuid4(), preview_id=None,
+        cloud_credential_version=other.cloud_credential_version,
+        params={"automation": {"kind": "google_recovery", "phase": "stop"}},
+    )
+    measure()
+    assert Operation.objects.filter(kind="node.stop").count() == 1
+    enabled.assert_not_called()
+    Operation.objects.filter(pk=busy.pk).update(status="CANCELLED")
+    run(tasks.schedule_node_status_refreshes)
+    run(tasks.schedule_node_status_refreshes)
+    assert Operation.objects.filter(kind="node.stop").count() == 2
+    assert Operation.objects.filter(kind="node.stop", target_id=pool[0].pk).count() == 1
+
+
+def test_disabled_after_stop_still_starts_same_node(pool, dual, measure, run, settings):
+    node = pool[0]
+    measure()
+    stop = Operation.objects.get(kind="node.stop")
+    dual[0].dispatch("stop", node.pk, operation_id=stop.pk)
+    settings.XRAY_BT_CHECK_ENABLED = False
+    settings.XRAY_BT_RECOVERY_ENABLED = False
+    NodeStatusSyncSetting.objects.update(enabled=False)
+    run(tasks.schedule_node_status_refreshes)
+    start = Operation.objects.get(kind="node.start")
+    dual[1].addresses_after_lifecycle_write = google._addresses(node)
+    dual[2][NEW] = ("PASSED", 9)
+    dual[0].dispatch("start", node.pk, operation_id=start.pk)
+    start.refresh_from_db()
+    assert start.status == "SUCCEEDED" and dual[1].action_calls == ["stop", "start"]
+
+
+@pytest.fixture
+def shanxi(settings, enabled, monkeypatch):
+    from datetime import UTC, datetime
+
+    settings.XRAY_BT_SINGLE_SITE_ENABLED = True
+    settings.XRAY_BT_NODE_IDS = ["11", "12"]
+    clock = [datetime(2027, 1, 1, 16, 0, tzinfo=UTC)]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    NodeStatusSyncSetting.objects.update(last_scheduled_at=clock[0])
+    return clock
+
+
+def test_single_site_failure_stops_after_first_confirmed_round(measure, shanxi, enabled):
+    measure(slots=[11])
+    assert enabled.call_count == 1
+    assert Operation.objects.get(kind="node.stop").params["automation"]["trigger"] == "bt"
+
+
+def test_single_site_mismatch_cannot_trigger(measure, shanxi, enabled):
+    measure(slots=[12])
+    enabled.assert_not_called()
+    assert not Operation.objects.filter(kind="node.stop").exists()
+
+
+def test_single_site_windows_preserve_results_and_switch_sites(
+    pool, dual, queue, run, measure, shanxi, monkeypatch,
+):
+    from dataclasses import replace
+
+    node = pool[0]
+    measure(slots=[11], failed=False)
+    first = bt.checks(node)[OLD]
+    assert first["sites"][0]["node_id"] == 11
+    queue.reset_mock()
+    provider = dual[1]
+    for elapsed in [5, 5, 5]:
+        shanxi[0] += timedelta(minutes=elapsed)
+        provider.instances[node.external_id] = replace(
+            provider.instances[node.external_id], observed_at=shanxi[0],
+        )
+        run()
+        assert bt.checks(node)[OLD] == first
+    queue.assert_not_called()
+    shanxi[0] += timedelta(minutes=3)
+    measure(slots=[12], failed=False)
+    assert bt.checks(node)[OLD]["sites"][0]["node_id"] == 12
+    shanxi[0] += timedelta(minutes=18)
+    measure(slots=[11], failed=False)
+    assert bt.checks(node)[OLD]["sites"][0]["node_id"] == 11
+
+
+def test_single_site_cross_window_busy_does_not_submit_twice(shanxi, queue, run):
+    shanxi[0] += timedelta(minutes=17)
+    run()
+    assert queue.call_count == 2
+    shanxi[0] += timedelta(minutes=1)
+    run()
+    assert queue.call_count == 2
+    shanxi[0] += timedelta(minutes=4)
+    run()
+    assert queue.call_count == 4
+
+
+def test_budget_denied_before_creating_task(pool, queue, run, shanxi, monkeypatch):
+    reserve = Mock(return_value=False)
+    create = Mock()
+    monkeypatch.setattr("apps.nodes.bt_budget.reserve_bt_credit", reserve)
+    monkeypatch.setattr(bt_client, "create_task", create)
+    run()
+    args = queue.call_args_list[0].kwargs["args"]
+    run(tasks.run_bt_probe, *args)
+    run(tasks.run_bt_probe, *args)
+    reserve.assert_called_once_with(1)
+    create.assert_not_called()
+    assert bt.checks(pool[0])[OLD]["status"] == "UNAVAILABLE"
+    assert not Operation.objects.filter(kind="node.stop").exists()
+
+
+def test_single_site_beijing_full_day_and_next_midnight(shanxi):
+    from apps.nodes.bt_health import _site_ids, _window
+
+    now = shanxi[0]
+    slots = [_window(now + timedelta(minutes=n)) for n in range(0, 1440, 5)]
+    ordered = list(dict.fromkeys(slots))
+    assert len(ordered) == 80
+    assert [_site_ids(window)[0] for window in ordered] == [11, 12] * 40
+    assert _site_ids(_window(now - timedelta(microseconds=1))) == [12]
+    assert _site_ids(_window(now + timedelta(days=1))) == [11]
+
+
+def test_single_site_deducts_once_for_creation_never_for_polling(
+    shanxi, measure, queue, run,
+):
+    measure(slots=[11], failed=False)
+    run(tasks.run_bt_probe, *queue.call_args.kwargs["args"])
+    sync = NodeStatusSyncSetting.objects.get(singleton_key=1)
+    assert sync.bt_budget == {"day": "2027-01-02", "used": 1}

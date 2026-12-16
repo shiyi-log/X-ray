@@ -175,6 +175,81 @@ describe('server management', () => {
     } finally { wrapper.unmount(); }
   });
 
+  it('列表和详情按地址匹配宝塔 TCP 拨测，区分部分可达、不可达与未验证', async () => {
+    const ipv4Check = {
+      address: '203.0.113.10', family: 4, port: 8388, checked_at: '2026-12-16T16:06:00Z',
+      status: 'PARTIAL', sites: [
+        { node_id: 7, status: 'PASSED', latency_ms: 0 },
+        { node_id: 8, status: 'FAILED', latency_ms: null },
+        { node_id: -5, status: 'UNAVAILABLE', latency_ms: null },
+      ],
+    } as const;
+    const current = {
+      ...checkedNode,
+      bt_checks: [
+        { ...ipv4Check, family: 6, port: 9999 },
+        { ...ipv4Check, address: '203.0.113.11', port: 9998 },
+        { ...ipv4Check, address: '2001:db8::10', family: 6, status: 'UNAVAILABLE', sites: [] },
+        ipv4Check,
+      ],
+    } as const satisfies ManagedNode;
+    mockNodes([current]);
+    vi.spyOn(resourcesApi, 'nodeDetail').mockResolvedValue(current);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      const ipv4 = wrapper.get('[aria-label="IPv4 203.0.113.10"]');
+      const ipv6 = wrapper.get('[aria-label="IPv6 2001:db8::10"]');
+      expect(ipv4.text()).toContain('Google 通过');
+      expect(ipv4.text()).toContain('宝塔 部分可达');
+      expect(ipv4.text()).toContain('TCP 8388');
+      expect(ipv4.text()).toContain('1/3 个测点可达');
+      expect(ipv4.text()).toContain('2026-12-17 00:06');
+      await ipv4.get('summary').trigger('click');
+      expect(ipv4.text()).toMatch(/测点 7\s*可达\s*0 ms/);
+      expect(ipv4.text()).toMatch(/测点 8\s*不可达/);
+      expect(ipv4.text()).toMatch(/测点 -5\s*未验证/);
+      expect(ipv6.text()).toContain('宝塔 未验证');
+      expect(ipv6.text()).not.toMatch(/不可达|0\/0|部分可达/);
+      expect(wrapper.text()).not.toMatch(/TCP 999[89]|连续失败|已从订阅撤下/);
+      await wrapper.findAll('button').find((button) => button.text().includes('详情'))!.trigger('click');
+      await flushPromises();
+      expect(detailText()).toContain('宝塔 部分可达');
+      expect(detailText()).toContain('每轮使用一个测点');
+      expect(detailText()).toContain('启用自动换址后');
+      expect(detailText()).toContain('IPv4 明确不可达');
+      expect(detailText()).toContain('立即停机再开机');
+      expect(detailText()).toContain('同一次故障只尝试一次');
+      expect(detailText()).toContain('IPv6 不可达或结果未验证时，不触发换址');
+    } finally { wrapper.unmount(); }
+  });
+
+  it.each([
+    ['PENDING', '拨测中', 0, ''],
+    ['PASSED', '可达', 11, '山西移动'],
+    ['FAILED', '不可达', 12, '山西联通'],
+  ] as const)('展示宝塔拨测 %s 和本轮测点，不推断 Google 故障或撤下状态', async (status, label, id, carrier) => {
+    mockNodes([{
+      ...checkedNode,
+      bt_checks: [{
+        address: '203.0.113.10', family: 4, port: 8388, checked_at: '2026-12-16T12:06:00Z',
+        status, sites: status === 'PENDING' ? [] : [{ node_id: id, status, latency_ms: null }],
+      }],
+    }]);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      const ipv4 = wrapper.get('[aria-label="IPv4 203.0.113.10"]');
+      expect(ipv4.text()).toContain(`宝塔 ${label}`);
+      const summary = ipv4.get('summary').text();
+      if (carrier) expect(summary).toContain(`${carrier}（测点 ${id}）`);
+      else expect(summary).not.toMatch(/山西移动|山西联通/);
+      expect(ipv4.text()).toContain('Google 通过');
+      expect(ipv4.text()).not.toMatch(/0\/0|连续失败|已从订阅撤下/);
+      expect(wrapper.get('[aria-label="IPv6 2001:db8::10"]').text()).not.toContain('宝塔');
+    } finally { wrapper.unmount(); }
+  });
+
   it('只有服务端确认撤下才标记撤下，未验证仍保留撤下状态', async () => {
     mockNodes([{
       ...node,

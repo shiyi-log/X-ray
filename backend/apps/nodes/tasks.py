@@ -17,6 +17,14 @@ from common.errors import DomainError
 from .creation_templates import resolve_creation_template
 
 
+@shared_task(ignore_result=True, soft_time_limit=12, time_limit=15)
+def run_bt_probe(node_id, operation_id, slot, step):
+    """每次只提交或查询一次，等待期间释放工作进程。"""
+    from .bt_health import advance_bt_probe
+
+    advance_bt_probe(node_id, operation_id, slot, step)
+
+
 @shared_task
 def schedule_node_status_refreshes():
     """定期核对云状态和节点服务，探测及云端读回由工作进程执行。"""

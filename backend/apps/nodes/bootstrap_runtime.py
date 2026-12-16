@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from common.errors import DomainError
+from providers.aws_lightsail import ping_rule
 from providers.base import FirewallRule, ResourceRef
 from providers.registry import build_write_provider
 
@@ -141,6 +142,18 @@ print(json.dumps({
 """
 
 
+def _valid_ports(rule: FirewallRule) -> bool:
+    ports = (rule.port_from, rule.port_to)
+    if rule.protocol in {"icmp", "icmpv6"}:
+        # 回显类型和代码各自独立，允许原规则的 -1 通配符。
+        return rule.family == (4 if rule.protocol == "icmp" else 6) and all(
+            type(value) is int and -1 <= value <= 255 for value in ports
+        )
+    return all(
+        value is None or (type(value) is int and 0 <= value <= 65535) for value in ports
+    ) and (None in ports or rule.port_from <= rule.port_to)
+
+
 def _rule_key(rule: FirewallRule) -> tuple[str, int | None, int | None, str, str, int]:
     if not isinstance(rule, FirewallRule):
         raise DomainError(
@@ -149,21 +162,12 @@ def _rule_key(rule: FirewallRule) -> tuple[str, int | None, int | None, str, str
             status_code=409,
         )
     if (
-        rule.protocol not in {"tcp", "udp", "icmp", "all"}
+        rule.protocol not in {"tcp", "udp", "icmp", "icmpv6", "all"}
         or not isinstance(rule.source, str)
         or not rule.source
         or rule.source_kind not in {"cidr", "provider_alias"}
         or rule.family not in {4, 6}
-        or any(
-            port is not None
-            and (isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535)
-            for port in (rule.port_from, rule.port_to)
-        )
-        or (
-            rule.port_from is not None
-            and rule.port_to is not None
-            and rule.port_from > rule.port_to
-        )
+        or not _valid_ports(rule)
     ):
         raise DomainError(
             "BOOTSTRAP_FIREWALL_SNAPSHOT_INVALID",
@@ -275,6 +279,18 @@ def merge_firewall_rules(
                 for protocol, port in rules
             )
 
+    for family in address_families:
+        ping = ping_rule(family)
+        if not any(
+            rule.family == family and rule.source_kind == "cidr" and rule.source == ping.source
+            and (
+                rule.protocol == "all"
+                or (rule.protocol == ping.protocol and rule.port_from in {-1, ping.port_from}
+                    and rule.port_to in {-1, 0})
+            )
+            for rule in existing
+        ):
+            normalized.append(ping)
     by_key = {key: rule for key, rule in validated_existing}
     for rule in normalized:
         by_key[_rule_key(rule)] = rule
@@ -375,14 +391,14 @@ def download_pinned_bundle(
 
 
 def _ssh_transport(node):
+    import paramiko
+
     from apps.nodes.ssh import HostKeyService, sha256_fingerprint
     from apps.subscriptions.node_agent import aws_transport
 
     access = aws_transport(node)
     connection = None
     try:
-        import paramiko
-
         connection = paramiko.Transport((access.host, access.port))
         connection.banner_timeout = access.timeout
         connection.auth_timeout = access.timeout
@@ -399,14 +415,18 @@ def _ssh_transport(node):
                 "SSH_AUTHENTICATION_FAILED", "SSH 身份验证失败", status_code=403
             )
         return connection
-    except DomainError:
+    except Exception as exc:
         if connection is not None:
             connection.close()
-        raise
-    except Exception:
-        if connection is not None:
-            connection.close()
-        raise DomainError("SSH_UNAVAILABLE", "节点 SSH 连接不可用", status_code=503) from None
+        if isinstance(exc, DomainError):
+            raise
+        if isinstance(exc, (paramiko.AuthenticationException, paramiko.BadHostKeyException)):
+            raise DomainError(
+                "SSH_AUTHENTICATION_FAILED", "SSH 身份验证失败", status_code=403
+            ) from None
+        if isinstance(exc, (OSError, EOFError, paramiko.SSHException)):
+            raise DomainError("SSH_UNAVAILABLE", "节点 SSH 连接不可用", status_code=503) from None
+        raise DomainError("SSH_SETUP_FAILED", "节点 SSH 初始化失败", status_code=503) from None
 
 
 def _exec(
@@ -738,7 +758,14 @@ class NodeBootstrapRuntime:
                 key: result.get(key) is True
                 for key in ("accepted", "positive_control", "fresh_connection")
             }
-        except Exception:
+        except Exception as exc:
+            if (
+                isinstance(exc, (TimeoutError, EOFError, ConnectionError))
+                or isinstance(exc, DomainError) and exc.code == "BOOTSTRAP_REMOTE_TIMEOUT"
+            ):
+                raise DomainError(
+                    "SSH_UNAVAILABLE", "节点 SSH 管理通道中断", status_code=503
+                ) from None
             return {"accepted": False, "positive_control": False, "fresh_connection": False}
         finally:
             connection.close()
