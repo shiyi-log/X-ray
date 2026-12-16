@@ -122,5 +122,8 @@ def recovery_evidence(
         error = row.get("error")
         if error is not None and not (status == "FAILED" and _connection_failure(error)):
             return "UNAVAILABLE"
+        # 仅有任务失败状态无法排除测点自身异常，不能据此发起停机。
+        if status == "FAILED" and opened is not False and error is None:
+            return "UNAVAILABLE"
         states.add(status)
     return states.pop() if len(states) == 1 else "UNAVAILABLE"

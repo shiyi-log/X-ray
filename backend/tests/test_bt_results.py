@@ -157,3 +157,17 @@ def test_single_mode_rejects_other_site_selections(sites):
 def test_tcp_connection_failure_variants(code):
     rows = [_failure(site) | {"error": {"code": code}} for site in SITES]
     assert recovery_evidence(SITES, SITES, rows, IP, 8388) == "FAILED"
+
+
+@pytest.mark.parametrize("sites", [[11], SITES])
+@pytest.mark.parametrize("extra", [{}, {"open": None}, {"open": None, "error": None}])
+def test_status_alone_cannot_restart(sites, extra):
+    rows = [{"node_id": site, "status": "failed", **extra} for site in sites]
+    assert recovery_evidence(
+        sites, sites, rows, IP, 8388, single_site=len(sites) == 1,
+    ) == "UNAVAILABLE"
+    for row in rows:
+        row["open"] = False
+    assert recovery_evidence(
+        sites, sites, rows, IP, 8388, single_site=len(sites) == 1,
+    ) == "FAILED"

@@ -39,7 +39,7 @@ def measure(enabled, run, queue, monkeypatch):
         op = run()
         rows = [
             {"node_id": n, "status": "failed" if failed else "success",
-             "open": None if failed else True}
+             "open": not failed}
             for n in slots
         ]
         monkeypatch.setattr(bt_client, "create_task", Mock(return_value=("mock", slots)))
