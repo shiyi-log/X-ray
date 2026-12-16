@@ -17,7 +17,7 @@ from apps.operations.services import canonical_hash
 from . import bt_client
 from .bootstrap import BOOTSTRAP_PROTOCOL
 from .bt_results import recovery_evidence, summarize
-from .google_health import public_probe_targets
+from .google_health import google_checks, public_probe_targets
 from .models import ManagedNode
 from .periodic_health import can_probe
 
@@ -143,7 +143,7 @@ def queue_bt_checks(node: ManagedNode, operation_id):
                     if window is None or family == 4
                 ]
                 # 已尝试换址的故障跨轮次、跨新地址保留，完整验证可达后才能重新触发。
-                handled = current.bt_probe_state.get("handled")
+                handled = previous.get("handled")
                 current.bt_probe_state = {
                     "operation_id": str(operation_id), "snapshot": snapshot, "window": window,
                     "identity": _snapshot(current, historical=True),
@@ -151,6 +151,8 @@ def queue_bt_checks(node: ManagedNode, operation_id):
                 }
                 if handled:
                     current.bt_probe_state["handled"] = handled
+                if previous.get("awaiting_ipv4"):
+                    current.bt_probe_state["awaiting_ipv4"] = True
                 current.save(update_fields=["bt_probe_state"])
                 for slot in range(len(checks)):
                     _enqueue(current.pk, operation_id, slot, 0)
@@ -205,6 +207,35 @@ def _request(item, requested, operation_id, slot):
     item["status"] = "UNAVAILABLE"
 
 
+def _release_ready(node, operation_id, item):
+    """宝塔结果已经过轮次和地址快照校验，应用与 Google 也必须在同轮明确通过。"""
+    return (
+        node.bt_republish_pending
+        and item["family"] == 4
+        and node.health_state == "HEALTHY"
+        and node.google_probe_state.get("operation_id") == operation_id
+        and any(
+            row["address"] == item["address"] and row["status"] == "PASSED"
+            and not row["withdrawn"]
+            for row in google_checks(node)
+        )
+        and Operation.objects.filter(
+            pk=operation_id, kind="node.refresh", target_type="node", target_id=node.pk,
+            status="SUCCEEDED", result__health_probe_status="CONFIRMED",
+        ).exists()
+    )
+
+
+def _republish(node_id):
+    # 释放节点锁再由发布器读取最新状态。若发布失败，下一次同步会核对缺失地址。
+    from apps.subscriptions.publishing import Publisher
+
+    try:
+        Publisher.refresh_node_address(node_id)
+    except Exception:
+        logger.warning("宝塔复验后的订阅发布待下轮重试，节点 %s", node_id)
+
+
 def advance_bt_probe(node_id, operation_id, slot, step):
     """先原子领取当前步，再在事务外请求。相同消息只发起一次调用。"""
     if type(step) is not int or type(slot) is not int:
@@ -233,8 +264,10 @@ def advance_bt_probe(node_id, operation_id, slot, step):
         else:
             item.pop("task_id", None)
             item.pop("accepted", None)
-        if item.get("evidence") == "PASSED":
+        if item.get("evidence") == "PASSED" and _release_ready(current, operation_id, item):
             current.bt_probe_state.pop("handled", None)
+            current.bt_probe_state.pop("awaiting_ipv4", None)
+            transaction.on_commit(lambda: _republish(current.pk))
         elif item.get("evidence") == "FAILED":
             from .bt_recovery import enabled, queue_after_commit
 

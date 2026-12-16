@@ -859,6 +859,7 @@ export interface components {
             readonly addresses?: readonly Record<string, never>[];
             readonly applied_generation?: number;
             readonly bt_checks?: readonly components["schemas"]["BtAddressCheck"][];
+            readonly bt_republish_pending?: boolean;
             /** Format: uuid */
             readonly cloud_account_id?: string;
             readonly cloud_account_name?: string;

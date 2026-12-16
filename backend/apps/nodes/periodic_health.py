@@ -146,7 +146,9 @@ def check_service(
             )
     # 健康证据提交后再发布，避免同时持有目标节点和全部活动订阅的锁。
     if not recovering and (current.health_state != health or _publication_stale(current, health)):
-        publication = Publisher.refresh_node_address(node.pk, allow_empty=health != "HEALTHY")
+        publication = Publisher.refresh_node_address(
+            node.pk, allow_empty=health != "HEALTHY" or current.bt_republish_pending,
+        )
         observed["published"] += publication["published"]
         observed["publication_failures"] += publication["failed"]
     return {

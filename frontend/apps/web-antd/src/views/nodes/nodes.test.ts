@@ -246,7 +246,60 @@ describe('server management', () => {
       else expect(summary).not.toMatch(/山西移动|山西联通/);
       expect(ipv4.text()).toContain('Google 通过');
       expect(ipv4.text()).not.toMatch(/0\/0|连续失败|已从订阅撤下/);
+      expect(wrapper.text()).not.toMatch(/待国内复验|整台服务器暂不发布/);
       expect(wrapper.get('[aria-label="IPv6 2001:db8::10"]').text()).not.toContain('宝塔');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('换址后新 IPv4 待国内复验，列表和详情均提示整机暂不发布，忽略旧地址拨测', async () => {
+    const current = {
+      ...checkedNode,
+      bt_republish_pending: true,
+      bt_checks: [{
+        address: '203.0.113.11', family: 4, port: 8388, checked_at: '2026-12-16T12:06:00Z',
+        status: 'PASSED', sites: [{ node_id: 11, status: 'PASSED', latency_ms: 28 }],
+      }],
+    } as const satisfies ManagedNode;
+    mockNodes([current]);
+    vi.spyOn(resourcesApi, 'nodeDetail').mockResolvedValue(current);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('新 IPv4 待国内复验');
+      expect(wrapper.text()).toContain('整台服务器暂不发布到订阅');
+      const ipv4 = wrapper.get('[aria-label="IPv4 203.0.113.10"]');
+      expect(ipv4.text()).toContain('Google 通过');
+      expect(ipv4.text()).toContain('宝塔 未拨测');
+      expect(ipv4.text()).not.toMatch(/宝塔 可达|宝塔 不可达/);
+      expect(wrapper.get('[aria-label="IPv6 2001:db8::10"]').text()).not.toContain('宝塔 未拨测');
+      await wrapper.findAll('button').find((button) => button.text().includes('详情'))!.trigger('click');
+      await flushPromises();
+      expect(detailText()).toContain('整台服务器暂不发布到订阅');
+      expect(detailText()).toContain('新 IPv4 通过宝塔国内复验');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('国内复验未通过仍暂缓整机发布，服务端解除后自动移除提示', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const probe = {
+      address: '203.0.113.10', family: 4, port: 8388, checked_at: '2026-12-16T12:06:00Z',
+      status: 'FAILED', sites: [{ node_id: 12, status: 'FAILED', latency_ms: null }],
+    } as const;
+    const items: ManagedNode[] = [{ ...checkedNode, bt_republish_pending: true, bt_checks: [probe] }];
+    mockNodes(items);
+    const { wrapper } = mountNodes();
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('整台服务器暂不发布到订阅');
+      expect(wrapper.text()).toContain('宝塔 不可达');
+      expect(wrapper.text()).toContain('Google 通过');
+      items[0] = {
+        ...checkedNode, bt_republish_pending: false,
+        bt_checks: [{ ...probe, status: 'PASSED', sites: [{ node_id: 11, status: 'PASSED', latency_ms: 32 }] }],
+      };
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(wrapper.text()).toContain('宝塔 可达');
+      expect(wrapper.text()).not.toMatch(/待国内复验|整台服务器暂不发布/);
     } finally { wrapper.unmount(); }
   });
 

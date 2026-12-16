@@ -206,6 +206,7 @@ def daily_restart_eligible(node: ManagedNode) -> bool:
     return (
         node.health_state == "HEALTHY"
         and node.raw_cloud_state.casefold() == "running"
+        and not node.bt_republish_pending
         and not node.google_probe_state.get("restart")
         and not any(row["family"] == 4 and row["withdrawn"] for row in google_checks(node))
     )

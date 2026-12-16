@@ -93,6 +93,12 @@ class ManagedNode(models.Model):
     provisioning_state = models.CharField(max_length=40, default="RESERVED")
     health_state = models.CharField(max_length=40, default="UNKNOWN")
     bt_probe_state = models.JSONField(default=dict, db_default={}, blank=True)
+
+    @property
+    def bt_republish_pending(self) -> bool:
+        """所有进程按持久化状态决定是否暂缓发布，兼容上一版已换址的节点。"""
+        return bool(self.bt_probe_state.get("handled") or self.bt_probe_state.get("awaiting_ipv4"))
+
     google_probe_state = models.JSONField(default=dict, db_default={}, blank=True)
     security_state = models.CharField(max_length=40, choices=SECURITY_CHOICES, default="OPEN")
     consumes_quota = models.BooleanField(default=True)

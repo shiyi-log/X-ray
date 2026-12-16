@@ -489,12 +489,20 @@ class NodeLifecycle:
             locked.addresses = addresses
             if gate_changed_addresses:
                 retain_verified_addresses(locked, previous)
+                from .google_health import public_probe_targets
+
+                if settings.XRAY_BT_CHECK_ENABLED and any(
+                    family == 4 and address not in previous
+                    for address, family in public_probe_targets(locked).items()
+                ):
+                    locked.bt_probe_state["awaiting_ipv4"] = True
             locked.raw_cloud_state = instance.raw_state
             locked.observed_at = instance.observed_at
             locked.observation_error = ""
             locked.save(
                 update_fields=[
                     "addresses",
+                    "bt_probe_state",
                     "google_probe_state",
                     "raw_cloud_state",
                     "health_state",

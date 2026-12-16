@@ -62,7 +62,11 @@ const ipv4Withdrawn = computed(() => rows.value.some(({ family, check }) => fami
 </script>
 
 <template>
-  <div v-if="rows.length" class="flex flex-col gap-2">
+  <div v-if="rows.length || node.bt_republish_pending" class="flex flex-col gap-2">
+    <div v-if="node.bt_republish_pending" class="flex flex-wrap items-center gap-y-1 text-xs">
+      <Tag color="warning">新 IPv4 待国内复验</Tag>
+      <span>整台服务器暂不发布到订阅</span>
+    </div>
     <div
       v-for="{ address, family, check, bt, passed } in rows"
       :key="address"
@@ -108,6 +112,9 @@ const ipv4Withdrawn = computed(() => rows.value.some(({ family, check }) => fami
           </li>
         </ul>
       </details>
+      <div v-else-if="family === 4 && node.bt_republish_pending" class="mt-1 text-xs text-muted-foreground">
+        宝塔 未拨测
+      </div>
     </div>
   </div>
   <span v-else>-</span>

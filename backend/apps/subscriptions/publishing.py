@@ -30,6 +30,8 @@ from .security_barrier import SecurityBarrier
 
 def publishable_addresses(node) -> list[tuple[int, str]]:
     """发布、健康统计和定时核对使用同一组去重后的可用地址。"""
+    if node.bt_republish_pending:
+        return []
     checks = google_checks(node)
     if node.google_probe_state.get("restart") or any(
         row["family"] == 4 and row["withdrawn"] for row in checks

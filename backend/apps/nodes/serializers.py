@@ -108,6 +108,7 @@ def node_representation(node: ManagedNode) -> dict:
         "addresses": node.addresses,
         "google_checks": google_checks(node),
         "bt_checks": bt_checks(node),
+        "bt_republish_pending": node.bt_republish_pending,
         "traffic_upload_bytes": upload_bytes,
         "traffic_download_bytes": download_bytes,
         "traffic_total_bytes": upload_bytes + download_bytes,

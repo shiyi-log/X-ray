@@ -73,12 +73,14 @@ def test_bt_only_failure_immediately_replaces_once_and_waits_for_bt_success(
     run(lambda: lifecycle.dispatch("start", node.pk, operation_id=start.pk))
     start.refresh_from_db()
     assert start.status == "SUCCEEDED"
-    assert NEW in google.checks.published(sub) and OLD not in google.checks.published(sub)
+    assert not {OLD, NEW, V6}.intersection(google.checks.published(sub))
     for _ in range(2):
         measure()
     assert Operation.objects.filter(kind="node.stop").count() == 1
     assert provider.action_calls == ["stop", "start"]
+    assert not {NEW, V6}.intersection(google.checks.published(sub))
     measure(failed=False)
+    assert {NEW, V6} <= google.checks.published(sub)
     measure()
     assert Operation.objects.filter(kind="node.stop").count() == 2
 
@@ -296,3 +298,55 @@ def test_single_site_deducts_once_for_creation_never_for_polling(
     run(tasks.run_bt_probe, *queue.call_args.kwargs["args"])
     sync = NodeStatusSyncSetting.objects.get(singleton_key=1)
     assert sync.bt_budget == {"day": "2027-01-02", "used": 1}
+
+
+def test_existing_handled_node_waits_through_unknown_and_other_publications(
+    pool, dual, measure, run, enabled,
+):
+    from apps.nodes.serializers import node_representation
+
+    node, other, sub = pool
+    node.bt_probe_state = {"handled": "previous-cycle"}
+    node.save(update_fields=["bt_probe_state"])
+    assert OLD in google.checks.published(sub)
+    run()
+    assert not {OLD, V6}.intersection(google.checks.published(sub))
+    assert node_representation(node)["bt_republish_pending"] is True
+    Publisher.publish(sub.pk)
+    assert not {OLD, V6}.intersection(google.checks.published(sub))
+    measure(missing=True)
+    measure(failed=False, family=6)
+    assert OLD not in google.checks.published(sub)
+    dual[2][OLD] = ("UNAVAILABLE", None)
+    measure(failed=False)
+    assert OLD not in google.checks.published(sub)
+    dual[2][OLD] = ("PASSED", 70)
+    measure(failed=False)
+    assert {OLD, V6} <= google.checks.published(sub)
+    node.refresh_from_db()
+    assert not node_representation(node)["bt_republish_pending"]
+    assert not dual[1].action_calls
+
+
+def test_changed_ipv4_without_stop_waits_for_bt(pool, dual, run, measure, enabled):
+    from .test_address_gate import NEW as replacement
+    from .test_address_gate import change_target
+
+    node, _, sub = pool
+    change_target(node, dual[1])
+    dual[2][replacement] = ("PASSED", 61)
+    run()
+    assert not {OLD, replacement, V6}.intersection(google.checks.published(sub))
+    measure(failed=False)
+    assert {replacement, V6} <= google.checks.published(sub)
+
+
+def test_pending_only_node_has_no_usable_revision_until_bt(pool, run, measure, enabled):
+    node, other, sub = pool
+    ManagedNode.objects.filter(pk=other.pk).update(health_state="UNHEALTHY")
+    ManagedNode.objects.filter(pk=node.pk).update(bt_probe_state={"handled": "previous-cycle"})
+    op = run()
+    assert op.status == "SUCCEEDED"
+    assert not google.checks.published(sub)
+    measure(failed=False)
+    assert google.checks.published(sub) == {OLD, V6}
