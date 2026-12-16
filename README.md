@@ -24,7 +24,7 @@ Lightsail 节点检查 Google 连通性。**IPv4 连续 3 轮失败会撤下整�
 
 ## 当前源码
 
-当前版本为 `v0.0.17`。应用使用 Python/Django 与 Vue/Vben，恢复的历史源码基准为
+当前版本为 `v0.0.18`。应用使用 Python/Django 与 Vue/Vben，恢复的历史源码基准为
 `ad90a0f4c5d58adab703ecfe25bf268321f5e44a`（旧版 `v0.14.12`）。CI 继续只运行源码验证。
 历史发布、部署和验收记录见 [版本记录](docs/version-record.md) 和
 [进度记录](docs/progress.md)。

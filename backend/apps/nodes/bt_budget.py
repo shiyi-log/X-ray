@@ -22,7 +22,9 @@ def reserve_bt_credit(count: int) -> bool:
     if previous.get("day", "") > day:
         return False
     used = previous["used"] if previous.get("day") == day else 0
-    if type(used) is not int or used < 0 or used + count > settings.XRAY_BT_DAILY_LIMIT:
+    # 0 表示只统计用量；历史部署显式设置的正数上限仍有效。
+    limit = settings.XRAY_BT_DAILY_LIMIT
+    if type(used) is not int or used < 0 or (limit != 0 and used + count > limit):
         return False
     sync.bt_budget = {"day": day, "used": used + count}
     sync.save(update_fields=["bt_budget"])

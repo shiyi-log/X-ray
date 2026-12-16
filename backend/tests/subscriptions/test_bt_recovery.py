@@ -374,3 +374,89 @@ def test_last_node_start_can_finish_before_new_ipv4_passes_bt(
     measure(failed=False)
     assert NEW in google.checks.published(sub)
     assert provider.action_calls == ["stop", "start"]
+
+
+@pytest.fixture
+def replaced(pool, dual, measure, run, shanxi):
+    node = pool[0]
+    lifecycle, provider, answers, _ = dual
+    measure(slots=[11])
+    stop = Operation.objects.get(kind="node.stop")
+    run(lambda: lifecycle.dispatch("stop", node.pk, operation_id=stop.pk))
+    start = Operation.objects.get(kind="node.start")
+    provider.addresses_after_lifecycle_write = google._addresses(node)
+    answers[NEW] = ("PASSED", 6)
+    shanxi[0] += timedelta(minutes=1)
+    run(lambda: lifecycle.dispatch("start", node.pk, operation_id=start.pk))
+    start.refresh_from_db()
+    assert start.status == "SUCCEEDED" and start.result["addresses_changed"]
+    return stop, start
+
+
+def test_retry_only_on_new_failure_after_confirmed_change(
+    pool, dual, replaced, measure, run, shanxi,
+):
+    from providers.base import Address
+
+    node, _, sub = pool
+    lifecycle, provider, answers, _ = dual
+    shanxi[0] += timedelta(minutes=8)
+    op = measure(slots=[12])
+    assert Operation.objects.filter(kind="node.stop").count() == 2
+    retry = Operation.objects.get(kind="node.stop", status="PENDING")
+    assert retry.params["automation"]["cycle_id"] == str(op.pk)
+    assert NEW not in google.checks.published(sub)
+    run(lambda: lifecycle.dispatch("stop", node.pk, operation_id=retry.pk))
+    start = Operation.objects.get(kind="node.start", status="PENDING")
+    final = "192.0.2.96"
+    provider.addresses_after_lifecycle_write = (Address(final, 4, "dynamic", node.external_id),)
+    answers[final] = ("PASSED", 8)
+    shanxi[0] += timedelta(minutes=1)
+    run(lambda: lifecycle.dispatch("start", node.pk, operation_id=start.pk))
+    assert final not in google.checks.published(sub)
+    shanxi[0] += timedelta(minutes=8)
+    measure(slots=[11], failed=False)
+    assert final in google.checks.published(sub)
+    node.refresh_from_db()
+    assert not node.bt_republish_pending
+    assert provider.action_calls == ["stop", "start", "stop", "start"]
+
+
+@pytest.mark.parametrize("reason", ["early", "unconfirmed", "failed_start", "disabled", "unknown"])
+def test_retry_must_confirm_previous_and_current(replaced, measure, shanxi, reason, settings):
+    _, start = replaced
+    shanxi[0] += timedelta(minutes=8)
+    if reason == "early":
+        Operation.objects.filter(pk=start.pk).update(
+            updated_at=shanxi[0] - timedelta(minutes=4, seconds=59)
+        )
+    if reason == "unconfirmed":
+        Operation.objects.filter(pk=start.pk).update(
+            result={**start.result, "addresses_changed": False}
+        )
+    if reason == "failed_start":
+        Operation.objects.filter(pk=start.pk).update(status="FAILED")
+    if reason == "disabled":
+        settings.XRAY_BT_RECOVERY_ENABLED = False
+    measure(slots=[12], missing=reason == "unknown")
+    assert Operation.objects.filter(kind="node.stop").count() == 1
+
+
+def test_retry_firewall_change_keeps_waiting_for_current_address(
+    pool, dual, replaced, measure, enabled, run, shanxi,
+):
+    node, _, sub = pool
+    prior = replaced[0].params["automation"]["cycle_id"]
+    shanxi[0] += timedelta(minutes=8)
+    measure(slots=[12])
+    retry = Operation.objects.get(kind="node.stop", status="PENDING")
+    enabled.return_value = False
+    run(lambda: dual[0].dispatch("stop", node.pk, operation_id=retry.pk))
+    node.refresh_from_db()
+    assert node.bt_probe_state["handled"] == prior
+    assert node.bt_republish_pending and NEW not in google.checks.published(sub)
+    assert dual[1].action_calls == ["stop", "start"]
+    enabled.return_value = True
+    shanxi[0] += timedelta(minutes=9)
+    measure(slots=[11])
+    assert Operation.objects.filter(kind="node.stop", status="PENDING").count() == 1

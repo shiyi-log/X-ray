@@ -551,9 +551,9 @@ function closeDelete() {
           <DescriptionItem label="IP 与连通性检查">
             <NodeAddresses :node="selectedNode" />
             <p v-if="selectedNode.bt_republish_pending || selectedNode.bt_checks?.length" class="mt-2 text-xs text-muted-foreground">
-              宝塔 TCP 拨测在山西移动和山西联通之间轮换，每轮使用一个测点。
+              宝塔单点模式每 9 分钟开启一个拨测窗口，山西移动和山西联通交替，每轮使用一个测点。
               启用自动换址后，若 IPv4 明确不可达且通过地址和防火墙校验，系统会从订阅撤下该服务器，立即停机再开机以更换动态 IPv4。
-              同一次故障只尝试一次。IPv6 不可达或结果未验证时，不触发换址。
+              后续定时拨测确认新 IPv4 仍不可达时，系统会重新校验并再次换址。IPv6 不可达或结果未验证时，不触发换址。
               换址后，应用和 Google 检查通过且新 IPv4 通过宝塔国内复验，才会恢复发布。
             </p>
             <p class="mt-2 text-xs text-muted-foreground">

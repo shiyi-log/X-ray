@@ -271,7 +271,7 @@ def advance_bt_probe(node_id, operation_id, slot, step):
         elif item.get("evidence") == "FAILED":
             from .bt_recovery import enabled, queue_after_commit
 
-            if enabled() and not current.bt_probe_state.get("handled"):
+            if enabled():
                 current.bt_probe_state["candidate"] = True
                 queue_after_commit(current.pk, operation_id)
         current.bt_probe_state["checks"][slot] = item
