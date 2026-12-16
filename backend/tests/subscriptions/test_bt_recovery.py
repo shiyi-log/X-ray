@@ -350,3 +350,27 @@ def test_pending_only_node_has_no_usable_revision_until_bt(pool, run, measure, e
     assert not google.checks.published(sub)
     measure(failed=False)
     assert google.checks.published(sub) == {OLD, V6}
+
+
+def test_last_node_start_can_finish_before_new_ipv4_passes_bt(
+    pool, dual, measure, enabled, run, admin,
+):
+    from ..test_node_lifecycle import make_node_action
+
+    node, other, sub = pool
+    lifecycle, provider, answers, _ = dual
+    ManagedNode.objects.filter(pk=other.pk).update(health_state="UNHEALTHY")
+    Publisher.refresh_node_address(other.pk)
+    stop = make_node_action(admin, node, "stop")
+    run(lambda: lifecycle.dispatch("stop", node.pk, operation_id=stop.pk))
+    assert not google.checks.published(sub)
+    provider.addresses_after_lifecycle_write = google._addresses(node)
+    answers[NEW] = ("PASSED", 9)
+    start = make_node_action(admin, node, "start")
+    run(lambda: lifecycle.dispatch("start", node.pk, operation_id=start.pk))
+    start.refresh_from_db()
+    assert start.status == "SUCCEEDED"
+    assert not google.checks.published(sub)
+    measure(failed=False)
+    assert NEW in google.checks.published(sub)
+    assert provider.action_calls == ["stop", "start"]

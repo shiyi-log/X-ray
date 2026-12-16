@@ -562,6 +562,10 @@ class NodeLifecycle:
         from apps.subscriptions.publishing import Publisher
 
         try:
+            # 末台服务器等待国内复验时允许暂时没有入口，开机任务须先结束。
+            node = ManagedNode.objects.only("bt_probe_state").get(pk=node_id)
+            if node.bt_republish_pending:
+                return Publisher.refresh_node_address(node_id, allow_empty=True)
             return Publisher.refresh_node_address(node_id)
         except Exception:
             return {"published": 0, "failed": 1}
