@@ -92,6 +92,7 @@ class ManagedNode(models.Model):
     desired_state = models.CharField(max_length=32, choices=DESIRED_CHOICES, default="PRESENT")
     provisioning_state = models.CharField(max_length=40, default="RESERVED")
     health_state = models.CharField(max_length=40, default="UNKNOWN")
+    bt_probe_state = models.JSONField(default=dict, db_default={}, blank=True)
     google_probe_state = models.JSONField(default=dict, db_default={}, blank=True)
     security_state = models.CharField(max_length=40, choices=SECURITY_CHOICES, default="OPEN")
     consumes_quota = models.BooleanField(default=True)

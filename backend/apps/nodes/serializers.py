@@ -75,6 +75,8 @@ def _raw_cloud_state(node: ManagedNode) -> str:
 def node_representation(node: ManagedNode) -> dict:
     from apps.subscriptions.metering import ambiguous_socks_profile_ids
 
+    from .bt_health import bt_checks
+
     if hasattr(node, "traffic_sample_count"):
         sample_count = node.traffic_sample_count
         upload_bytes = node.traffic_upload_bytes or 0
@@ -105,6 +107,7 @@ def node_representation(node: ManagedNode) -> dict:
         "external_id": node.external_id,
         "addresses": node.addresses,
         "google_checks": google_checks(node),
+        "bt_checks": bt_checks(node),
         "traffic_upload_bytes": upload_bytes,
         "traffic_download_bytes": download_bytes,
         "traffic_total_bytes": upload_bytes + download_bytes,

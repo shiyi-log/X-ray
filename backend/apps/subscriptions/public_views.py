@@ -71,6 +71,6 @@ def public_subscription(request, raw_token: str):
     )
     response = _response(body, status=status, content_type=content_type)
     if status == 200:
-        response["profile-update-interval"] = "6"
+        response["profile-update-interval"] = "1"
         response["Content-Disposition"] = 'attachment; filename="xray-subscription"'
     return response

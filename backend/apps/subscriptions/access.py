@@ -8,8 +8,13 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
-from apps.nodes.executor import NodeExecutor
-from apps.nodes.models import ManagedNode, NodePoolRegionAllocation, NodeProtocol
+from apps.nodes.executor import NodeExecutor, _config_hash
+from apps.nodes.models import (
+    ManagedNode,
+    NodeConfigRevision,
+    NodePoolRegionAllocation,
+    NodeProtocol,
+)
 from apps.operations.claims import assert_current, claim_operation, release_claim
 from apps.operations.models import Operation
 from apps.operations.services import OperationService
@@ -264,32 +269,69 @@ class AccessService:
                 _finish_access_sync(claim, node, operation.result)
                 return
             assert_current(claim)
-            factory = transport_factory or configured_factory()
             config = build_node_config(node)
-            result = NodeExecutor(transport_factory=factory).apply_config(
-                node.pk, generation=generation, config=config, operation_id=operation.pk
-            )
-            assert_current(claim)
-            NodeCredential.objects.filter(
-                node=node, revoked_at__isnull=True, desired_generation=generation
-            ).update(applied_generation=generation)
-            ManagedNode.objects.filter(pk=node.pk).update(provisioning_state="PROVISIONED")
+            # 已有同一操作的下发回执时，仅复验对应配置，不重启服务或推进代数。
+            if (
+                operation.result.get("applied_generation") == node.applied_generation == generation
+                and operation.result.get("health_probe_status") in {"FAILED", "UNAVAILABLE"}
+            ):
+                if (
+                    node.provisioning_state != "PROVISIONED"
+                    or node.applied_config_hash != _config_hash(config)
+                    or not NodeConfigRevision.objects.filter(
+                        node=node, generation=generation, config_hash=node.applied_config_hash,
+                        usable=True,
+                    ).exists()
+                ):
+                    raise DomainError(
+                        "STALE_CONFIG_GENERATION", "复验时配置已变化", status_code=409
+                    )
+            else:
+                factory = transport_factory or configured_factory()
+                NodeExecutor(transport_factory=factory).apply_config(
+                    node.pk, generation=generation, config=config, operation_id=operation.pk
+                )
+                assert_current(claim)
+                NodeCredential.objects.filter(
+                    node=node, revoked_at__isnull=True, desired_generation=generation
+                ).update(applied_generation=generation)
+                ManagedNode.objects.filter(pk=node.pk).update(provisioning_state="PROVISIONED")
             node.refresh_from_db()
-            from apps.nodes.probes import record_node_health_probe, run_node_health_probe
+            from apps.nodes.probes import record_node_health_probe, run_post_apply_health_probe
 
-            probe_status, health_state, evidence, health_generation = run_node_health_probe(
+            probe_status, health_state, evidence, health_generation = run_post_apply_health_probe(
                 node
             )
-            health_error = record_node_health_probe(
-                node,
-                external_id=node.external_id,
-                generation=health_generation,
-                health_state=health_state,
-                probe_status=probe_status,
-                probe_evidence=evidence,
-            )
+            # 探测在事务外执行，回写前重查操作和配置，避免误将后到的新配置标为就绪。
+            with transaction.atomic():
+                Operation.objects.select_for_update().get(pk=operation.pk)
+                current = assert_current(claim)
+                if (
+                    current.status != "RUNNING" or health_generation != generation
+                    or not ManagedNode.objects.select_for_update().filter(
+                        pk=node.pk, external_id=node.external_id, region=node.region,
+                        cloud_account_id=node.cloud_account_id,
+                        cloud_credential_version_id=node.cloud_credential_version_id,
+                        desired_state="PRESENT", security_state="OPEN",
+                        provisioning_state="PROVISIONED", desired_generation=generation,
+                        applied_generation=generation, applied_config_hash=node.applied_config_hash,
+                    ).exists()
+                ):
+                    raise DomainError(
+                        "STALE_CONFIG_GENERATION", "健康检查期间节点配置已变化", status_code=409
+                    )
+                health_error = record_node_health_probe(
+                    node,
+                    external_id=node.external_id,
+                    generation=health_generation,
+                    health_state=health_state,
+                    probe_status=probe_status,
+                    probe_evidence=evidence,
+                )
+                if not health_error:
+                    ManagedNode.objects.filter(pk=node.pk).update(provisioning_state="READY")
             result_data = {
-                "applied_generation": result.applied_generation,
+                "applied_generation": generation,
                 "health_probe_status": probe_status,
                 "health_state": health_state if not health_error else "UNKNOWN",
                 "health_probe": evidence,
@@ -303,8 +345,6 @@ class AccessService:
                 )
                 release_claim(claim, status="NEEDS_RECONCILIATION")
                 return
-
-            ManagedNode.objects.filter(pk=node.pk).update(provisioning_state="READY")
 
             try:
                 result_data["node_reconciliation"] = (

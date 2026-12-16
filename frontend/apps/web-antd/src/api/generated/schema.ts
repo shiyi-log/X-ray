@@ -744,6 +744,23 @@ export interface components {
             readonly target_id?: string;
             readonly target_type: string;
         };
+        readonly BtAddressCheck: {
+            readonly address: string;
+            /** Format: date-time */
+            readonly checked_at: string;
+            /** @enum {integer} */
+            readonly family: 4 | 6;
+            readonly port: number;
+            readonly sites: readonly components["schemas"]["BtSiteCheck"][];
+            /** @enum {string} */
+            readonly status: "PENDING" | "PASSED" | "PARTIAL" | "FAILED" | "UNAVAILABLE";
+        };
+        readonly BtSiteCheck: {
+            readonly latency_ms: number | null;
+            readonly node_id: number;
+            /** @enum {string} */
+            readonly status: "PASSED" | "FAILED" | "UNAVAILABLE";
+        };
         readonly CloudAccount: {
             /** @description Zero when no credentials are stored. */
             readonly credential_version: number;
@@ -841,6 +858,7 @@ export interface components {
         readonly ManagedNode: {
             readonly addresses?: readonly Record<string, never>[];
             readonly applied_generation?: number;
+            readonly bt_checks?: readonly components["schemas"]["BtAddressCheck"][];
             /** Format: uuid */
             readonly cloud_account_id?: string;
             readonly cloud_account_name?: string;

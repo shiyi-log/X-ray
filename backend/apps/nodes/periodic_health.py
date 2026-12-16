@@ -31,14 +31,14 @@ def has_managed_service(node: ManagedNode) -> bool:
     return managed_credentials(node).exists()
 
 
-def _can_probe(node: ManagedNode, claim: Claim) -> bool:
+def can_probe(node: ManagedNode, *, operation_id=None) -> bool:
     try:
         SecurityBarrier.assert_open(purpose="reopen_node")
     except PublishingBlocked:
         return False
     other_operations = (
         Operation.objects.filter(target_type="node", target_id=node.pk)
-        .exclude(pk=claim.operation_id)
+        .exclude(pk=operation_id)
         .exclude(status__in=Operation.TERMINAL_STATUSES)
     )
     return (
@@ -78,13 +78,16 @@ def check_service(
 ) -> dict:
     """网络检查在事务外执行。只允许当前云端快照的结果改变健康状态和订阅。"""
     node.refresh_from_db()
-    if not _can_probe(node, claim):
+    if not can_probe(node, operation_id=claim.operation_id):
         return {"health_probe_status": "SKIPPED"}
     status, health, evidence, generation = run_node_health_probe(node, probe)
     if status == "FAILED" and node.health_state == "HEALTHY":
         # 短暂抖动时用一次独立新连接复验，避免因单次失败下线。
-        status, health, evidence, generation = run_node_health_probe(node, probe)
-    if status == "UNAVAILABLE":
+        retry = run_node_health_probe(node, probe)
+        if retry[0] != "UNAVAILABLE":
+            status, health, evidence, generation = retry
+    management_unavailable = evidence.get("management_unavailable") is True
+    if status == "UNAVAILABLE" and (recovering or not management_unavailable):
         if not recovering:
             return {"health_probe_status": status}
         # 已经开机但应用尚不能验证，保留撤下状态，后续只复核原开机任务。
@@ -110,7 +113,7 @@ def check_service(
             or current.addresses != node.addresses
             or current.applied_generation != node.applied_generation
             or generation != node.applied_generation
-            or not _can_probe(current, claim)
+            or not can_probe(current, operation_id=claim.operation_id)
             or (
                 sample is not None
                 and not managed_credentials(current).filter(pk=sample.credential_id).exists()
@@ -129,14 +132,18 @@ def check_service(
                 row["family"] == 4 and row["withdrawn"] for row in checks
             ):
                 status, health = "FAILED", "UNHEALTHY"
-        record_node_health_probe(
-            current,
-            external_id=node.external_id,
-            generation=generation,
-            health_state=health,
-            probe_status=status,
-            probe_evidence=evidence,
-        )
+        if status == "UNAVAILABLE":
+            # 管理通道中断不改变同代服务的健康证据，也不能使未验证的新地址恢复。
+            health = current.health_state
+        else:
+            record_node_health_probe(
+                current,
+                external_id=node.external_id,
+                generation=generation,
+                health_state=health,
+                probe_status=status,
+                probe_evidence=evidence,
+            )
     # 健康证据提交后再发布，避免同时持有目标节点和全部活动订阅的锁。
     if not recovering and (current.health_state != health or _publication_stale(current, health)):
         publication = Publisher.refresh_node_address(node.pk, allow_empty=health != "HEALTHY")
@@ -144,4 +151,5 @@ def check_service(
         observed["publication_failures"] += publication["failed"]
     return {
         "health_probe_status": status, "health_state": health, "health_probe": evidence, **google,
+        **({"management_unavailable": True} if management_unavailable else {}),
     }

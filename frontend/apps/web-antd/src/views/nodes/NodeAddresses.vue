@@ -7,6 +7,20 @@ import { formatOverviewTime } from '@/views/overview/presentation';
 
 const props = defineProps<{ node: ManagedNode }>();
 
+const btStatus = {
+  PENDING: { label: '拨测中', color: 'processing' },
+  PASSED: { label: '可达', color: 'success' },
+  PARTIAL: { label: '部分可达', color: 'warning' },
+  FAILED: { label: '不可达', color: 'error' },
+  UNAVAILABLE: { label: '未验证', color: 'default' },
+};
+
+function btSiteLabel(id: number) {
+  if (id === 11) return '山西移动（测点 11）';
+  if (id === 12) return '山西联通（测点 12）';
+  return `测点 ${id}`;
+}
+
 function isIpv4(value: unknown): value is string {
   return typeof value === 'string'
     && /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(value);
@@ -36,7 +50,11 @@ const rows = computed(() => {
     const check = node.google_checks?.find(
       (item) => item.address === address && item.family === family,
     );
-    return { address, family, check };
+    const bt = node.bt_checks?.find(
+      (item) => item.address === address && item.family === family,
+    );
+    const passed = bt?.sites.filter((site) => site.status === 'PASSED').length;
+    return { address, family, check, bt, passed };
   });
 });
 
@@ -46,7 +64,7 @@ const ipv4Withdrawn = computed(() => rows.value.some(({ family, check }) => fami
 <template>
   <div v-if="rows.length" class="flex flex-col gap-2">
     <div
-      v-for="{ address, family, check } in rows"
+      v-for="{ address, family, check, bt, passed } in rows"
       :key="address"
       role="group"
       :aria-label="`IPv${family} ${address}`"
@@ -66,6 +84,30 @@ const ipv4Withdrawn = computed(() => rows.value.some(({ family, check }) => fami
         </time>
       </div>
       <span v-else class="text-xs text-muted-foreground">Google 未检测</span>
+      <details v-if="bt" class="mt-1 text-xs">
+        <summary class="cursor-pointer">
+          <Tag :color="btStatus[bt.status].color">宝塔 {{ btStatus[bt.status].label }}</Tag>
+          <span class="mr-2">TCP {{ bt.port }}</span>
+          <span v-if="bt.sites.length === 1 && bt.sites[0]" class="mr-2">
+            {{ btSiteLabel(bt.sites[0].node_id) }}
+          </span>
+          <span v-else-if="bt.sites.length && bt.status !== 'PENDING'" class="mr-2 tabular-nums">
+            {{ passed }}/{{ bt.sites.length }} 个测点可达
+          </span>
+          <time :datetime="bt.checked_at" class="text-muted-foreground" title="宝塔拨测时间（北京时间）">
+            {{ formatOverviewTime(bt.checked_at) }}
+          </time>
+        </summary>
+        <p v-if="bt.status === 'PENDING'" class="mt-1 text-muted-foreground">等待测点返回结果</p>
+        <p v-else-if="!bt.sites.length" class="mt-1 text-muted-foreground">暂无测点结果</p>
+        <ul v-else class="mt-1 space-y-1 pl-4">
+          <li v-for="site in bt.sites" :key="site.node_id" class="flex items-center gap-2">
+            <span>{{ btSiteLabel(site.node_id) }}</span>
+            <Tag :color="btStatus[site.status].color">{{ btStatus[site.status].label }}</Tag>
+            <span v-if="site.latency_ms != null" class="tabular-nums">{{ site.latency_ms }} ms</span>
+          </li>
+        </ul>
+      </details>
     </div>
   </div>
   <span v-else>-</span>

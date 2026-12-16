@@ -120,7 +120,7 @@ class CreateRequest:
 
 @dataclass(frozen=True, slots=True)
 class FirewallRule:
-    protocol: Literal["tcp", "udp", "icmp", "all"]
+    protocol: Literal["tcp", "udp", "icmp", "icmpv6", "all"]
     port_from: int | None
     port_to: int | None
     source: str

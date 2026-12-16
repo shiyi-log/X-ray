@@ -57,6 +57,15 @@ def _invalid_inventory() -> DomainError:
     )
 
 
+def ping_rule(family: int) -> FirewallRule:
+    """Lightsail 用 fromPort、toPort 分别表示 ICMP 类型和代码。"""
+    if family == 4:
+        return FirewallRule("icmp", 8, 0, "0.0.0.0/0", "cidr", 4)
+    if family == 6:
+        return FirewallRule("icmpv6", 128, 0, "::/0", "cidr", 6)
+    raise DomainError("INVALID_ADDRESS_FAMILY", "不支持的地址族", status_code=400)
+
+
 class AwsLightsailProvider:
     provider = "aws_lightsail"
 
@@ -338,6 +347,10 @@ class AwsLightsailProvider:
             raise map_provider_error(self.provider, exc, write_started=False) from exc
         rules = []
         for item in response.get("portStates", []):
+            if item.get("state") == "closed":
+                continue
+            if item.get("state", "open") != "open" or not item.get("protocol"):
+                raise _invalid_inventory()
             from_port = item.get("fromPort")
             to_port = item.get("toPort")
             for cidr in (item.get("cidrs") or item.get("cidrList") or []):
@@ -545,16 +558,16 @@ class AwsLightsailProvider:
             "CAPABILITY_UNVERIFIED", "AWS 原地换 IP 需要 P3 多步骤证据", status_code=409
         )
 
-    def configure_firewall(
-        self, resource: ResourceRef, rules: tuple[FirewallRule, ...], *, permit: MutationPermit
-    ) -> MutationResult:
-        self._authorize_and_verify(resource, permit, "firewall")
-        # Lightsail replaces the complete rule set on each write.  Keep IPv4
-        # and IPv6 sources in the same port entry so a dual-stack rule update
-        # cannot silently remove the other address family.
+    @staticmethod
+    def _port_infos(rules: tuple[FirewallRule, ...]) -> list[dict[str, object]]:
+        # 整体替换规则时，合并同端口双栈来源。ICMP 的代码 0 和通配值 -1 必须原样传递。
         grouped: dict[tuple[int, int, str], dict[str, object]] = {}
         for rule in rules:
-            key = (rule.port_from or 0, rule.port_to or 65535, rule.protocol)
+            key = (
+                rule.port_from if rule.port_from is not None else 0,
+                rule.port_to if rule.port_to is not None else 65535,
+                rule.protocol,
+            )
             entry = grouped.setdefault(
                 key,
                 {
@@ -570,7 +583,29 @@ class AwsLightsailProvider:
             else:
                 field = "cidrs"
             entry.setdefault(field, []).append(rule.source)
-        port_infos = list(grouped.values())
+        return list(grouped.values())
+
+    def open_ping(
+        self, resource: ResourceRef, family: int, *, permit: MutationPermit
+    ) -> MutationResult:
+        """存量实例仅增量放行一个地址族的回显请求，避免覆盖其它规则。"""
+        info = self._port_infos((ping_rule(family),))[0]
+        self._authorize_and_verify(resource, permit, "firewall")
+        try:
+            response = self.lightsail.open_instance_public_ports(
+                instanceName=resource.resource_id, portInfo=info,
+            )
+        except Exception as exc:
+            raise map_provider_error(self.provider, exc, write_started=True) from exc
+        return MutationResult(
+            "accepted", self._request_id(response), resource.resource_id, None, None
+        )
+
+    def configure_firewall(
+        self, resource: ResourceRef, rules: tuple[FirewallRule, ...], *, permit: MutationPermit
+    ) -> MutationResult:
+        self._authorize_and_verify(resource, permit, "firewall")
+        port_infos = self._port_infos(rules)
         try:
             response = self.lightsail.put_instance_public_ports(
                 instanceName=resource.resource_id, portInfos=port_infos

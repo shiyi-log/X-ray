@@ -34,7 +34,7 @@ const FormItem = Form.Item;
 const DescriptionItem = Descriptions.Item;
 const columns = [
   { title: '服务器', dataIndex: 'name', key: 'name' },
-  { title: 'IP 与 Google 代理检查', key: 'ip' },
+  { title: 'IP 与连通性检查', key: 'ip' },
   { title: '运行状态', key: 'runtime_status' },
   { title: '流量统计', key: 'traffic' },
   { title: '操作', key: 'actions' },
@@ -548,10 +548,15 @@ function closeDelete() {
       <PageState :loading="detailLoading" :error="detailError || undefined" @retry="selectedNode && openDetails(selectedNode)">
         <Descriptions v-if="selectedNode" bordered :column="1">
           <DescriptionItem label="服务器">{{ selectedNode.name }}</DescriptionItem>
-          <DescriptionItem label="IP 与 Google 代理检查">
+          <DescriptionItem label="IP 与连通性检查">
             <NodeAddresses :node="selectedNode" />
+            <p v-if="selectedNode.bt_checks?.length" class="mt-2 text-xs text-muted-foreground">
+              宝塔 TCP 拨测在山西移动和山西联通之间轮换，每轮使用一个测点。
+              启用自动换址后，若 IPv4 明确不可达且通过地址和防火墙校验，系统会从订阅撤下该服务器，立即停机再开机以更换动态 IPv4。
+              同一次故障只尝试一次。IPv6 不可达或结果未验证时，不触发换址。
+            </p>
             <p class="mt-2 text-xs text-muted-foreground">
-              检查沿用服务器状态同步的开关和间隔，故障处理独立于每日重启。{{ googleCheckPolicy }}
+              Google 检查沿用服务器状态同步的开关和间隔，故障处理独立于每日重启。{{ googleCheckPolicy }}
             </p>
           </DescriptionItem>
           <DescriptionItem label="平台">{{ providerLabel(selectedNode.provider) }}</DescriptionItem>

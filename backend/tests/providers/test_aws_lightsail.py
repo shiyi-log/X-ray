@@ -699,3 +699,44 @@ def test_list_instances_rejects_non_string_continuation_tokens(invalid_token):
         provider.list_instances("us-east-1")
 
     assert caught.value.code == "CLOUD_INVENTORY_PAGINATION_INVALID"
+
+
+def test_icmp_codes_survive_replacement_and_incremental_open_uses_only_one_family():
+    ref = account()
+    resource = ResourceRef(ref, "ap-southeast-1", "node-1")
+    permit = MutationPermit(
+        uuid4(), "op", "firewall", ref.id, ref.external_account_id, resource.region,
+        resource.resource_id, timezone.now() + timedelta(minutes=1), 1,
+    )
+    lightsail = Mock()
+    lightsail.get_instance.return_value = {
+        "instance": {"name": "node-1", "state": "running", "tags": []}
+    }
+    lightsail.put_instance_public_ports.return_value = {}
+    lightsail.open_instance_public_ports.return_value = {}
+    provider = AwsLightsailProvider(
+        ref, resource.region, lightsail_client=lightsail, sts_client=Mock(),
+        authorizer=StaticWriteAuthorizer(permit),
+    )
+    v4 = {"protocol": "icmp", "fromPort": 8, "toPort": 0, "cidrs": ["0.0.0.0/0"]}
+    v6 = {"protocol": "icmpv6", "fromPort": 128, "toPort": 0, "ipv6Cidrs": ["::/0"]}
+    lightsail.get_instance_port_states.return_value = {
+        "portStates": [v4, v6, {**v4, "state": "closed", "fromPort": 3}]
+    }
+    rules = provider.get_firewall(resource).rules
+    provider.configure_firewall(resource, rules, permit=permit)
+    lightsail.put_instance_public_ports.assert_called_once_with(
+        instanceName="node-1", portInfos=[v4, v6],
+    )
+    for family, info in ((4, v4), (6, v6)):
+        provider.open_ping(resource, family, permit=permit)
+        lightsail.open_instance_public_ports.assert_called_once_with(
+            instanceName="node-1", portInfo=info,
+        )
+        lightsail.open_instance_public_ports.reset_mock()
+    with pytest.raises(DomainError):
+        provider.open_ping(resource, 5, permit=permit)
+    with pytest.raises(DomainError):
+        provider.open_ping(resource, 4, permit=None)
+    lightsail.open_instance_public_ports.assert_not_called()
+    assert lightsail.put_instance_public_ports.call_count == 1
