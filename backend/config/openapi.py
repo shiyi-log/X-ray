@@ -563,6 +563,7 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "addresses": {"type": "array", "items": {"type": "object"}},
                     "google_checks": {"type": "array", "items": _ref("GoogleAddressCheck")},
                     "bt_checks": {"type": "array", "items": _ref("BtAddressCheck")},
+                    "bt_republish_pending": {"type": "boolean"},
                     "traffic_upload_bytes": {"type": "integer", "minimum": 0},
                     "traffic_download_bytes": {"type": "integer", "minimum": 0},
                     "traffic_total_bytes": {"type": "integer", "minimum": 0},

@@ -489,12 +489,20 @@ class NodeLifecycle:
             locked.addresses = addresses
             if gate_changed_addresses:
                 retain_verified_addresses(locked, previous)
+                from .google_health import public_probe_targets
+
+                if settings.XRAY_BT_CHECK_ENABLED and any(
+                    family == 4 and address not in previous
+                    for address, family in public_probe_targets(locked).items()
+                ):
+                    locked.bt_probe_state["awaiting_ipv4"] = True
             locked.raw_cloud_state = instance.raw_state
             locked.observed_at = instance.observed_at
             locked.observation_error = ""
             locked.save(
                 update_fields=[
                     "addresses",
+                    "bt_probe_state",
                     "google_probe_state",
                     "raw_cloud_state",
                     "health_state",
@@ -554,6 +562,10 @@ class NodeLifecycle:
         from apps.subscriptions.publishing import Publisher
 
         try:
+            # 末台服务器等待国内复验时允许暂时没有入口，开机任务须先结束。
+            node = ManagedNode.objects.only("bt_probe_state").get(pk=node_id)
+            if node.bt_republish_pending:
+                return Publisher.refresh_node_address(node_id, allow_empty=True)
             return Publisher.refresh_node_address(node_id)
         except Exception:
             return {"published": 0, "failed": 1}

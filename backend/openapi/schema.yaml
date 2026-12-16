@@ -3010,6 +3010,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BtAddressCheck'
+        bt_republish_pending:
+          type: boolean
         traffic_upload_bytes:
           type: integer
           minimum: 0
