@@ -234,7 +234,7 @@ def test_single_site_windows_preserve_results_and_switch_sites(
     assert first["sites"][0]["node_id"] == 11
     queue.reset_mock()
     provider = dual[1]
-    for elapsed in [5, 5, 5]:
+    for elapsed in [5]:
         shanxi[0] += timedelta(minutes=elapsed)
         provider.instances[node.external_id] = replace(
             provider.instances[node.external_id], observed_at=shanxi[0],
@@ -242,24 +242,24 @@ def test_single_site_windows_preserve_results_and_switch_sites(
         run()
         assert bt.checks(node)[OLD] == first
     queue.assert_not_called()
-    shanxi[0] += timedelta(minutes=3)
+    shanxi[0] += timedelta(minutes=4)
     measure(slots=[12], failed=False)
     assert bt.checks(node)[OLD]["sites"][0]["node_id"] == 12
-    shanxi[0] += timedelta(minutes=18)
+    shanxi[0] += timedelta(minutes=9)
     measure(slots=[11], failed=False)
     assert bt.checks(node)[OLD]["sites"][0]["node_id"] == 11
 
 
 def test_single_site_cross_window_busy_does_not_submit_twice(shanxi, queue, run):
-    shanxi[0] += timedelta(minutes=17)
+    shanxi[0] += timedelta(minutes=8)
     run()
-    assert queue.call_count == 2
+    assert queue.call_count == 1
     shanxi[0] += timedelta(minutes=1)
     run()
-    assert queue.call_count == 2
+    assert queue.call_count == 1
     shanxi[0] += timedelta(minutes=4)
     run()
-    assert queue.call_count == 4
+    assert queue.call_count == 2
 
 
 def test_budget_denied_before_creating_task(pool, queue, run, shanxi, monkeypatch):
@@ -283,8 +283,8 @@ def test_single_site_beijing_full_day_and_next_midnight(shanxi):
     now = shanxi[0]
     slots = [_window(now + timedelta(minutes=n)) for n in range(0, 1440, 5)]
     ordered = list(dict.fromkeys(slots))
-    assert len(ordered) == 80
-    assert [_site_ids(window)[0] for window in ordered] == [11, 12] * 40
+    assert len(ordered) == 160
+    assert [_site_ids(window)[0] for window in ordered] == [11, 12] * 80
     assert _site_ids(_window(now - timedelta(microseconds=1))) == [12]
     assert _site_ids(_window(now + timedelta(days=1))) == [11]
 

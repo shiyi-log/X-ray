@@ -171,3 +171,31 @@ def test_status_alone_cannot_restart(sites, extra):
     assert recovery_evidence(
         sites, sites, rows, IP, 8388, single_site=len(sites) == 1,
     ) == "FAILED"
+
+
+@pytest.mark.parametrize("family", ["dual", "ipv4"])
+def test_shanxi_receipt_matches_reported_ip_and_tcp_state(family):
+    row = {
+        "node_id": 11, "host": IP, "response_ip": IP, "ip_family": family,
+        "status": "succeeded", "open": True, "connect": 95050,
+    }
+
+    def evidence(sample):
+        return recovery_evidence([11], [11], [sample], IP, 8388, single_site=True)
+
+    assert summarize([11], [11], [row]) == (
+        "PASSED", [{"node_id": 11, "status": "PASSED", "latency_ms": 95}],
+    )
+    assert evidence(row) == "PASSED"
+    failure = row | {
+        "status": "failed", "open": None, "connect": 8000912,
+        "error": {"code": "TCP_CONNECT_FAILED", "message": "合成测点错误"},
+    }
+    assert evidence(failure) == "FAILED"
+    for change in (
+        {"host": "192.0.2.90"}, {"response_ip": ""}, {"connect": 0}, {"connect": True},
+        {"error": {"code": "TCP_IPV4_UNAVAILABLE"}}, {"open": True},
+    ):
+        assert evidence(failure | change) == "UNAVAILABLE"
+    unknown = failure | {"error": {"code": "TCP_IPV4_UNAVAILABLE"}}
+    assert summarize([11], [11], [unknown])[0] == "UNAVAILABLE"

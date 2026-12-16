@@ -25,11 +25,11 @@ logger = logging.getLogger(__name__)
 
 
 def _window(now):
-    """北京时间每日 80 个半开窗口，午夜从山西移动重新开始。"""
+    """北京时间每日 160 个半开窗口，午夜从山西移动重新开始。"""
     if not getattr(settings, "XRAY_BT_SINGLE_SITE_ENABLED", False):
         return None
     local = now.astimezone(ZoneInfo("Asia/Shanghai"))
-    return local.date().toordinal() * 80 + (local.hour * 60 + local.minute) // 18
+    return local.date().toordinal() * 160 + (local.hour * 60 + local.minute) // 9
 
 
 def _site_ids(window):
@@ -128,7 +128,7 @@ def queue_bt_checks(node: ManagedNode, operation_id):
                     return
                 previous = current.bt_probe_state
                 if window is not None and previous.get("window") is not None:
-                    # 同一节点的两个地址共享窗口，上一轮未完成时不跨窗重复下单。
+                    # 同一节点每个窗口只提交一次，上一轮未完成时不跨窗重复下单。
                     if previous["window"] >= window or (
                         timezone.now() < parse_datetime(previous["deadline"])
                         and any(row["status"] == "PENDING" for row in previous["checks"])
@@ -139,6 +139,8 @@ def queue_bt_checks(node: ManagedNode, operation_id):
                     {"address": address, "family": family, "port": BOOTSTRAP_PROTOCOL["port"],
                      "checked_at": now, "sites": [], "status": "PENDING", "step": 0}
                     for address, family in public_probe_targets(current).items()
+                    # 山西单测点的 TCP 接口按 IPv4 执行，IPv6 继续由 Google 双栈检查。
+                    if window is None or family == 4
                 ]
                 # 已尝试换址的故障跨轮次、跨新地址保留，完整验证可达后才能重新触发。
                 handled = current.bt_probe_state.get("handled")
