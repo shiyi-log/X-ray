@@ -59,13 +59,19 @@ def _retry_confirmed(node, prior_cycle, current_ip, refresh):
     ).first()
     if not start or refresh.created_at < start.updated_at + timedelta(minutes=5):
         return False
+    # 只忽略本故障中确认未执行云写入、并已成功回滚的自动停机尝试。
+    rejected = operations.filter(
+        kind="node.stop", status="FAILED", params__automation__trigger="bt",
+        steps__name="bt.stop.restored", steps__status="CONFIRMED",
+        steps__evidence__prior_cycle=prior_cycle,
+    ).exclude(steps__name="cloud.stop")
     return (
         any(row.get("address") == current_ip and row.get("status") == "PASSED"
             for row in start.result.get("google_checks", []))
         and not operations.filter(
             kind__in=["node.stop", "node.start", "node.reboot"],
             created_at__gt=start.created_at,
-        ).exists()
+        ).exclude(pk__in=rejected).exists()
     )
 
 
@@ -174,6 +180,11 @@ def restore_after_rejected_stop(stop):
                 state.pop("candidate", None)
                 if restart.get("prior_bt_cycle"):
                     state["handled"] = restart["prior_bt_cycle"]
+                    stop.steps.create(
+                        name="bt.stop.restored", phase="recovery", status="CONFIRMED",
+                        evidence={"prior_cycle": state["handled"]},
+                        finished_at=timezone.now(),
+                    )
                 else:
                     state.pop("handled", None)
                 if restart.get("was_healthy"):

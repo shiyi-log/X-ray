@@ -456,3 +456,7 @@ def test_retry_firewall_change_keeps_waiting_for_current_address(
     assert node.bt_probe_state["handled"] == prior
     assert node.bt_republish_pending and NEW not in google.checks.published(sub)
     assert dual[1].action_calls == ["stop", "start"]
+    enabled.return_value = True
+    shanxi[0] += timedelta(minutes=9)
+    measure(slots=[11])
+    assert Operation.objects.filter(kind="node.stop", status="PENDING").count() == 1
