@@ -219,7 +219,12 @@ describe('server management', () => {
       expect(detailText()).toContain('启用自动换址后');
       expect(detailText()).toContain('IPv4 明确不可达');
       expect(detailText()).toContain('立即停机再开机');
-      expect(detailText()).toContain('同一次故障只尝试一次');
+      expect(detailText()).toContain('每 9 分钟');
+      expect(detailText()).toContain('后续定时拨测确认新 IPv4 仍不可达');
+      expect(detailText()).toContain('再次换址');
+      expect(detailText()).not.toContain('同一次故障只尝试一次');
+      expect(detailText()).toContain('Google 检查中，IPv4 连续 3 轮失败');
+      expect(detailText()).toContain('每次故障只自动尝试一次停机再启动');
       expect(detailText()).toContain('IPv6 不可达或结果未验证时，不触发换址');
     } finally { wrapper.unmount(); }
   });

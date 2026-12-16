@@ -38,3 +38,20 @@ def test_subscription_refresh_after_address_change(monkeypatch):
     monkeypatch.setattr(public_views.PublicSubscriptionReader, "read", Mock(return_value=b""))
     response = public_views.public_subscription(RequestFactory().get("/"), "")
     assert response["profile-update-interval"] == "1"
+
+
+@pytest.mark.django_db
+def test_unlimited_still_counts_past_five_hundred(settings):
+    from apps.nodes.bt_budget import reserve_bt_credit
+
+    settings.XRAY_BT_CHECK_ENABLED = True
+    settings.XRAY_BT_DAILY_LIMIT = 0
+    sync, _ = NodeStatusSyncSetting.objects.update_or_create(
+        singleton_key=1, defaults={"enabled": True},
+    )
+    assert reserve_bt_credit(500)
+    assert reserve_bt_credit(1)
+    assert not reserve_bt_credit(0)
+    assert not reserve_bt_credit(-1)
+    sync.refresh_from_db()
+    assert sync.bt_budget["used"] == 501

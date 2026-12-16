@@ -1,6 +1,7 @@
 """只在受管动态 IPv4 的同一轮全部测点明确失败时，申请一次换址。"""
 
 import logging
+from datetime import timedelta
 from functools import partial
 
 from django.conf import settings
@@ -31,6 +32,43 @@ def enabled():
     )
 
 
+def _retry_confirmed(node, prior_cycle, current_ip, refresh):
+    """只重试上次确认换出的新地址，不能把同一轮失败重复当作授权。"""
+    operations = Operation.objects.filter(target_type="node", target_id=node.pk)
+    previous = operations.filter(
+        params__automation__kind="google_recovery", params__automation__trigger="bt",
+        params__automation__cycle_id=prior_cycle, params__region=node.region,
+        params__account_id=str(node.cloud_account_id),
+        cloud_credential_version_id=node.cloud_credential_version_id,
+        status="SUCCEEDED", result__provider_operation_status="SUCCEEDED",
+    )
+    stop = previous.filter(kind="node.stop", result__observed_state="stopped").first()
+    if not stop:
+        return False
+    evidence = stop.steps.filter(
+        name="cloud.stop.automation_preflight", status="CONFIRMED",
+        evidence__external_id=node.external_id,
+    ).values_list("evidence", flat=True).first()
+    old = (evidence or {}).get("previous_ipv4", [])
+    if len(old) != 1 or current_ip == old[0]:
+        return False
+    start = previous.filter(
+        kind="node.start", params__automation__stop_operation_id=str(stop.pk),
+        result__addresses_changed=True, result__observed_state="running",
+        result__health_probe_status="CONFIRMED",
+    ).first()
+    if not start or refresh.created_at < start.updated_at + timedelta(minutes=5):
+        return False
+    return (
+        any(row.get("address") == current_ip and row.get("status") == "PASSED"
+            for row in start.result.get("google_checks", []))
+        and not operations.filter(
+            kind__in=["node.stop", "node.start", "node.reboot"],
+            created_at__gt=start.created_at,
+        ).exists()
+    )
+
+
 def _candidate(node, cycle, *, queued):
     state = node.bt_probe_state
     google = node.google_probe_state
@@ -48,7 +86,7 @@ def _candidate(node, cycle, *, queued):
         or google.get("operation_id") != cycle or google.get("external_id") != node.external_id
         or google.get("generation") != node.applied_generation
         or (queued and state.get("handled") != cycle)
-        or (not queued and (state.get("handled") or google.get("restart")))
+        or (not queued and (state.get("handled") == cycle or google.get("restart")))
     ):
         return False
     rows = [row for row in state["checks"] if row["family"] == 4]
@@ -77,11 +115,14 @@ def confirmed_failure(node, sync, cycle, *, queued=False):
         params__region=node.region, params__account_id=str(node.cloud_account_id),
         created_at__gte=sync.last_scheduled_at,
     )
-    return (
-        trigger.exists()
-        and str(refreshes.order_by("-created_at", "-pk").values_list("pk", flat=True).first())
-        == cycle
-    )
+    refresh = trigger.first()
+    latest = refreshes.order_by("-created_at", "-pk").values_list("pk", flat=True).first()
+    if not refresh or str(latest) != cycle:
+        return False
+    prior = node.bt_probe_state.get("handled")
+    if prior and not queued:
+        return _retry_confirmed(node, prior, dynamic_ipv4_addresses(node)[0], refresh)
+    return True
 
 
 def firewall_ready(node):
@@ -131,7 +172,10 @@ def restore_after_rejected_stop(stop):
                     return
                 node.google_probe_state.pop("restart")
                 state.pop("candidate", None)
-                state.pop("handled", None)
+                if restart.get("prior_bt_cycle"):
+                    state["handled"] = restart["prior_bt_cycle"]
+                else:
+                    state.pop("handled", None)
                 if restart.get("was_healthy"):
                     node.health_state = "HEALTHY"
                 node.save(update_fields=["google_probe_state", "bt_probe_state", "health_state"])
@@ -177,6 +221,8 @@ def _resume(node_id, cycle):
                 "was_healthy": was_healthy,
                 "previous_ipv4": list(dynamic_ipv4_addresses(node)),
             }
+            if prior := node.bt_probe_state.get("handled"):
+                node.google_probe_state["restart"]["prior_bt_cycle"] = prior
             node.bt_probe_state["handled"] = cycle
             node.save(update_fields=["google_probe_state", "bt_probe_state"])
     except Exception:

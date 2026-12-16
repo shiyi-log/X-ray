@@ -157,7 +157,7 @@ XRAY_BT_CHECK_ENABLED = env_bool("XRAY_BT_CHECK_ENABLED")
 XRAY_BT_NODE_IDS = env_list("XRAY_BT_NODE_IDS")
 XRAY_BT_SINGLE_SITE_ENABLED = env_bool("XRAY_BT_SINGLE_SITE_ENABLED")
 XRAY_BT_RECOVERY_ENABLED = env_bool("XRAY_BT_RECOVERY_ENABLED")
-XRAY_BT_DAILY_LIMIT = int(os.getenv("XRAY_BT_DAILY_LIMIT", "500"))
+XRAY_BT_DAILY_LIMIT = int(os.getenv("XRAY_BT_DAILY_LIMIT", "0"))
 XRAY_BT_API_KEY_FILE = os.getenv("XRAY_BT_API_KEY_FILE", "/run/secrets/bt_api_key")
 XRAY_USAGE_FETCHER = os.getenv(
     "XRAY_USAGE_FETCHER", "apps.subscriptions.node_agent.fetch_usage"
