@@ -9653,3 +9653,13 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 范围包括当前 `docs/progress.md`、`docs/project-ledger.md`、`docs/version-record.md` 的既有追加，修正其中重复的 v0.0.18 发布记录，并同步 `VERSION`、`CHANGELOG.md`、README、后端/前端包版本、`backend/uv.lock` 项目版本、安装器默认标签和说明、验收矩阵。排除 `archive/`、Shop 及其变体、运行服务、数据库、凭据、云资源、SSH、生产部署、镜像构建和 `deploy/scripts/release.sh` 生产升级。
 - 已有工作树差异视为本轮用户授权的交付内容，不覆盖或清理其他文件。当前只有三份已跟踪文档差异，没有未跟踪文件；被 Git 忽略的依赖和缓存继续保留。发布前运行差异检查、边界检查、锁文件核验、验收矩阵校验、脱敏秘密扫描和安装器静态/打包测试。主线 CI 由推送触发，待其对应本次提交成功后再创建标签和 Release。
 - 风险包括文档版本发布不代表生产上线、版本字段遗漏导致安装器引用不一致、GitHub 写入结果不明和安装器包生成错误。回退采用 `git revert` 或保留 `v0.0.18` 作为上一阶段标签，不删除或移动既有标签，不恢复数据库、凭据、安全历史或云状态。若 CI、标签、包校验或 Release 结果不明确，先读取远端状态再决定是否重试。
+
+
+## 2026-12-18T07:25:39+08:00 — v0.0.19 提交、PR 合并、推送与 GitHub Release 收尾
+
+- 本轮用户授权的发布范围已完成。版本号由当前 `v0.0.18` 按未指定版本时的补丁级规则推断为 `v0.0.19`，该推断已写入 PR #25 和发布说明。仓库硬规则要求直接在现有 `main` 工作且不创建或切换本地分支；GitHub 分支保护又要求 `PR Agent - Review`，因此保留本地 `main` 提交不变，仅创建远端候选引用 `codex/release-v0.0.19-20261218` 和 PR #25 完成必要审查与合并。
+- 直接 `git push origin main` 被仓库规则拒绝，退出 1，原因是缺少必需的 `PR Agent - Review`。随后候选引用推送成功，PR #25 创建并标记 ready。未参与实现的独立审查者对精确候选 `3f1ff38dce8f79c94708d27865007a7418041f98` 相对 `ae3f3ff07b0e12908ca5fd2e26bf30ff4f61449d` 审查无阻断。PR Python/Vue CI run `50179759569` 成功，PR Agent 结论 `NEUTRAL`，PR #25 合并于 23:14:31 +08:00，实际合并提交 `d1962d681eae2ff961cde60c822c6ea252ffb8ad`。
+- `git fetch origin main`、`git merge --ff-only origin/main` 和祖先关系核验退出 0，本地 `main` 与 `origin/main` 均为 `d1962d681eae2ff961cde60c822c6ea252ffb8ad`。合并后的主线 CI run `50181068205` 和 Dependency Graph run `50181076486` 成功。
+- 本地 annotated tag `v0.0.19` 创建并推送成功。tag object `cb30ed42c3c098e6d0a218fdc07456402bed5038`，peeled commit 与合并提交一致。首次在原工作树打包时发现被忽略的 `installer/__pycache__` 会被旧脚本递归纳入归档，首次资产仅留在工作区外临时目录，未上传。随后用合并提交创建干净 detached worktree 重新打包，校验退出 0，归档不含 `__pycache__` 或 `.pyc`。清洁资产为归档 `935ff28cd5739afe5e2b9ab21ffed1fab0cb9ef539062c5e913f71090b947970`、manifest `7fa5083462410db8315ada4dcd25c920c1af30f900a0c2e6bf1cb2b004e3f958`，`SHA256SUMS` 与两者一致。
+- GitHub Release `v0.0.19` 创建成功，正式、非草稿、非预发布，三项资产均 uploaded。回下载后的 SHA-256、manifest 版本/标签/提交、缓存排除和本地清洁包一致。发布 URL 为 `https://github.com/shiyi-log/X-ray/releases/tag/v0.0.19`。
+- 最终范围验证：`git diff --check`、边界、锁文件、验收矩阵、安装器语法/聚焦测试、gitleaks 及版本一致性均通过。未执行生产 `deploy/scripts/release.sh`、镜像发布、数据库迁移、SSH、云写、公网探测或真实客户端验收。当前主工作树干净。另有一个既存 detached worktree `/Users/shiyi/.codex/worktrees/1dfc/X-ray` 在 `ae3f3ff` 且保留其原有脏文件，未读取或修改其内容。

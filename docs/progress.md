@@ -827,11 +827,13 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 - 内存 SQLite 下 12 项测试通过，包含 Argon2、旧会话和挑战撤销、模拟登录请求（1、257、2,049 和 65,537 个字符）及截短失败。Swift 校验和 UTF-8 管道 7 组通过。边界、锁文件、验收矩阵、差异与工具源文件脱敏检查通过。未代用户提交，未验证线上密码、实际登录和验证码。
 
 
-## 2026-12-18 v0.0.19 文档版本候选
+## 2026-12-18 v0.0.19 文档版本发布
 
 | 门禁 | 状态 | 证据 |
 | --- | --- | --- |
-| 文档和版本元数据 | passed | 当前审计记录整理为单一提交范围，版本字段同步到 `0.0.19`，安装器默认标签和验收矩阵已同步。 |
-| 源码静态门禁 | not-run | 将在提交前和推送后分别执行本地差异、边界、锁、验收矩阵、秘密扫描和主线 CI。 |
-| GitHub 标签、安装器和 Release | not-run | 待主线提交及 CI 通过后创建不可变 `v0.0.19` 标签并核对三项发布资产。 |
-| 生产、真实云和客户端 | not-run | 本版排除生产部署、云写入、SSH、公网探测、数据库迁移和真实客户端验收。 |
+| 文档和版本元数据 | passed | 当前审计记录整理为单一发布范围，v0.0.18 重复发布记录已合并，`VERSION`、后端/前端包、`backend/uv.lock`、安装器默认标签和验收矩阵均同步到 `0.0.19`。 |
+| 独立项目审查 | passed | 未参与实现的审查者针对 `3f1ff38dce8f79c94708d27865007a7418041f98` 对 `ae3f3ff07b0e12908ca5fd2e26bf30ff4f61449d` 完成审查，无阻断。 |
+| 本地源码门禁 | passed | `git diff --check`、`bash scripts/check-boundary.sh`、两份 `uv lock --check --offline`、`python3 scripts/validate-acceptance.py`、安装器 `bash -n`、版本一致性和 gitleaks 脱敏扫描均通过。安装器测试 `3 passed, 1 skipped`。 |
+| PR 与主线 CI | passed | [PR #25](https://github.com/shiyi-log/X-ray/pull/25) 合并提交 `d1962d681eae2ff961cde60c822c6ea252ffb8ad`。PR CI run `50179759569` 和主线 CI run `50181068205` 成功，PR Agent 结论为 `NEUTRAL`。 |
+| GitHub 标签和 Release | passed | annotated `v0.0.19` 标签对象 `cb30ed42c3c098e6d0a218fdc07456402bed5038`，peeled 到 `d1962d681eae2ff961cde60c822c6ea252ffb8ad`。 [正式 Release](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.19) 非草稿、非预发布，三项资产远端 SHA-256 与 `SHA256SUMS` 及本地清洁打包结果一致：归档 `935ff28cd5739afe5e2b9ab21ffed1fab0cb9ef539062c5e913f71090b947970`、manifest `7fa5083462410db8315ada4dcd25c920c1af30f900a0c2e6bf1cb2b004e3f958`。 |
+| 生产、真实云和客户端 | not-run | 本版为文档和版本元数据发布，排除生产部署、云写入、SSH、公网探测、数据库迁移和真实客户端验收。 |
