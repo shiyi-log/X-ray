@@ -69,6 +69,22 @@ P6 本地镜像 ID：backend `sha256:c219bc15b6abbe24e40be12aec723d63c5b3183e74b
 
 新增 `cloud_accounts.0003_allow_unverified_accounts`，已在一次性 SQLite 验证旧账号及凭据版本保留。实际运行环境迁移和部署尚未执行。回退参考 `v0.0.1`，保留当前数据库架构、审计和云状态。
 
+
+## 2026-12-12 新版本序列 v0.0.3
+
+订阅集中到一个池，创建后直接发布。创建模板移入订阅管理配置，支持预设下拉。服务器表简化地区与目标台数编辑，修复 SQLite 自动缩容的归属查询。云账号支持分次保存待验证凭据。本机 Docker 升级执行器随源码提供。 [PR #9](https://github.com/shiyi-log/X-ray/pull/9)
+
+合并提交为 `5200781c4fdf36a61b2397a1f090813f1df0e386`，附注标签对象为 `7a08c22a8a612c14f6c6760e5ebcebb7563bf8f6`。GitHub 于 21:56:45（UTC+08）发布并设为最新版。安装器、发布清单和 `SHA256SUMS` 的公开下载与本地字节一致。安装器 SHA-256 为 `c172dbb8f80622a8bf606aa3883e17af3adea6a936288e71f7bccd950bc48988`。 [正式发布](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.3) · [主分支源码 CI](https://github.com/shiyi-log/X-ray/actions/runs/48982228499)
+
+本版无新增数据库迁移。交付范围为 GitHub 源码与安装器。应用回退参考 v0.0.2，源码回退保留数据库架构、审计与云状态。
+
+
+## 2026-12-13 生产切换到 v0.0.3
+
+生产 X-ray 从 0.0.1 升级到 0.0.3。发版源码是 `5200781c4fdf36a61b2397a1f090813f1df0e386`，于 00:44:30（UTC+08）完成。加密备份通过 SHA-256 校验，`cloud_accounts.0003_allow_unverified_accounts` 已应用。管理及订阅入口健康，后台 worker 已应答。生产库的云账号、受管节点和活动订阅数量与上线前一致。 [管理台](https://admin.xray.ai163.cc/) · [订阅健康检查](https://sub.xray.ai163.cc/health/live)
+
+应用回退使用原 0.0.1 不可变镜像和该次发布保存的配置，保留已迁移数据和安全历史。
+
 ## 2026-12-13 · v0.0.4 版本范围与回退
 
 本版改进服务器创建、执行异常后的对账、每日重启、订阅恢复和管理列表，详见 [更新说明](../CHANGELOG.md) 和 [PR #10](https://github.com/shiyi-log/X-ray/pull/10)。交付范围为 GitHub 源码和静态安装器，实际发布状态以 [GitHub 发行页](https://github.com/shiyi-log/X-ray/releases) 为准。
@@ -106,9 +122,13 @@ P6 本地镜像 ID：backend `sha256:c219bc15b6abbe24e40be12aec723d63c5b3183e74b
 
 - Google 定时连通性检查与 IPv4 故障恢复。已启用状态同步的生产站点升级后会启用自动重启。独立保留每日轮换。新增 nodes.0010 和 worker 双栈网络。回退前先关闭状态同步并核清在途操作，保留数据、订阅与审计。
 
+- [PR #19](https://github.com/shiyi-log/X-ray/pull/19) 已合并为 d11a6d7006763f079523af88e62f1e49b3ee624c，北京时间 2026-12-14 16:51:43 发布 [v0.0.13](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.13)。3 个资产回下载与 SHA-256 一致。16:59:35 完成生产升级，已核对备份、nodes.0010、10 个服务、双栈 worker 和公网静态资源。未执行恢复演练或主动停机测试。
+
 ## 2026-12-15 v0.0.14
 
 - IPv4 第三轮确认失败、整机撤下成功后直接提交停机，确认已停止后直接提交开机。独立于每日轮换。回退至 v0.0.13 前核对在途操作，保留已发生的云端变更，无数据库结构变化。
+
+- [PR #20](https://github.com/shiyi-log/X-ray/pull/20) 合并提交 606017aedaf802a5a197cd68a4c478a210f21902。[v0.0.14](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.14) 于北京时间 2026-12-15 17:14:18 正式发布，3 项附件复核一致。17:23:10 生产从 0.0.13 升到 0.0.14，备份复核通过，未应用迁移。17:24 首轮定时双栈检查 6/6 通过，两个订阅均与节点一致。未主动制造故障或换 IP。
 
 ## 2026-12-16 · v0.0.15
 
@@ -118,10 +138,24 @@ P6 本地镜像 ID：backend `sha256:c219bc15b6abbe24e40be12aec723d63c5b3183e74b
 
 - 修正 0.0.15 实际 TCP 回执和山西单点 IPv4 调度。相对 76da5db 无新迁移，沿用既有预算和故障锁。
 
+- [PR #21](https://github.com/shiyi-log/X-ray/pull/21) 合入 76da5db，v0.0.15 于 2026-12-16 23:15:48 发布并于 23:19:01 升级完成。两个迁移与备份通过。
+- [PR #22](https://github.com/shiyi-log/X-ray/pull/22) 合入 43171fea3856131b65155310810d960df2c8d42b，[v0.0.16](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.16) 于北京时间 2026-12-17 00:37:14 发布，00:39:56 升级完成，沿用两项迁移。旧版镜像和备份保留，回退前必须先处理在途停启。
+
 ## v0.0.17
 
 - 换址后在当前新 IPv4 的宝塔和 Google 及本轮应用核验通过后恢复订阅。无新迁移。回退到 0.0.16 前须考虑旧版会提前重新发布。
 
+- [PR #23](https://github.com/shiyi-log/X-ray/pull/23) 合并到 6f73f449aa04c16773e8dd1fcdeac5174c932ef8。[v0.0.17](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.17) 于北京时间 2026-12-17 01:54:24 正式发布。01:56:54 升级完成，备份通过，无新增迁移。
+
 ## v0.0.18
 
 - 生产停用每日固定换址。上次已确认换出的动态 IPv4，在间隔后仍明确连接失败时可以按新轮次重试。保留健康节点及待复验门禁。每日用量默认统计不设上限，显式正数仍生效。无新增迁移。
+
+- [PR #24](https://github.com/shiyi-log/X-ray/pull/24) 合并到 ae3f3ff07b0e12908ca5fd2e26bf30ff4f61449d。[正式版 v0.0.18](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.18) 北京时间 2026-12-17 05:09:40 发布，05:12:14 生产升级完成。上一版回退须恢复正数限额配置，并将 `XRAY_BT_DAILY_LIMIT` 切回原正数值，避免旧版将 0 解释为完全禁用。
+
+
+## 2026-12-18 v0.0.19 文档版本
+
+- 本版整理 2026-12-12 至 2026-12-18 的历史验收、迁移和管理员恢复记录，修正 v0.0.18 重复发布记录，并同步 `VERSION`、包版本、CHANGELOG、安装器默认标签和验收矩阵。
+- 无应用代码、数据库迁移、云资源或生产部署变更。发布证据将在 `v0.0.19` 标签和 GitHub Release 创建后补录。
+- 源码回退使用 `v0.0.18` 或对本轮提交执行 `git revert`，不恢复数据库、凭据、安全事件或云状态。
