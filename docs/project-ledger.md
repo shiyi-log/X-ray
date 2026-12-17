@@ -9195,6 +9195,124 @@ Mapping correction: the old `v0.12.1` annotated tag object is `725bde1664442ec5a
 - 用户明确批准仅用现有模板在 AWS Lightsail 新加坡真实补齐两台 Nano Ubuntu 24.04、通过 SSH 配置节点并验证订阅。创建前验证绑定账号身份、模板容量和固定安装包。通过现有预留、操作及启动服务按两套唯一请求键执行。读取配置与钥匙串密钥仅在进程内，避免在输出中出现密钥、令牌、IP 或带秘密的异常。此次保留全局调度、运行环境及现有浏览器状态，禁止删除、释放、修改其它项目或替换失败实例。
 - 真实创建可能计费。若创建结果不明，按原请求键进行只读归属核对，避免重复创建。订阅验证使用现有订阅和健康证据，通过解密结果做内存计数，避免新发或轮换真实链接。任何云删除及数据恢复需单独授权，当前回退仅适用于临时配置与源码。
 
+
+## 2026-12-12T21:00:35+08:00 — 两台 Lightsail 实机验收结果
+
+- 通过现有钥匙串和专用 PyCharm 库在进程内核对绑定 AWS 实际身份、区域套餐及镜像，读取 Lightsail Nano 套餐价每台 5 美元/月。固定 Xray 26.3.27 Linux AMD64 安装包 SHA-256 校验通过（0）。采用原有 `reserve_node`、`OperationService.submit` 和现有操作处理器，只处理这次的两个稳定创建键和对应节点。两次创建、两次状态读回成功（0）。AWS 按确定性名称、标签及发起键回读两台运行实例。项目库存通过原有 `NodeResource` 表登记。
+- 第二台使用 AWS 临时证书通过 SSH 和安装验收（0）。第一台原证书通过 AWS 主机指纹证明但 SSH 用户认证两次被拒，初次初始化退出 1。保持 AWS 主机证明，仅单进程使用目标实例声明的区域默认密钥，原任务重试走完安装、防火墙回读及配置校验，健康检查因 API 出口故障未通过（1）。分阶段探测确认 HTTPS 代理发生超时及 503。限定当前 Lightsail 区域使用直接 TLS 连接，健康探针通过三项检查（0），再次沿用原任务完成初始化（0）。临时 SSH 材料、本机密钥及代理配置值未记录，未改全局配置。
+- 两台节点均由 AWS 回读 `running`、X-ray 状态 `READY/HEALTHY`。现有订阅第 2 版可用，原 Token 对应活动记录有效。使用现有解密器在内存检查 Mihomo 配置，含 2 台不同节点、4 条 IPv4/IPv6 代理配置（0）。原始链接只交付一次，本轮未读取原链接或做客户端 URL 下载冒烟，没有新发、轮换或撤销 Token。当前实例 9527 就绪、9528 操作中心和订阅管理返回 200（0），专用库记录 2 项创建、2 项刷新、2 项初始化全部成功。
+- 本次为特定两台受权资源的一次补齐。广泛自动调度、每日重启、缩容和通用发件箱分发均未运行。两台保持运行，没有删除、释放、迁移、部署或更改用户现有配置和会话。临时脚本只保留程序与非秘密批次键，云账单按 AWS 计。回退任何实际云资源需另行明确授权。
+- `git diff --check`、源码边界、根和后端冻结锁检查、与 HEAD 的三个锁文件对比、范围内文档和临时脚本 Gitleaks 100% 脱敏扫描、`git status --short --branch` 均退出 0。操作期间 `main` 出现上游工作区提交 `dd0238b`，其余工作保留。本轮只追加工作记录和运行验收证据，无产品源码、依赖、许可或版本改动。
+
+
+## 2026-12-12T21:02:45+08:00 — 启用 PyCharm 自动补齐范围
+
+- 用户在两台实机已运行、PyCharm 后续不会自动补齐的说明后回复「启用」。本轮让同一 PyCharm 开发实例按已保存间隔检查新加坡现有 Lightsail 模板和目标上限 2，存在本地已释放的配额时按现有预留、创建、实例回读、SSH 初始化及发布链路补齐。沿用固定帐号、地区、套餐和镜像；只处理该执行路径自己生成的操作，避免处理普通队列、自动缩容和每日重启。
+- 启动前核对本机实例归属、活动订阅及配额，隔离测试缺额且不缩容、重复运行不重复创建、已有队列隔离和实际 2/2 无新增。限制已启动的 PyCharm 进程为调度前提，使用原钥匙串密钥、既有服务端口和数据库。本机有效配额覆盖运行中及结果未确认的节点，失败和不可观测时不释放配额。回退先停用这条本机后台任务，再恢复对应源码和启动配置；保留数据库和云实例。
+
+
+## 2026-12-12T21:08:24+08:00 — PyCharm 自动补齐已启用
+
+- 服务器池调度新增显式仅补齐入口，保留原默认调用路径。仅补齐提交的创建操作带当前策略版本，专用执行器仅处理符合原模板、账号、凭据版本、节点归属和幂等键的创建任务及其精确回读和初始化。定时前检查同用户的受管 PyCharm 启动链及 9527 就绪。定时进程继续使用原钥匙串持久密钥和专用 SQLite，未启动通用队列分发、每日重启或删除任务。未知创建结果保留额度并待核实，暂不自动重发。
+- 先行后端测试 4 项失败（1），其中 1 项为后来取消的通用初始化调度接口尝试。最终补齐峰值、无重复、超额不删及相关回归 5 项通过（0），既有节点初始化聚焦 4 项通过（0）。私有执行器 4 项模拟安全检查和全新内存 SQLite 模拟流程通过（0），验证缺额提交、回读、精确初始化、重跑幂等及其他队列隔离。Ruff 首次报导入与行宽（1），格式调整后 Ruff 与格式核验退出 0。
+- 本机登记用户级 `local.xray.pycharm.pool-fill`，私有范围及 plist 权限 0600，`plutil -lint` 与 `launchctl bootstrap` 退出 0。每 60 秒唤醒，根据现有 15 分钟配额周期执行。启动后两次真实巡检均退出 0，首轮于 21:06:58 +08:00 记录排程，第二轮由系统定时唤醒。实机目标 2、占用 2、健康 2，两轮均新增 0；既有六项操作仍全成功，订阅第 2 版可用。9527 与 9528 HTTP 200，面板进程和登录会话无需重启。
+- 源码边界、`git diff --check`、根与后端冻结锁核验、三份锁文件对比、范围内文件及私有脚本和配置的 Gitleaks 100% 脱敏扫描、`git status --short --branch` 退出 0。保留此前真实创建两台的文档结果和 Git 历史。真实缺额验收未人为制造，未删除、重启或新购云节点，未运行生产环境。回退可卸载该 LaunchAgent，恢复仅补齐源码和私有入口，不改变已有云及数据库状态。
+
+
+## 2026-12-12T21:12:04+08:00 — dd0238b 复核意见修订范围
+
+- 按用户粘贴的八项复核意见及缺失用例检查当前 main。范围为一次性交付及首次同步发布的错误语义、手动身份验证联网开关说明、订阅列表翻页的已签发与待签发同步、服务器台数保存的原子并发条件。核对 GET/POST 装饰入口、发布修订响应的命名与轮换兼容、幂等重放的秘密隔离和未签发状态显示。
+- 初步核对显示订阅 GET/POST 现为外层分派给两个受保护入口，状态组件已有「未签发」显示。增加能够复现旧行为的用例，优先保留接口兼容、现有会话、错误后的草稿、授权及撤销语义。仅用独立 SQLite 与模拟前端验收。排除重启或写入本机实例、真实云请求、启停已启用的补齐任务、发布和部署。回退只恢复本轮源码、生成契约与测试，保留现有工作区及历史。
+
+
+## 2026-12-12T21:18:13+08:00 — dd0238b 复核修订验收
+
+- 订阅首次签发在锁定访问配置后核验发布冻结状态。未发现可用端点时仍保留待发布状态，令牌状态等发布前置失败回滚创建与交付。明确空下发列表及幂等重放的语义。订阅集合的 GET 和 POST 统一走受保护入口。修订号响应参数明确为 `include_revision`，轮换省略 `published_revision`。手动验证的官方身份请求只读，轮换与自定义端点的联网开关继续生效，本轮只更新对应说明。
+- 订阅表保留已观察的签发 ID，较早页面观察到的签发不会在其他页重复出现。前后总量变化后刷新待签发快照并校正超出边界的页码。待签发读取失败不遮挡已签发项。状态组件原已支持「未签发」，加逐行回归。
+- 台数编辑在请求前仍合并最新的独立地区变更，支持的后台验证提交的配额与占用快照，并在同一事务校验及保存。SQLite 取得写锁后再读取快照，更新冲突返回 `409 NODE_POOL_CHANGED` 并保留表单草稿。仅创建要求防止另一会话刚创建的池被覆盖。旧后端通过缺省能力标记继续使用原请求格式，冲突时不退回无保护的写入。
+- 签发新增聚焦先行 1 项失败、2 项通过（1），修复冻结绕过后通过。分页回归先行 2 项失败、9 项通过（1），最终订阅模块 22 项通过（0）。台数先行后端 3 项、前端 5 项预期失败（1）；区域后端 15 项、编辑器前端聚焦 30 项通过（0）。独立磁盘 SQLite 在 DELETE 与 WAL 日志模式下各执行两个并发保存，均一个成功、一个冲突（0）。
+- 汇总后端 132 项通过、既有固定 Xray 二进制缺失跳过 2 项（0）。Vue 23 个文件 149 项、类型检查、范围内 ESLint、生产构建、OpenAPI 验证及确定性比对、前端 API 类型生成退出 0。首次 Ruff 报行宽（1），修正退出 0。隔离 Chrome 模拟 API 验证订阅翻页及台数冲突，台数首次测试定位器未匹配（1），改用表单提交按钮后两个浏览器流程通过（0）。浏览器数据和 API 均为合成，未操作现有会话。
+- 源码边界、根和后端离线锁核验、三份锁文件差异、`git diff --check`、Gitleaks 100% 脱敏扫描及 `git status --short --branch` 退出 0。保留此前补齐相关未提交改动。无迁移、私有配置、版本、许可证和依赖锁更改。运行中的 9527 后端未重载，保留现有本机补齐、节点和会话。回退为恢复本轮前后端代码、OpenAPI 及相应测试，保留历史记录。
+
+## 2026-12-12T21:31:36+08:00 · v0.0.3 发布范围
+
+- 授权：用户要求发布新版本。范围为本地 main 已有功能提交、待纳入的复核修复和 v0.0.3 版本文件；先通过 GitHub PR 合入，再从合并提交打附注标签并发布安装器附件。
+- 已查阅 AGENTS.md、项目约定、项目技能、发布文档、历史发布流水与 pr-to-release 技能。远端 main 的规则要求 GitHub App 6141786 的 PR Agent 审核；复用既有远端分支并保持本地 main。
+- 排除本地进度与流水草稿、应用数据库、密钥、运行进程、生产部署和镜像发布。风险为待发布改动范围、版本文件错配与远端门禁；以明确文件列表、独立审核和合并提交验证控制。
+- 回退：发布前保留 v0.0.2 最新版指针。源代码按需 revert 修复或合并提交。已有发布标签、正在运行的实例和数据库不参与源码回退。
+
+## 2026-12-12T21:32:43+08:00 · v0.0.3 发版回归发现 SQLite 缩容兼容问题
+
+- 用隔离 SQLite 执行包含订阅、云账号、自动化、升级执行器和静态安装器的回归，178 通过、2 跳过、1 排除、9 失败（退出 1）。失败均发生在缩容节点归属核验查询使用 SQLite 不支持的 JSON contains。
+- 为完成当前发版补充聚焦修复。只按已有唯一的节点、资源类型和外部 ID 读取活动资源的归属标签，严格复核三项原有字符串值。先增加回归，再改查询并验证旧的保护分支。临时 SQLite 与 Fake provider 覆盖调度和执行链，不写实际云资源。回退为反向提交该函数和回归用例。
+- 其他源码门禁已通过：OpenAPI 校验及类型生成、锁文件检查、验收矩阵、来源边界、脱敏秘密扫描、19 项 Python 源码检查、150 项 Vue 单测、lint、类型检查和临时输出目录的生产构建（均退出 0）。
+
+## 2026-12-12T21:34:39+08:00 · v0.0.3 候选提交及预打包
+
+- SQLite 先行回归以 NotSupportedError 失败（1）；修复后 37 项自动化测试、Ruff、聚焦组合 188 项、锁目录冻结检查、OpenAPI 再生成比对、差异空白及脱敏增量秘密扫描均退出 0。两项因缺真实 Xray 二进制而跳过，排除一项会运行实际安装器的真机用例。
+- 当前 main 提交 `97e90b4c916adfde0c41ba8129b3e57a18c0a623`。范围为 32 个已复核的源码、测试和版本文件，未提交本地流水和进度草稿。无依赖、许可证或来源许可变更。
+- 在临时目录从该候选按允许路径导出。macOS 默认 tar 附加扩展属性条目，初次严格文件列表检查失败（1）；加 COPYFILE_DISABLE=1 重打包后 SHA-256、内外清单、14 个许可文件内容和脚本权限及秘密扫描通过（0）。候选归档仅作验证。
+- 只将已存在、没有打开 PR 的远端审查分支快进到候选，push 与远端读取退出 0；远端 main 仍是 `c6a136a19724380484b4c4a810d9ad48e27e174f`。独立 Codex 审核锁定这两个 SHA，PR Agent 和 GitHub CI 稍后核验。
+
+## 2026-12-12T21:36:16+08:00 · v0.0.3 独立复核与 PR
+
+- 独立 Codex 完成 `97e90b4c916adfde0c41ba8129b3e57a18c0a623` 对 `c6a136a19724380484b4c4a810d9ad48e27e174f` 的全链路复核，无发布阻断。隔离 SQLite 144 通过、2 项固定 Xray 跳过（0）。首次订阅签发按此前已记录范围复用管理员会话；轮换和撤销仍需近期身份校验。订阅首屏依赖全量访问配置顺序翻页，数据量大时可能增加加载时间。
+- 本机升级、云凭据与已提交台账另由独立 Codex 分项复核，测试 16 项、差异及脱敏扫描退出 0。
+- GitHub 连接器创建 [PR #9](https://github.com/shiyi-log/X-ray/pull/9) 草稿，独立源码审核完成后转为正式审核。候选与基线 SHA 回读一致。PR Agent App 6141786 同头部检查 150652191961 在独立审核之后启动。[源码 CI 48980537652](https://github.com/shiyi-log/X-ray/actions/runs/48980537652) 开始，Python 已通过，Vue 等待完成。
+
+## 2026-12-12T21:49:27+08:00 · v0.0.3 继续发布与 PR Agent 重试
+
+- 用户再次要求发布。GitHub 回读 [PR #9](https://github.com/shiyi-log/X-ray/pull/9) 仍开着，头部 `97e90b4c916adfde0c41ba8129b3e57a18c0a623` 与基线 `c6a136a19724380484b4c4a810d9ad48e27e174f` 精确一致，两项源码 CI 均为 success（0）。
+- App 6141786 检查 150652191961 返回 failure 和通用消息，GitHub 没有诊断注解。先前原生 rerequest 请求返回 HTTP 404（1）；转换草稿后重新就绪均成功，时间线确认事件，原检查未刷新。
+- 通过受支持的 [PR Agent 手动审核](https://github.com/shiyi-log/X-ray/pull/9#issuecomment-7652697859) 重试同一候选。账户与命令回读退出 0，App 在 21:48:06（UTC+08）添加 eyes。继续等待正式门禁结果。
+- 本地 main 和已有未提交记录保留。远端标签查询退出 0，未发现 v0.0.3；正式发布和合并待受保护流程通过。
+
+## 2026-12-12T21:53:01+08:00 · v0.0.3 复审门禁通过
+
+- 手动命令返回 [Failed to review PR](https://github.com/shiyi-log/X-ray/pull/9#issuecomment-7652708168)。正常关闭并重新打开同一 PR 两次操作成功，时间线确认 21:50:31（UTC+08）重新打开，头部和基线未变化。App 6141786 复用检查 150652191961，先读到新运行提示，再读到中文审查报告和 neutral（0）。GitHub 保留了首次运行时间字段；新报告、前后状态变化和 PR CLEAN/MERGEABLE 验证了重试结果。进一步脱敏诊断命令已提交，正式门禁先完成。
+- [重新打开后的源码 CI 48981939015](https://github.com/shiyi-log/X-ray/actions/runs/48981939015) 按已审核头部 97e90b4c916adfde0c41ba8129b3e57a18c0a623 检查，Python 与 Vue 均成功（0）。PR Agent 无行内评论与检查注解。
+- 逐项复核报告：SQLite UPDATE 在事务内取得写锁，已有磁盘 SQLite DELETE 与 WAL 双并发测试，各一成功一冲突；成对替换草稿凭据清理旧临时会话令牌是现有显式回归，避免新旧密钥混用；暂无可发布节点按 NoPublishableEndpoints 等待，其他错误按回归保护回滚。设置与首次签发免重复密码属于已确认范围。版本记录使用正式合并 SHA 和验收证据，在发布后追加。锁文件仅同步项目版本，无依赖改动。没有需要更换已审核提交的阻断项。
+
+
+## 2026-12-12T21:58:15+08:00 · v0.0.3 正式发布最终核验
+
+- 连接器精确合并请求遇传输错误。回读 PR 与远端 main 证实请求未提交后，REST 以相同候选 SHA 正常合并（0）。[PR #9](https://github.com/shiyi-log/X-ray/pull/9) 于 21:53:36（UTC+08）合并到 `5200781c4fdf36a61b2397a1f090813f1df0e386`。抓取 main、候选树对比、本地 fast-forward、Git 状态与分支一致检查均退出 0。
+- [主分支源码 CI 48982228499](https://github.com/shiyi-log/X-ray/actions/runs/48982228499) 在该合并 SHA 的 push 上成功，Python 作业 150657516030、Vue 作业 150657516495 均成功。版本锁与验收矩阵、来源边界、差异空白与脱敏增量秘密扫描复核退出 0。无新增许可证、第三方来源和依赖版本变更。
+- 从合并 SHA 的许可路径 Git 导出打包，关闭 macOS 扩展元数据。14 个文件及权限、内外发布清单和 SHA-256 核对退出 0。附注标签对象 `7a08c22a8a612c14f6c6760e5ebcebb7563bf8f6`，tag push 与远端 peel SHA 回读退出 0。REST 创建草稿、三附件上传、尺寸及摘要比对后正式发布，各操作退出 0。安装器归档 SHA-256 为 `c172dbb8f80622a8bf606aa3883e17af3adea6a936288e71f7bccd950bc48988`。
+- [GitHub Release v0.0.3](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.3)（ID 479517070）于 21:56:45（UTC+08）发布。最新版本 API 回读退出 0，确认非草稿、非预发布，标签准确。匿名下载个别连接尝试返回 curl 28/35，重试三项最终均退出 0。GitHub CLI 另行下载，双方 `shasum -a 256 -c SHA256SUMS` 及三附件逐字节比对均退出 0。
+- 最终检查前本地 main 和 origin/main 均指向该合并提交，只有追加的本地审核及进度记录。最终证据追加保存在本地文档。本轮未运行实际安装器、未修改运行时和数据库，实际 Xray 二进制用例两项跳过。无 Docker 镜像、生产发布或真实云操作。回退参考 v0.0.2 或源代码反向提交，保留历史标签、审计与云状态。
+
+
+## 2026-12-13T00:20:17+08:00 · 线上更新预检范围
+
+- 用户要求更新线上。目标按现有登记识别为 X-ray 管理与订阅生产服务，当前发布源码为 `5200781`。先通过已登记严格 SSH 和 X-ray 健康入口只读核对生产版本、归属、运行镜像与升级执行器。当前本机回环 2053 属于独立 Compose 项目。
+- 以现有生产在线升级执行器为入口，按实际版本、不可变镜像、备份、迁移、健康核验和应用回退处理。历史生产 v0.14.12 与新 GitHub v0.0.3 有数值版本门禁，需在读回后判定发布快照。旧标签、部署数据、审计和既有订阅授权保持可回退。
+- 排除其他项目及主机服务、云资源及调度设置变更、真实订阅签发或凭据修改。应用回退使用原验证镜像与原配置，不恢复库、撤销、安全账本或云操作。
+
+
+## 2026-12-13T00:24:07+08:00 · v0.0.3 线上版本及生产候选
+
+- 生产管理入口和订阅健康 HTTPS 均返回 200（0）。默认 SSH 身份失败（255）；用既有登记身份及原主机指纹只读登录（0），现场 `/opt/xray/VERSION` 为 `0.0.1`，十个 X-ray 服务运行，六个健康。x86_64 主机的升级定时器 active，专属回环 registry HTTP 200。此前 v0.14.12 为历史版本。Lightsail 针对目标的只读检索为无结果（0）和 API AccessDenied（254）。
+- GitHub 核对 v0.0.3 正式发行和三个安装器附件（0）。从精确标签 `5200781c4fdf36a61b2397a1f090813f1df0e386` 仅按许可路径导出到临时构建目录（0），构建 linux/amd64 前后端和可信版本快照。候选迁移包含唯一新增迁移 cloud_accounts.0003。将使用本机已有生产回环 registry、原执行器与标准身份验证提交，以上线前有效备份和上一组部署配置为回退证据。
+
+
+## 2026-12-13T00:36:24+08:00 · 线上 v0.0.3 镜像和受控切换准备
+
+- 生产宿主及 admin API 的版本同为 0.0.1（0），现行前后端均为已验证 57ee032 不可变镜像。容器健康、标准 preflight、历史加密备份密文 SHA-256、升级队列为空的核对退出 0。生产库只读汇总成功（0），1 个云账号、4 台受管节点、4 个活动订阅，未完成操作 0，cloud_accounts.0003 待应用。
+- 钥匙串原生产面板条目缺失（44）。改用已授权的严格 SSH 和项目明载的 release.sh 流程。临时编排复用现在线上运行的同摘要 runner 的升级锁、可信快照验证、安全账本导出及配置原子替换。保留原配置用于应用回退，无需修改或重置管理员身份。
+- 后端标准构建遇公共 PyPI 下载超时（1）。确认 0.0.1 与 0.0.3 后端项目和锁文件除项目版本完全相同；从生产正在运行且本机已核验的 57ee032 linux/amd64 镜像复用已冻结的依赖层，保留公开标签的 runtime Dockerfile 和全新导出业务源码。构建、依赖导入、镜像 VERSION 与 revision 核对均为 0。远端导入成功，SSH 后续连接关闭（255）；通过本任务私有 SSH 控制连接续跑，无需再传镜像。后端 registry 推送、实际 manifest 字节和摘要验证、不可变拉取及 OCI 元数据复核退出 0。
+- 47 文件的精确 Git 快照、临时发布与切换脚本在生产 root 私有预备目录的 SHA-256 校验退出 0。早期快照上传连接关闭（255），后续单包原子上传通过（0）。此前 release、回退、Linux runner 和生产 Compose 源码与 0.0.1 一致。
+
+
+## 2026-12-13T00:46:49+08:00 · v0.0.3 线上更新最终核验
+
+- `v0.0.3@5200781c4fdf36a61b2397a1f090813f1df0e386` 前端按原 Dockerfile 成功构建 linux/amd64。nginx 静态页及语法验证、镜像上传、registry 摘要 GET/字节核对及不可变镜像拉取均退出 0。运行镜像后端 `sha256:1d1ffddbef5722ea94aeac979a3f04ea3267adc9638a4cae5870a9741a899f6d`，前端 `sha256:5520d07a61b3a63a11f16b85d0f25edb8cc91a5d6b683144a3b9f4d1dbd15e50`。两者的版本与源码标记一致。
+- 生产主机安装 47 文件的可信快照，SHA-256 `476fde2573d13482bb51f93a1777f408e39a7be56ded49a4d91635f751623dc3`。root 属主、权限、镜像、版本、catalog 原子追加和候选 Compose preflight 均通过（0）。
+- 在既有升级锁内执行文档规定的 SSH 发布脚本。任务 `manual-v003-c7128fef49114c03bad3dd619c9d031b` 于 2026-12-13T00:44:30+08:00 成为 SUCCEEDED/COMPLETE，release.sh 退出 0。导出安全账本、保存旧配置、加密备份、排空、迁移计划、应用 cloud_accounts.0003、迁移检查及健康切换通过。新备份密文 SHA-256 与 manifest 一致。后台工作进程排空后重新启动。未解密或恢复备份。
+- 十个生产容器运行，六个健康，宿主和管理 API 均读回 0.0.3。管理 readiness、管理首页及订阅健康均 HTTP 200，管理匿名 API 401，订阅域上的管理 API 404，验证命令退出 0。公开首页字节与新版容器一致（0）。
+- 生产数据库只读核对 cloud_accounts.0003 已应用，云账号 1、受管节点 4、活动订阅 4，未完成操作 0（0）。Celery 首次补充 ping 20 秒探测超时（1），已复核启动 ready 与一次成功回复（0）。关闭本轮专用 SSH 控制连接（0）。
+- 凭据钥匙串条目缺失，未运行登录后的浏览器业务验收或主机恢复演练。现有 0.0.1 镜像和 root 权限的 `history/manual-v003-c7128fef49114c03bad3dd619c9d031b/previous.env` 可用于应用回退。安全账本、数据库、撤销及云资源历史不反向恢复。仅追加本地进度、版本和台账，保留用户原工作树变化。边界、冻结锁、验收矩阵、Git 差异及脱敏增量秘密扫描退出 0。
+
 ## 2026-12-13T01:28:09+08:00 · v0.0.4 源码发布候选验证
 
 - 任务 `release-004-20261213`，执行者 Codex。用户授权提交、推送并发布 GitHub 新版。基线 `5200781`，修复分四批提交为 `7cdd398`、`b66f838`、`cd3f6b7`、`a85dd7c`，版本更新为 `b74d03b`，独立复核后补充接管步骤修复 `0449cea`。以下结果对应代码候选，发布与部署分开验收。未改变依赖版本、第三方来源或许可。
@@ -9358,6 +9476,21 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 16:40–16:42。登记主机严格身份检查 SSH 只读版本、运行状态、磁盘与定时器均 0，运行 v0.0.12 / 36d63f1，10 项运行、6 健康，Docker Compose v5.6.0，剩余约 38 GiB，db-readback.py 聚合 0，两份活动订阅、无非终态操作。旧发布工具 4 份按属主、权限、源码与 gitleaks 检查均 0。独立部署复核 git、rg、sed、Python 0，空通配及忽略 SQL 的查找 1，按跟踪清单和真实路径复读 0，部署快照 47 文件。节点迁移有数据库默认值，worker 具备整表权限。回退须同时核对 beat，不覆盖历史安全状态。
 - v0.0.13 版本元数据、安装器默认标签、前后端包、验收矩阵、版本记录、CHANGELOG 和升级说明同步。两份 uv lock --check --offline 0，初次 git diff --exit-code 锁检查发现后端项目自身版本更新退出 1，定向规范化版本后 cmp 0，其他锁文件无变更。bash scripts/check-boundary.sh、python3 scripts/validate-acceptance.py、bash -n 安装器与打包脚本、git diff --check、git merge-base、镜像元数据、版本和磁盘检查均 0。未改依赖来源、许可或工作流。
 
+- 16:42–16:49。仅暂存本轮版本文件与三份文档新增段，git hash-object、update-index、diff --cached --check、gitleaks --redact=100、commit、status、ls-remote、原有远端候选分支快进 push 均 0。独立评审对照 36d63f1 至 a49a61b，检查退出 0，无阻断。GitHub PR #19 草稿、关联、就绪、以原 SHA 合并均成功。gh api 核对规则、评审内容与检查均 0。PR CI 49247088955 成功，PR Agent 6141786 结论 neutral，逐项复核地址变更、时限、独立调度、撤销及默认值。git fetch origin main、核对 d11a6d7 双亲和相同源码树、git diff --check、gitleaks stdin --redact=100、分离 HEAD 快进均 0。
+- 16:43–16:51。临时目录定向导出、依赖清单核对、候选镜像构建，首次 backend 隔离网络 apt 100、buildx 1，同批前端中断，重试命中原运行层，nginx -t 因临时解包权限过紧退出 1。改用私有父目录内 umask 022 重建，两镜像、后端模块与迁移、Nginx 配置与静态资源验证均 0。生产只读基线和 5 项 HTTP 核对均 0，3 台节点 6 地址，2 份订阅均匹配。d11a6d7 按相同流程构建 linux/amd64，后端使用核对过的旧版依赖层，前端 pnpm install --offline --frozen-lockfile 与 build，版本、修订、源文件、nginx -t、两版产物 diff -qr 均 0。定向 git archive、git get-tar-commit-id、package-installer-release.sh、shasum、14 文件逐项内容与脚本执行位核验均 0。未运行安装器。
+
+- 16:51–16:55。GitHub、gh api 与 gh run list 再查，d11a6d7 主线 CI 49247817046、依赖图 49247825097 均 success。git tag -a、git push 指定标签、ls-remote 校对解引用、gh release create --verify-tag --latest、gh release download、shasum、diff -qr、逐项核验 3 项附件与正式包内 14 文件均 0。v0.0.13 发布于 16:51:43，安装包 SHA-256 为 d351c0ee2946c777365f7d3d7402c9ad37062f878e5d77fc52b1b7b52dc2045f。基于上次工具生成本次临时脚本，校验 Python、bash -n、脱敏扫描均 0。生产只读检查 0，16:52 既有状态同步发起 3 个刷新，等待排空。专用目录、47 文件定向快照和升级脚本校验均 0，远端 tar 忽略 macOS 来源扩展属性，文件摘要一致。主工作树确认仅 3 份历史追加后按原内容保护快进，脚本、git diff --check、status 均 0。
+- 观察上传速度，ps、nettop、镜像 inspect/history 与 docker image save 分层核对 0。首次 shell 通配未命中 scheduler 文件 1，精确名称筛选 1，rg 按调度字段定位 tasks.py 0。主机无 rsync，采用同摘要层复用和完整字节校验，临时导出、计算差分、脱敏扫描均 0。
+
+- 16:55–16:58。仅在本次私有目录用生产已有的 v0.0.12 五个同摘要层合成新后端镜像，差分传输、逐层复核、完整 117889536 字节 SHA-256 与本地对照均 0。确认本次全量传输的本地 docker image save 身份后结束该冗余导出，旧传输前端 0、后端中止 EOF 1、汇总 1。确认新镜像未加载后以校验完成的相同 tar 加载，docker image load、publish-image.sh backend already-loaded、两镜像注册表清单摘要与重新拉取层、版本、修订校验均 0。生产后端 b61533168c8ed799f07b3c10ad9c4caa60687e66896a2c48145c681e568ec986，前端 7cc768a733dae31fb41781479ec3ae7caa25ffb14566de756e4a5d2d10e4024b。
+- stage-release.py 定向 47 文件、生产 preflight.sh 和只读数据基线 0。16:57 轮询空闲脚本首次有一项刷新在途返回 2，等待全部成功且操作、租约和投递为零后返回 0。16:57:49 systemd-run 使用既有升级锁执行已核验的 release.sh，提交命令 0。只读状态轮询 0，运行中。
+
+- 16:58–17:01。SSH 聚合容器、状态文件与 systemd 轮询 0，首次检查终态时仍运行，断言 1，16:59:35 已成功，release_exit 0、备份清单与加密库摘要校验、迁移计划和 nodes.0010 均确认，重新核对退出 0。主机与 API 版本均为 0.0.13，10 项运行、6 项健康，beat 在内 6 项后端与前端均匹配 d11a6d7，worker 双栈网络和 Celery ping、升级定时器正常。公网 HTTP 5 项、首页字节和 74/74 个 JS 均匹配，退出 0。只读 Django 核对退出 0，迁移 43→44，地区与开关保留，两份订阅仍为修订 7/16。临时脚本 gitleaks、两工作树 diff --check、暂存检查、status、ls-remote、gh api PR、正式发布复查均 0。校验后仅移除本次新建的 4 个远端差分中间文件 0。候选标签首次 zsh 变量解析不正确，inspect 退出 1，改用花括号后核实版本与无容器引用，移除本轮两个非正式候选镜像标签 0，保留实际发布版本与旧版。
+
+- 17:03:25 最终验证。生产只读检查首轮按计划自然执行，观察命令退出 0，轮询判断 2（未到）、2（刷新中）、0（成功）。17:02:39 调度，至 17:02:56 三台刷新全部确认，6 个 Google HTTPS 204 检查通过（新加坡、香港、美国西部 IPv4/IPv6 分别为 93/94、266/255、830/808 毫秒），0 连续失败、0 撤下、0 发布错误。17:03:08 核对 2 份可用订阅各含全部 6 个入口、4 种格式，0 在途、0 租约、0 待投递。5 分钟状态同步、15 分钟池同步、每日 04:00、当日轮换日期与地区配额均未变。未主动触发云端重启或删建资源，未执行真实故障、次日轮换、客户端登录、灾备恢复及专用并发测试。按前述旧镜像与配置回退，保留数据库及审计，先关闭状态同步并核对在途动作。
+- 两工作树 git status --short --branch、bash scripts/check-boundary.sh、python3 scripts/validate-acceptance.py、git diff --check、git diff 管道 gitleaks stdin --no-banner --redact=100 --config=.gitleaks.toml 均 0。保留两处原有三份文档历史，发布后证据只在本地追加，无额外源码提交、工作流、许可或依赖变更。
+- 17:04:45 收尾。两工作树补录和逐字节保护校验、git status --short --branch、git diff --cached --quiet、git diff --check、gitleaks stdin --redact=100 与标签、主线比对均 0。核实两处历史文件均完整后仅清理本轮临时发布目录，退出 0。
+
 ## 2026-12-15T01:32:02+08:00 · 新加坡 IPv4 超时排查与第三轮故障立即停启
 
 - 用户查询 01:25 的客户端超时与未重启、未换址，明确保留后台 IPv4 连续三轮失败，第三轮确认后立即停启，与每日轮换独立。仅本地测试、源码、说明和记录，保留三份原有文档差异，不修改调度周期、地区或配额。检测成功清零、不可验证不计失败；复用撤下、权限、锁、去重和执行前核验，保留每分钟调度兜底。风险为重复停启、锁顺序、未提交即触发或订阅撤下失败仍操作。回退限于新增的即时入队与测试说明，保留原有定时路径，不还原云状态和历史数据。未授权的 SSH、公网复测、云操作、上线均未执行。
@@ -9375,6 +9508,19 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 17:05–17:07。升级 0.0.14 版本字段并同步变更记录。两个 uv lock --check --offline、源码边界、验收矩阵、安装及打包脚本 bash -n、Ruff、git diff --check、uv sync --offline --frozen --group test、新建内存 SQLite 离线回归 232 passed（含 24 项源码检查）均退出 0。独立复核旧依赖、权限、迁移和镜像兼容性，git、rg、Python 退出 0，敏感文件名无匹配 grep 1。已验证无后端文件删除、无迁移、依赖、工作流、来源或许可变化。
 - 生产只读基线与历史回读 0，三地六个入口通过，两个订阅修订 9 和 18 均完整。12 月 15 日 01:25:41 前后各一小时，新加坡同一 IPv4 后台 21/21 轮通过，失败计数 0，未触发停机。客户端路径不能由后台检查代替。生产已启用每 5 分钟同步与每日 04:00 轮换。旧版升级工具与只读宿主校验 0。全量回传旧版镜像过慢，核实本次传输进程后主动终止下载，SSH 255。改在生产主机复用上述相同摘要的旧镜像层，在独立构建环境仅覆盖受控源码或静态产物，验证后才切换。
+
+- 17:07–17:11。仅按文件暂存 17 项，历史变动以 git hash-object/update-index 提取本轮新增，git diff --check（含 --cached）、两项 gitleaks、git commit、status 均 0。2026-12-15T17:08:24+08:00 完成 d11a6d7006763f079523af88e62f1e49b3ee624c 至 e7b3d142d4547c2c01b284fa65815c3043f76f2a 独立评审，无阻断，git、cat、nl、sed 均 0。原候选分支快进 push、ls-remote 0。PR #20 创建草稿、关联与就绪成功。GitHub 49504624675 Python/Vue success，17:10:50 Shiyi PR Agent 6141786 检查 152403522883 同一 HEAD 完成 neutral。gh api 状态、评论、复核均 0。核对四条建议：停机标记在提交任务的事务中写入，设置锁、来源和故障轮次共同约束去重，局部导入沿用生命周期依赖模式，换行有逗号且测试已通过。合并条件 clean。候选 UI 离线安装缺少缓存退出 1，按原锁文件补取。
+
+- 17:11–17:16。PR #20 按精确候选合并至 606017aedaf802a5a197cd68a4c478a210f21902，git fetch、双亲、差异与源树一致性、脱敏、两个工作树快进与三份文档原字节核对均 0。GitHub 主线 CI 49505046082 与依赖图 49505055747 均成功。定向 git archive、get-tar-commit-id、安装器打包、shasum、14 项内容和执行位核对均 0。git tag -a v0.0.14、普通推送单标签、ls-remote、gh release create --latest --verify-tag、正式附件重新下载、比对内容和三项摘要均 0，17:14:18 正式发布。安装包 SHA-256 为 fa877b6d6d38edd04f32705cfe5aac7c934d52d9a87528b8a9262012251febcd。
+- 第二份全新离线安装同样缺少图标包退出 1。主工作树已有依赖的安装锁与正式版前端锁 cmp 0，使用隔离复制在干净源码构建。检查 bin 目录时错误假定两项命令在同一路径，ls 1，核对实际 pnpm 工作区位置 0。升级脚本校验、只读基线 HTTP 五项、Python 语法、sh -n、脱敏均 0。
+
+- 17:16–17:20。隔离复制的依赖未生成工作区内部模块，直接 pnpm build 退出 2。排查日志和脚本、版本、链接和进程均 0，检查尚未生成的 dist 目录 ls 1、可选 .npmrc 文件 rg 2。按 package.json 执行 CI=true pnpm run postinstall、pnpm build（含 vue-tsc）均 0，未改锁或用户依赖。经 ps、lsof 确认仅本次独立的备用下载仍在等待，kill -TERM 0，备用安装包装命令退出 1。对照 git 差异、精确提取前端 Nginx 配置、bash -n、构建上下文检查、8 项后端及 84 项前端文件校验清单、gitleaks dir 均 0。
+- 17:20–17:21。专用历史目录内传输及校验 6 项文件、解包、Docker buildx 禁网构建、Linux amd64 标签及文件复核、只读容器中 Python 和 nginx -t 检查均 0。生产本机仓库发布、按摘要拉回层与版本核对均 0，后端 sha256:ff3357dbcfd4d132758f6ab6ca428e5aac19e69cce0d4775e07b1df0d407b9f0，前端 sha256:e51c30d4d438122b0728d141277239ab7b29099dabf545082ee585497c618f06。stage-release.py 写入目录清单并核验 47 项可信来源、preflight.sh、生产只读事务均 0，17:21:20 各区域健康、在途操作、租约和待投递事件均为 0。17:21:26 systemd-run 启动单次升级退出 0。
+
+- 17:21–17:23。状态 JSON、systemctl、docker ps 与 release.sh 流程核对均 0。北京时间 2026-12-15 17:23:10 升级返回 SUCCEEDED / COMPLETE，release_exit=0，已核验备份，观察到迁移计划，未应用迁移。主机与应用均 0.0.14，所有 10 容器运行，6 个健康检查正常，重启计数均 0。7 个业务容器按摘要和修订号核验一致，worker 文件与合并提交的两个 SHA-256 相同，Celery 返回一次 pong、IPv6 开启、升级定时器正常。git show、shasum、cmp、runtime.py、HTTP 核验均退出 0。管理首页、管理就绪、订阅存活、匿名管理、订阅域管理路径分别为 200、200、200、401、404，首页及 74/74 个 JS 内容与本地发布产物相同。gh release view / releases/latest、Git 双工作树状态和既有记录前缀检查均 0。17:23:51 首次只读事务 0，检查仍属 17:18 一轮，新鲜度断言按设计返回等待码 10。
+
+- 17:24–17:25 最终验收。17:24:14 自动发起的首轮状态同步在 17:24:26 完成，17:24:32 生产只读事务和新鲜度、配置、地址、健康、队列校验均 0。香港 243/240 ms、新加坡 93/95 ms、美国西部 794/806 ms（IPv4/IPv6），三项刷新均 SUCCEEDED / CONFIRMED，发布失败为零，所有入口连续失败为零，无在途任务、租约或待投递事件。两份订阅的当前发布修订 9、18 各 6 个入口、4 种格式，全部可用且与服务器地址匹配。未更改配额、5 分钟检查、每日 04:00 轮换或补机参数，未触发手工云操作、恢复演练、客户端实测或新一轮真实故障换 IP。回退需检查在途操作并使用已保存配置和 v0.0.13 两个旧镜像，不撤销数据库历史、云操作或安全事件。生产保留升级审计目录及回退材料。
+- 两工作树 git status --short --branch、diff --check、diff --cached --quiet、git rev-parse、gitleaks stdin --redact=100、三份记录前缀核对、隔离依赖与环境清理均退出 0。源代码、标签与 origin/main 均为 606017a，仅保留既有三份本地历史和本次追加验收记录，按既有流程不另发版本。
 
 ## 2026-12-16T21:37:47+08:00 · BT 多地 TCP 拨测（run_id xray-bt-20261216）
 
@@ -9416,12 +9562,20 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 2026-12-16T23:05:56+08:00 22:29–22:45 +08:00。git ls-remote、gh api 远端规则、主线、PR、release、工作区和版本确认 0。X-ray 正式 v0.0.14、主线 606017a、已有候选分支 e7b3d14。旧发布工具属主/源码/摘要/脱敏及正式文档查看 0，可选路径与通配查找 1。严格主机身份检查 SSH，首次仅旧定时器名 inactive 3，按实际 xray-manager-upgrade.timer 核对 0。现有 10 服务运行 6 项健康，剩余 38GiB，两个镜像与历史摘要一致。SSH 临时 check.py 生产只读事务 0，3 地 6 地址 Google 正常，2 份有效订阅各 6 地址 4 格式，无在途操作、租约和待投递。portctl.py check、run 9527、lsof、curl 本机、加密写入、节点列表只读 HTTPS 与文件元数据均 0。临时发布工具编写与检查早期缺文件及顺序断言 1，修正后本地 test_tools、gitleaks 和脚本校验均 0。ping_once 临时操作离线验证通过，未执行云写入。
 - 22:30–23:03 +08:00 读取各实现、迁移、模拟测试，git、rg、cat、sed、nl、ls、uv、date 0。先新增聚焦测试，再修改节点 bootstrap、健康、生命周期、订阅发布与配置复验、Lightsail 防火墙、单点恢复与预算、部署配置。隔离临时 bash run 结果：test_address_gate 7 failed 1 后 55 passed 0，开机复验先 1 后修正。合跑 77 passed 1 error 退出 1，事务夹具清除安全初始化数据，分库 test_node_bootstrap 14 passed 0 与地址/Google/周期/发布 83 passed 0。test_node_stability 4 failed 5 passed 1 后 9 passed 0，超时分类 4 failed 1、代数漂移 1 failed 1，修正后组合 104 passed 28 deselected 0。test_bt_firewall 与 test_aws_lightsail 先 16 failed 1，修复后关联检查 89 passed 2 deselected 0，未运行真实客户端。test_bt_recovery 初次缺模块 1，后 17 passed 0，跨机与漂移 1 failed 1 后组合 129 passed 0。test_bt_results 首轮导入 2、判据红灯 1 后 46 passed 0，单点新增 13 failed 1 后 59 passed 0。单点切换用例 4 failed 1 后 5 passed 0，真实预算逻辑组合 147 passed 0，额外窗口与额度 7 passed 0。Ruff I001/E501 1 后修正 0。
 - 23:00–23:04 +08:00。test_bt_budget、test_bt_client 初轮 3 failed 16 passed 1，修改后 19 passed 0。临时 Python manage.py makemigrations identity --no-header、check、makemigrations --check --dry-run、spectacular --validate 与 cmp 0。版本文件和安装入口更新至 0.0.15，backend/uv.lock 仅自身版本变化，无依赖来源、许可与工作流变更。git diff --check、bash scripts/check-boundary.sh、两份 uv lock --check --offline、python3 scripts/validate-acceptance.py、安装器及打包脚本 bash -n、修改项 Ruff 0，OpenAPI 既有行长维持原基线。临时 run 源码 24 passed 0；test_bt_{budget,client,results,firewall}、providers/test_aws_lightsail 与 subscriptions/test_{address_gate,bt_recovery,bt_health,node_stability,periodic_health,google_health,google_recovery,publishing} 309 passed 0。节点页面用例先 3 failed 1 后 35 passed 0，隔离 pnpm lint/typecheck、pnpm test:unit --maxWorkers=3 --testTimeout=30000 202 passed、pnpm build 均 0。
+- 2026-12-16T23:24:02+08:00 23:04–23:12 +08:00。cmp 逐文件和历史差异、git add 限定源码、git hash-object/update-index 三份文档仅本轮、git diff --check --cached、gitleaks stdin --redact=100、git commit、git status 均 0。7fafba7 首轮独立评审指出仅 failed 无明确连接错误仍可换址。补 test_bt_results.py 单点与多点缺失证据测试 6 failed 退出 1 后修复，临时 run test_bt_results.py 和 subscriptions/test_bt_recovery.py 92 passed 0。Ruff、差异、脱敏、提交 2f243a5eefa02d32c294ffb248267315e57609c4、相对 606017a 独立复核通过（git 与源码读取 0，可选通配 1）。按仓库约定在 main 快进推送已有远端候选，未新建或切换分支。git ls-remote、push、GitHub 草稿 PR #21、关联、gh pr ready、gh api 检查均成功。Shiyi PR Agent 6141786 同 SHA 检查 153531900794 于 23:11:58 neutral，人工复核测点 ID 正则、已验证地址首次重建、ICMP 通配、旧版无状态兼容、订阅关联及撤下失败处理。保留缺少明确故障证据不换址原则。可选 Codex 机器人额度不足，未完成额外在线评审。CI 49828973500 success。
+- 23:13–23:16 +08:00。GitHub 按预期 SHA 合并为 76da5db5df5d04bc43d6e9d2a3121bc2a60c2599。git fetch、双亲、git diff --exit-code 候选与合并、git merge --ff-only、merge-base、status、两次隔离 prepare 核对跟踪前端源码与锁、定向 git archive、package-installer-release.sh 和逐项文件校验 0。主线 49829721841 和 49829736781 成功。git tag -a、git push 单一标签、gh release create --verify-tag --latest、下载、diff -qr 与 shasum 0。v0.0.15 23:15:48 发布，安装包 SHA256 df34ca6dd56c2d251e347c823a87b024be90470c4252ab186842529d80f8ee1f。最后 jq 管道误将布尔值传 length 退出 1，修正只读查询 0，正式版 3 项附件，未重复创建。
+- 23:16–23:19 +08:00。临时工具脱敏、bash -n、pack.py、deliver、stage 及严格 SSH 校验均 0。解包忽略 macOS 来源扩展属性，使用旧版已校验 linux/amd64 依赖层和无网络构建，后端 299 前端 85 文件逐一校验、nginx -t、镜像元数据、生产私库发布回拉、47 文件受信快照、升级锁与原镜像核对通过。23:17:16 空闲检查后使用 systemd-run 单次升级，23:19:01 状态 SUCCEEDED/COMPLETE，备份校验和迁移计划通过，identity.0008、nodes.0011 均已应用，release_exit 0。verify-release.sh 0，10 个容器运行，6 健康。生产后端 sha256:6dec536856b64fb5faf5858c8a096697286f858751f97f7eeb9d10eb397095c1，前端 sha256:88ed5302244a45fbe542e41129ffc1a7eec178e1a54382351a4e447944b9db4e。旧版镜像与恢复配置保留。
+- 23:19–23:23 +08:00。Worker 只读核对开关、目录、山西 11/12、每日上限 500，check.py 和 post.py 聚合回读 0。23:20:05 首轮状态刷新，联通 12 预扣 6，Google 6 通过，BT 无明确可换址证据。ping_once.py 摘要校验、只读预检、同计划受控写入、只读复查 0，香港、新加坡、美西三台各保留 8 条，新增双栈 Echo Request 后各 10 条，缺项 0。未新增其他放行。HTTPS 首页 cmp 0，首次 zsh 误用 path 环境名 127，修正重试 0，首页同构建，管理就绪、订阅存活、匿名管理、订阅域管理路径依次 200、200、401、404。
 
 ## 2026-12-16T23:27:41+08:00 · v0.0.16 宝塔实测回执修正
 
 - 自动轮换至山西移动后，只在 Worker 内存中读取已受理的任务并复查同一结果，未新建手工检测。23:22–23:26 SSH observe.py 0。香港和美西返回 succeeded、open 为真，山西到新加坡 IPv4 返回 TCP_CONNECT_FAILED、connect 约 800 万、目标一致，ip_family 为 dual；IPv6 返回 TCP_IPV4_UNAVAILABLE。首版与真实结果字段不一致，未按预期区分成功和明确失败，未触发换址。按用户已授权范围修正并补丁发版升级，单站只测 IPv4，每 9 分钟一个窗口，三台约 480 额度，保留 Google 双栈、500 日上限与一次换址限制。风险为误停机，故要求双栈口径的回执明确匹配实际目标，未知错误不触发；回退至 0.0.15 并关闭恢复，不还原已完成云操作、数据库或安全记录。保留旧发布不动。
 - 只读核对当前状态、远端分支、bt_health、bt_results、test_bt_recovery、test_bt_results 和旧版发布工具，git status/ls-remote、rg、cat、sed、date、mkdir/cp 0。
 - 2026-12-16T23:40:32+08:00 本轮 test_bt_results 和 test_bt_recovery 追加实测形状、单点 IPv4 和日内 160 窗口，先 5 failed 89 passed 1；修复 bt_health 与 bt_results 并更新元数据和文档，临时 run test_bt_{budget,client,results,firewall} 和 subscriptions/test_bt_{health,recovery} 158 passed 0。Ruff、git diff --check、两份 uv lock --check --offline、边界、验收矩阵及隔离 pnpm build 0。升级工具复制至独立目录，模拟检查先 1 后 0，核对前后原两迁移不变。无新依赖、许可或工作流。
+- 2026-12-17T00:54:20+08:00 12 月 16 日 23:40 至 17 日 00:34 +08:00，git add、hash-object/update-index 仅本轮文档、diff --check、gitleaks、commit、远端核对、既有分支快进推送、独立评审全差异、PR #22 草稿关联就绪 0。fbdce0700046b0f647642b3c0c852fc9ab5e2666 复核通过；PR Agent 6141786 检查 153571558329 于 00:02:29 完成 neutral。核对缩进、TCP 地址匹配与 9 分钟窗口内单次 5 分钟重查断言，无阻断。PR Python、Vue 成功。按准确 SHA 合并 43171fea3856131b65155310810d960df2c8d42b，git fetch、diff --exit-code、merge --ff-only、状态与双亲检验 0。
+- 00:34–00:41，主线 CI 49847804850 和依赖图 49847821476 成功。临时 package、prepare（候选与合并）、publish、deliver、stage、switch 全部 0。标签与附件重下逐字比对、安装包校验通过，SHA256 2327a6b3797708c3747a71e001cb495c1df2305b7bcab720123ec504846686f0。0.0.16 00:37:14 发布，旧依赖层加精确合并源码和比对后的静态包，禁网构建、299+85 文件核验、nginx -t、私库按摘要回拉、47 项受信文件、空闲校验和升级锁均通过。00:38:10 单次升级，00:39:56 SUCCEEDED/COMPLETE，备份已校验、无新增迁移、release_exit 0。verify-release.sh 0，镜像摘要 backend 4b10e32659ad71b450d4241e93a8ed10a111f9852f0bfd45d805949c85af4927，frontend 8fe0eb0923dd06335aca67ec70e2658b8136f47b8f55498253b9627a83a4cad3。全部 10 服务运行、6 健康，Worker 确认 11/12、单站、自动换址和上限 500。
+- 00:43–00:52，SSH 生产只读 final.py、current.py、rulescheck.py 和 ping_once.py 不写模式 0，公网首页 cmp、管理就绪/订阅存活/匿名管理/订阅域管理路径 curl 0（200、200、401、404）。自然调度确认移动仅对三台 IPv4 各一次。新加坡 BT 失败后 1 秒入队，00:43:28–00:44:26 确认一次停启和地址变化。两份订阅 17、26 各 6 个地址 4 种格式完全匹配，00:48:25 联通对新 IP 仍失败，保留同次故障锁。三台均确认 TCP 8388 公网放行及双栈 Echo 规则。无额外手动停启。git status --short --branch、rev-parse、ls-remote、gh release view、boundary、uv 双锁、diff --check、diff --cached --quiet、脱敏扫描均 0。保留现有 3 文档历史；无真实终端、灾备恢复、额外收费人工拨测或全网可达保证。
+- 2026-12-17T01:00:50+08:00 最终验证。23:59 前一轮记录后（业务核对日为 2026-12-17），00:57–00:59 SSH 只读 current.py 在 24/25 额度时等待码 1，27 额度且最新测点为移动时返回 0。00:58:27 新加坡仍失败，香港和美西通过。含本次故障仅 1 停 1 开，订阅地址完全一致，Google 6/6，通过无在途、租约或待投递事件核对。git status --short --branch、git diff --check、gitleaks stdin --redact=100 均 0。无追加云写入或重试停启，未实测客户端网络，原因尚未确定。
 
 ## 2026-12-17T01:32:22+08:00 · v0.0.17 换址后国内入口验证
 
@@ -9429,6 +9583,18 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 01:29 起 +08:00。pwd、date、git status/diff/log/ls-remote、cat/sed/rg/tail/ls、uv/node/pnpm、mkdir/cp 等读取规则、台账、进度、源码测试与旧版工具均 0。严格 SSH 只读 current.py 0，线上三台、两份有效订阅均 6 地址，新加坡仍有已处理故障锁且上轮联通失败。main 43171fe，三份历史差异 +68/+154/+23 保留。
 - 2026-12-17T01:44:34+08:00 用户新增授权仅对现有受管新加坡实例继续换动态公网 IP，直至国内连接通过，禁止删除或释放静态地址，保留其他区域及配额。仍按一轮单点、先验证归属、防火墙、备用线路、当前明确失败和队列空闲，禁止重放未确认操作，观察移动与联通。此次专项不改变其他区域同一故障一次策略。前述“不手工云写入”由此仅限新加坡范围更新。
 - 01:31–01:42 +08:00。先在 test_bt_recovery.py 验证开机提前发布、既有故障、一般换址和最后入口，旧实现 4 failed 26 passed 1。模型从原 JSON 推导待复验状态、订阅发布器统一限制、生命周期登记新 IPv4、周期撤下与日轮换互斥、宝塔成功核准同轮证据后解锁并提交后发布，聚焦 30 passed 0。节点页国内复验先 2 failed 35 skipped 1 后 37 passed 0。临时 python backend/manage.py spectacular --validate 与隔离 pnpm generate:api、lint、test:unit --maxWorkers=3 --testTimeout=30000（204 passed）、build 0。bash scripts/check-boundary.sh、两份 uv lock --check --offline、Ruff、验收矩阵、makemigrations --check --dry-run、git diff --check 均 0。临时 run 源码 24 passed、BT/地址/计量/Google/发布/日常调度/生命周期组合 372 passed 0。无新增迁移、依赖、许可及工作流变化。独立工具定向复制与 test_tools、bash -n、脱敏、快照模拟 0。
+- 2026-12-17T02:03:01+08:00 01:43–01:52 +08:00。新加坡专项 sg_retry.py 临时检查先缺模块 2 后离线 12 passed 0，Ruff 导入及行长 1 后修复复跑 0，SQLite 拒绝生产路径、gitleaks、shasum 0。git add、hash-object/update-index 三文档仅本轮、diff --cached --check、gitleaks、commit、ls-remote、快进推送既有候选和 GitHub 草稿 #23 关联均 0。第一轮独立评审 48abde2 发现最后一台开机可能无法退出待对账，test_bt_recovery.py -k last_node_start 1 failed 1，lifecycle.py 修正后通过 0，关联停启和恢复再测 151 passed 0。复核 4273cc97aec397c874be1f7fca66fcf74e46b8e0 相对 43171fe 通过，git 读取均 0。更新远端成功后首次立即查 PR 头尚未更新 1，复查一致、gh pr ready 0。PR Agent 6141786 检查 153655590854 于 01:51:07 完成 neutral，Python 与 Vue 通过。GitHub 按头提交合并 6f73f449aa04c16773e8dd1fcdeac5174c932ef8，git fetch、源码等价校验、主线快进、状态回读 0。
+- 01:52–01:57。GitHub 主线 49864484303、依赖图 49864501542 success，隔离 package、prepare、publish、deliver、stage、switch 均 0。标签 v0.0.17、3 项附件重下和校验一致，安装包 SHA256 9add3dcf4da1fc5ff063758df966a25dcce4f07912687855ccb16de77a19b663。01:54:24 正式发布，禁网构建前端 85 与后端 299 文件、47 项受信目录、镜像摘要和旧版一致性通过，空闲与备份验证完成，01:56:54 切换 SUCCEEDED/COMPLETE，release_exit 0，无新增迁移。verify-release.sh 0，10 个服务运行 6 项健康。生产 backend sha256:45b682d277eaaef518448c138f9e45d869108ca84d4044159dbe55f3f9a4bef5，frontend sha256:a16e22c91cbda5c21c46b209a8f9f198ae2d51e28d9d05d466a3b773b3429a5e。公网首页字节比对、就绪/存活/匿名访问边界 curl 0，状态 200/200/401/404。无其他服务、AWS 区域或计划变更。
+- 01:57–02:02。原地址记录过期、在途时只读跳过。01:59:23 山西联通确认新加坡失败，香港和美西 121/203 ms。两份订阅版本 18/27 均已撤下新加坡，保留香港美西各 2 地址。核对唯一目标、有效备选、上轮确认、额度和时限，临时 sg_retry.py 按真实结果复核、仅本轮改 APPLY 为 True 经标准输入交给生产 Worker，01:59:56 已入队。02:00:38 已停机并接续开机，02:01 确认新 IPv4、Google 双栈正常且仍暂缓上架。SSH 只读 current.py、受控脚本预检及提交、git rev-parse、git ls-remote、git status 均 0。未新增临时付费检测。
+- 2026-12-17T02:19:09+08:00 02:09–02:18 +08:00。回环状态等待无检查结果时跳过，生产 SSH 脱敏只读 current.py 及 sg_retry.py 检查退出 0。02:11:24 山西移动报告新地址仍失败，确认有效新轮次，02:11:36 仅新加坡再次入队，02:12:20 确认停机并提交开机。02:13:04 开机成功、地址确实改变，Google 双栈通过，两份订阅仍暂缓发布。02:17:25 山西联通 80ms 成功，状态自动解除，核对脚本返回 passed，无再次申请或其他区域换址。02:18 两份订阅修订 19/28、6 个当前地址、4 个格式，0 在途、0 租约、0 待投递。香港及美西联通 130/191ms。预算已预扣 54，含当日早前用量。封闭回退材料与上版配置保留。
+- 2026-12-17T02:30:50+08:00 最终验证。北京时间 02:30:04，SSH 只读 current.py 0，核对 02:27 山西移动三台均通过，新加坡 134 ms，且与联通 80 ms 之间无地址、操作或订阅修订改变。两份当前可用订阅各 6 地址和 4 格式，无待国内复验、在途任务、租约或待投递，Google 双栈均通过。当天预扣 57，未另开额外测试。专项操作终止，未设置持续人工换址。git status --short --branch、diff --check、diff --cached --quiet、gitleaks stdin --no-banner --redact=100、原文档前缀和锁核验 0。远端 main、标签、本地 HEAD 和生产同一版本。保留三份历史差异和追加记录。未验证具体终端、所有网络和持续稳定性，未进行恢复演练。
+
+## 2026-12-17T04:35:22+08:00 · 新加坡订阅缺席核对（run_id xray-sg-sub-check-1217）
+
+- 用户询问当前上线及订阅状态。仅通过已确认的生产只读通道核对节点、最新拨测、操作及订阅修订，区分运行与上架。无云写入、无额外测点或重启。风险为旧证据与新窗口混淆，按北京时间和修订号核对。仅追加台账和进度，无运行变更可回退。
+- 04:33–04:35 +08:00。pwd、date、git status/diff/log、cat/rg/sed/tail 核对项目规则、订阅发布与故障锁、临时脚本，首次临时路径未绑定 ls 1，按既有私有目录核对 0。严格 SSH 只读 current.py 和只读可重复读事务经生产管理接口容器回读均退出 0，实际 0.0.17。04:01:56 日轮换触发，04:02:40 两订阅修订 19→20、28→29 各由 6 地址减至 4。04:03:29 首次换址完成，04:06:23 宝塔触发再次换址，04:07:38 完成。04:23 联通、04:34 移动仍失败，同轮 Google 双栈通过。不得从此推断整网原因。未查看客户端、密钥、订阅链接或原始配置。
+
+- 2026-12-17T04:35:23+08:00 最终核验。git diff --check、bash scripts/check-boundary.sh、两项 uv lock --check --offline、git diff --exit-code 三锁、gitleaks stdin --redact=100 与 git status --short --branch 均 0。仅更新既有台账和进度，未改版本、依赖、许可和业务代码。
 
 ## 2026-12-17T04:48:23+08:00 · v0.0.18 保留健康地址、宝塔按新地址重试与取消 500 限额
 
@@ -9436,3 +9602,54 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 04:46–04:48 +08:00。pwd、date、git status/diff/log、ls-remote、rg/sed/cat/ls、工具版本、读取规则/技能/台账/进度、gate_settings、健康状态、预算、周期、发布和测试、工具属主、mkdir/cp 历史备份 0。gh api 主线规则与上一发布 0。严格 SSH 确认生产版本和双镜像、定时器、磁盘及只读 current.py 均 0，当前 6f73f44，定时状态 5 分钟、每日 04:00 开启，预扣 102，新加坡仍未通过且已暂缓，订阅 20/29 各四入口，无在途。原三文档差异 +72/+166/+25，未切分支。
 - 2026-12-17T04:59:13+08:00 04:48–04:51。仅对生产管理员服务调用 set_node_automation_settings，停用 node_daily_restart_enabled。局部脚本 gitleaks 0。上轮临时依赖缺 pytest.__main__ 1，uv sync --project backend --offline --frozen --group test 新建独立环境和复制隔离运行器 0。bash 临时目录/retry/run backend/tests/test_node_automation.py -k "persists_configurable_automation or automation_defaults" 2 passed 0。严格 SSH 经 xray-entrypoint 运行审计设置服务，锁内先确认无在途，daily true→false、policy 9、状态同步仍 5 分钟、池与计量不变，回读 0。未手工停机。
 - 04:49–04:58。交付工具单独目录、先测 1，修复后 tools/test_tools.py、bash -n 和脱敏 0。新增 test_bt_budget、test_bt_recovery 用例，旧实现 2 failed 5 passed 1，修正 bt_recovery、bt_health、bt_budget 及默认配置，组合 40 passed 0。Ruff E501 1 后分行重查 0，追加防火墙漂移时保持复验测试 1 passed 0。隔离前端依赖缺 vitest 两次 1、旧配置缺项 1，重新校验锁并隔离复制、补齐跟踪文件 0。节点详情用例先 1 failed 1 后 37 passed 0。pnpm lint 与 test:unit --maxWorkers=3 --testTimeout=30000 204 passed 0，首次构建缺内部模块退出 2，隔离 CI=true pnpm run postinstall 与 pnpm build 复跑 0。git diff --check、bash scripts/check-boundary.sh、两份 uv lock --check --offline、验收矩阵、安装及打包入口 bash -n、迁移一致性检查均 0。临时 run 源码 24 passed 及 BT、节点生命周期、Google、自动调度和订阅相关测试 380 passed 均 0。仅版本与项目自身锁版本更新，无新依赖、许可、工作流或迁移。无真实故障注入。
+- 2026-12-17T05:13:36+08:00 04:58–05:07 +08:00。测试工具准备、部署脚本逐项版本及既有迁移核验、test_tools.py 离线通过，初次更新断言 1 后复跑 0。git add 指定 23 文件，hash-object/update-index 限 3 份文档新增内容，git diff --check/--cached --check、gitleaks stdin --redact=100、commit 3972acb、既有分支快进推送、PR #24 草稿与关联 0。独立评审发现复验拒绝停机后历史失败任务会阻断下一轮。追加 test_retry_firewall... 用例先失败 1；只忽略本次已写回滚证据且无云停机写入的尝试。复测 BT 恢复与计数 41 passed、Ruff、差异与脱敏 0。95cdfd7151d3a8abc934ddd083c68f2c48813da0 对 6f73f44 独立复核通过，git status/rev-parse/diff/show、rg、cat、sed 均 0。二次快进推送、gh pr ready、gh api 及合并 0。Shiyi PR Agent 6141786 检查 153800225590 于 05:06:40 neutral，PR CI 49904424234 success。合并主线 ae3f3ff07b0e12908ca5fd2e26bf30ff4f61449d，git fetch、merge --ff-only、候选与合并源码一致、主线与标签回读 0。
+- 05:07–05:13。主线 49905072531、49905084685 success。临时 package、prepare、publish、deliver、stage、switch 0。GitHub v0.0.18 于 05:09:40 正式发布，附件 3 项重下校验通过。安装包 SHA256 55f738c971b025d855ed37a357db4a8b5f0abbf8b3fe02d675e43e9031200d37。复用已验证的上版依赖层，禁网构建 299+85 文件核验、受信快照 47 项、双镜像注册表摘要回拉与 nginx -t 通过。空闲确认后 05:10:25 systemd-run 按既有锁启动，05:12:14 SUCCEEDED/COMPLETE，备份和迁移计划通过，release_exit 0，无新迁移。正式 backend sha256:148bc63507aa56d824b4efeb25117e084f2b98c8b7647576a2e87270b31722b3，frontend sha256:7aedd70eb11d57e299a6d9166023d96c29108fbdda2a2a030249985ca002d3ed。SSH 只读 verify-release.sh 与 state.py 0，Worker 11/12 单站、恢复开启、每日限制 0，计数 111 保留。日轮换关闭，5 分钟同步正常，未改变计量和节点池设置。首页与本地构建 cmp、curl 就绪存活和匿名边界 0，200/200/401/404，10 个容器运行，6 个健康。
+- 2026-12-17T05:28:24+08:00 生产 SSH 只读 state.py 退出 0。05:15:39 山西联通明确失败，05:15:41 新加坡经自动重试核验停机，05:16:10 自动接续开机，05:16:49 确认新 IPv4 及 Google 双栈，未上架，香港与美西未停启。05:27:45 移动复验新加坡 125 ms 成功，两份订阅 21/30 各恢复 6 地址 4 格式，全与当前节点匹配，0 在途、0 租约、0 待投递。未进行额外手工拨测，计数 117。
+- 2026-12-17T05:40:08+08:00 最终验证。通过严格主机校验 SSH 仅回读生产 state.py 0。05:32 同窗口未重复计费；05:38:44 联通新加坡 88 ms，香港 112 ms、美西 233 ms，Google 6/6，日轮换 false，累计 120。05:39:40 仍仅新加坡有一次自动重试停启，当前地址与两份订阅修订 21/30 均一致，0 在途、0 租约、0 待投递。git status --short --branch、rev-parse、ls-remote 对照主线及标签、git diff --check、--cached --quiet、三锁未变、原有文档前缀校验和脱敏检查均 0。未验证真实个人终端、长期稳定性、平台账单或备份实恢复；500 以上验证用模拟而非消耗生产额度。保留三份既有历史。
+
+## 2026-12-17T14:27:14+08:00 · 生产运行监控（run_id xray-monitor-1217）
+
+- 用户要求监控当前线上运行，按既有 X-ray 管理机严格 SSH 只读核对两个相邻调度周期、订阅修订、健康和早前换址。排除主动拨测、付费请求、云操作、修改配置、重启及部署。风险为从单次快照推断长期在线率，分开记录当前结果与历史持久化证据。只追加台账与进度，无运行状态需要回退。
+- 14:10–14:23 +08:00。首次工具语法错误未执行，旧临时路径 current.py 缺失 1，find 与 rg 定位仅文件名 0，恢复原目录变量前 ls 1。pwd、date、git status/diff/log、uv --version、ls、cat/sed/rg/tail 读规则、约定、项目技能、台账、进度、临时工具及 backend/apps/nodes/{tasks,bt_health}.py 和操作/订阅模型均 0。核对临时目录权限、受信主机和实际 retry/state.py 后只读 SSH，docker inspect、df、uptime、定时器、聚合 state.py 和管理容器 Django 只读可重复读事务均 0。14:19 联通检查三地通过。
+- 14:25–14:26 +08:00。SSH 只读 docker stats/inspect、free、内存压力、内核 OOM 匹配计数、Worker 非敏感选项及第二轮数据库聚合 0。14:24 移动三台均通过。自 05:40 以来每台 94 次定时刷新成功，最长间隔 360 秒，Google 双栈共 564 项通过，订阅发布失败 0。美西 08:33:40 自动撤下并停机，08:34:57 换址完成，08:43:40 两份订阅均恢复 6 入口；同期其余两台无停启。仅最新两轮宝塔快照可核对，未验证终端或长期全网可用率。未改版本、依赖、来源或许可。
+
+- 2026-12-17T14:27:15+08:00 最终验证。git diff --check、git diff --cached --quiet、bash scripts/check-boundary.sh、两份 uv lock --check --offline、三锁 git diff --exit-code HEAD、python3 scripts/validate-acceptance.py、gitleaks stdin --redact=100、git status --short --branch 均 0。保留工作区三份历史差异，仅追加两份监控记录，不提交。
+
+## 2026-12-17T21:57:03+08:00 · v0.0.18 新加坡管理机与域名迁移（run_id xray-move-1217）
+
+- 用户授权向指定新加坡 Lightsail 迁移现有 X-ray 数据，使用 admin.ylwg.me 和 sub.ylwg.me，旧入口停止，客户端手工改新域名，不启用旧域名代理。仅 GoDaddy 4f2287…726a 上 ylwg.me 两个 A 记录由空新增为 3.0.62.173，TTL 600，其他不变。目标已有宝塔 Nginx，不中断现有站点。迁移范围限现有同版 X-ray 及配套账本、账户、数据与调度，不发布新版本。风险为数据分叉、泄密、短暂停写、证书、端口、缓存及重复云任务。隔离新机，核验备份和同版镜像、停止旧端所有写入及调度、完成一致性复制后核验再启用新端。切换前失败可在确认新端无写后恢复原端；切换后不以旧数据覆盖新端，先核对期间变化。保留旧机数据、其他项目及历史文档。
+- 21:44–21:56 +08:00。pwd、date、git status/diff/log/rev-parse、工具版本、ls、cat/rg/sed、项目规则及运维技能、部署/发布/备份脚本、Lightsail 清单限定字段与严格 SSH 预检 0，IP 本地记录无匹配 1。目标 Ubuntu 24.04 amd64，2 核 3832 MiB，空余 72G，宝塔 Nginx 80/888、面板 8888，未发现 X-ray 或 Docker。Docker DNS 项目 inspect、compose ls、config --no-interpolate 0；普通 config 缺插值 1，未改变运行实例。GET 本机账号及 GoDaddy zone/records 0，Cloudflare 400 未写，dig NS 0。ylwg.me 8 条，两个目标及通配均无记录。mktemp 和历史副本 0。main ae3f3ff。
+- 2026-12-17T22:06:16+08:00。21:57–22:06 GoDaddy 4f2287…726a，Zone ylwg.me，临时 dns.py 首次 GET 503 退出 1，未写。重读确认两个名称均无记录后，在原本机 DNS 应用逐一 POST 新增 A，admin 和 sub 各 201，回读 0。记录 ID 182a…73b6、fc46…238c，均为 3.0.62.173 TTL 600。优先级和代理不适用。dig 权威 ns71、ns72.domaincontrol.com 与 1.1.1.1、8.8.8.8 均返回预期目标。未改动旧域名或其他记录。旧服严格 SSH、目标 SSH 及 Docker/Compose、ss、ufw、Nginx 检查 0。新机已有宝塔共享 443、Docker 29.1.3、Compose 2.40.3，使用域名分流与独立回环接口。现有数据库、进程和其他项目未复用或停止。
+- 2026-12-17T22:23:26+08:00。新机按摘要拉取 PostgreSQL、Redis、Nginx，独立回环镜像库 127.0.0.1:15000。Nginx 独立域名文件、nginx -t、reload、HTTP 验证文件、certbot certonly --webroot、openssl x509 0，证书覆盖两域至 2027-03-17。旧库镜像清单初次递归误识别非清单 JSON 退出 2，新空目录未写入有效内容；限定 schemaVersion 2 后 165 文件传输和 SHA-256 校验 0。生产备份工具与前后端三镜像均按原摘要回拉核验 0。读取不存在的可选网关模板 1，改查实际 gateway.conf、admin.conf、subscription.conf 与预检/备份/升级脚本 0。SSH 受控管道迁移现有生产必需配置、受限挂载及同版快照。备份工具导出安全账本和加密逻辑备份，清单、密文摘要及账本核实通过，序号 13。Compose 仅创建独立资源，先启动 Redis 和前端。网关使用 127.0.0.1:8443 和 [::1]:443，宝塔两域名校验上游 TLS，关闭入口请求日志，配置自动续证钩子，初始迁移保护返回 503，均经验证。未将生产凭据、原始订阅或数据库存入本地工作区。
+- 2026-12-17T22:29:19+08:00。转送账本快照后内联校验的转义错误非零，单独核对序号 13 退出 0。preflight、可信目录和空目标卷、临时脚本 bash -n 与脱敏检查 0。22:25:32 旧服持升级锁，停用两定时器，停 beat，核对队列和安全账本、停止入口和写入进程、排空 Worker 和投递，busy 0/0/0。22:25:55 旧端 PostgreSQL 和非持久任务缓存已停止，PostgreSQL 正常退出。两端严格 SSH 管道冷迁移同镜像 PostgreSQL 17.6 专用数据卷、安全账本、历史请求结果和加密备份。新端启库后只读 SQL 逐表计数和 cmp 0，44 表、46 个迁移记录、1 管理员、1 云账号、9 节点记录含 3 台在用、2 份有效订阅、83 份订阅修订、17827 条审计、17729 条操作、13 条安全事件一致。安全状态 OPEN，内部与外部序号 13 一致。没有恢复旧测试环境或复制过期缓存。
+- 2026-12-17T22:41:44+08:00。初次 SSH 管道执行启动脚本因 Compose 占用标准输入而提前返回 0，容器状态核对发现 API 未启动。单独 migrate --check --noinput 0，无新迁移。网关因上游 API 尚未启动而多次启动失败，回环验证退出 4。核对主机日志与挂载，openssl rsa 对非 RSA 证书检查 1，已用实际 TLS 握手验证。先启动两 API 并等待健康，再启动网关，均 0。确认旧应用容器数 0 后新端启动 Worker、beat、两个投递进程 0。迁移保护期入口预期 503，未指定正确 Host 的直接应用探针 400/curl 22。22:37:33 启用新入口及 nginx -t/reload，22:37:45 新后台、就绪、存活 200，订阅根路径 404。首次无 sudo 查 Docker 1，改受信 sudo -n 身份 0。旧 10 个应用容器均退出，旧专属升级及续证定时器禁用，未删除旧服务器和回退数据。迁移期间管理及订阅更新不可用约 12 分钟。
+- 2026-12-17T22:49:08+08:00。确认 5 个历史升级请求无待执行，systemctl enable --now 新升级 timer、新 certbot.timer 和本地续证脚本检查 0，新服独立加密逻辑备份及摘要验证 0。生产只读事务验证两份有效订阅令牌关联、权限、8 份内容解密与摘要 0，无敏感内容输出。Worker 单独只读密文，Celery 应答，云端三地自动刷新、Google 双栈、宝塔 11/12 轮换正常。新端首页及 JS 摘要匹配，普通 HTTPS 与定向 curl --resolve --noproxy 核对 TLS 和 200/200/401/404，旧域名连接均为 HTTP 000、TLS 35，未提供旧链接转发。10 个容器运行，6 个健康，网关初期重试 10 次后稳定。gateway 的文件描述符软限制 1024 低于 worker_connections 2048，有容量警告。未演练备份全量恢复、证书续期、真实账号登录或客户端订阅拉取。旧机不能直接重新开启写入，回迁必须先冻结新机并同步最新数据和安全账本。新机已预置当前版本，历史发布包和更早的备份保留在旧机。
+- 2026-12-17T22:51:13+08:00 最终验证。22:50:51 +08:00 新服严格 SSH 执行只读 state.py 退出 0。22:49 移动香港/新加坡/美西 98/123/216 毫秒，22:43 联通 118/91/274 毫秒，Google 双栈均通过，修订 23/32 各 6 地址、4 格式均匹配，0 在途/租约/待投递。最后 git status --short --branch、git diff --check、git diff --cached --quiet、bash scripts/check-boundary.sh、两份 uv lock --check --offline、git diff --exit-code HEAD 三锁、python3 scripts/validate-acceptance.py、历史文档字节前缀和 gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml 均 0。仅追加两份本地记录，原差异完整，未改项目版本、应用源码、许可、依赖或工作流。
+
+## 2026-12-17T23:08:07+08:00 · 新服管理员密码重置（run_id xray-admin-recovery-1217）
+
+- 用户明确要求重置新管理域名下的既有管理员密码。仅限该机当前启用的单一管理员，保留用户名、权限、绑定验证器与恢复码、登录限制、云资源、订阅及后台调度。只接受本机直接安全输入，经严格校验的 SSH 标准输入交给应用管理进程，事务内重设、撤销旧会话与未完成挑战、写审计并回读。避免错误目标、并发覆盖和明文外泄。失败则事务回滚，不保存或还原旧密码，提交后需要变更时再经验证重设。
+- 23:01–23:07 +08:00。pwd、git status/diff/log、date、which、ls、cat、head/tail、rg/sed、uv/node 相关工具核对、项目约定、台账/进度、技能、identity 模型/认证/管理命令、审计和登录视图均已核对。查询未检出生产密码找回命令，recover_superadmin 只处理验证器。严格 SSH 身份及域名只读核对 0，线上 ae3f3ff 健康，管理员匹配。portctl.py check 与 swiftc --version 0，未使用监听端口。仅在私有临时目录准备一次性本机输入工具。mktemp/cp 0，既有三份历史差异保留。
+- 2026-12-17T23:39:27+08:00 23:08–23:39 +08:00。临时目录 test_reset.py 新建内存 SQLite 先缺模块 1，加入仅限目标管理员的事务重置逻辑后 1 passed 0。测试覆盖最短长度、会话版本变动、密码校验、旧会话及待处理挑战撤销、审计事件。Swift 本机输入编译、gitleaks、只读预检均 0；首个输入窗口超时退出 1，未写。随后在工作区外构建 XrayReset.app，绑定当前管理员会话版本并复查主机、版本和维护屏障。python3 -I -B 打包、swiftc、codesign --verify --strict、plutil -lint 及脱敏检查 0。窗口访问超时，应用清单与进程核对确认运行。不读取输入字段。严格 SSH 只读回读 0，23:39:07 暂无本轮重置审计或密码变更。未修改项目源码、版本、依赖和许可。
+
+- 2026-12-17T23:39:27+08:00 最终验证。git status --short --branch、git diff --check、git diff --cached --quiet、bash scripts/check-boundary.sh、两份 uv lock --check --offline、三锁 git diff --exit-code HEAD、python3 scripts/validate-acceptance.py、三份历史前缀保护、gitleaks stdin --redact=100 均 0。只追加本轮记录，生产写入取决于用户在本机提交。
+
+## 2026-12-17T23:53:15+08:00 · 本机一次性密码重置工具移除字符数限制
+
+- 用户要求解除上轮重置工具的密码长度限制。仅修改工作区外的一次性工具输入、管道和随附 Django 重置逻辑。保留非空、无首尾空白、两次一致、验证器、维护屏障、账号与会话版本、事务撤销和审计。密码由用户直接输入，未提交时不写生产。范围不含后台系统设置中的日常修改密码规则。风险为弱密码、长输入截断和网关请求体上限，使用合成样本验证输入传递、散列和认证。回退可恢复旧本机工具，已提交的密码不撤销。
+- 23:50–23:52 +08:00。date、pwd、git status/diff/log、ls、cat、rg、head/tail、uv 及 Swift 版本、codesign、mkdir/cp 均 0。复核 AGENTS、约定、技能、台账进度、临时工具和前后端登录。进程 pgrep 未发现旧重置进程 1。原三份历史差异已保护。
+
+### 2026-12-18T00:27:20+08:00 · 续核本机重置窗口 1.1
+
+- 承接上条解除长度限制的任务。原会话中断前已替换原路径应用，重新核对目标、签名、旧规则移除、表单传递、隔离登录和门禁。仅追加台账和进度，使用用户已有的本机工具、合成数据与全新内存 SQLite，验证后仅打开输入窗口。实际重置由用户决定是否提交。排除读取输入值、访问线上、SSH、云操作、公网拨测、数据库复用、常规密码策略调整和发布。注意过短口令风险、网关请求体上限和工具绑定的账户状态可能发生变化。回退可关闭窗口并保留上版应用备份，保留历史记录，不能撤销用户已提交的更改。
+- read_thread 核对原请求、前一轮临时测试先 5 failed / 3 passed（1），更新工具后 8 passed（0），原路径换入、签名、管道与门禁组合命令 0。00:23–00:27 +08:00 复核 main / ae3f3ff、origin、AGENTS、README、约定、技能、台账和进度、ci.yml、登录视图与服务、Nginx、工具源文件、测试设置。pwd、date、git status / diff / log / remote、wc、cat、head、tail、sed、Python 静态核查、swiftc / uv / Python / gitleaks 版本、codesign --verify --strict、plutil、git diff --check 均 0。初查目录通配符、ps 受限及常规虚拟环境路径不存在的组合命令含退出 1，改用明确路径，pgrep -x XrayReset 未检出（1）。rg 查询含不存在的测试目录（管道 0），实际登录路径已由 urls.py 定位。仅核对配置指向文件可用性和主机校验要求，不读取私钥。原有三份文档改动均保留。
+- 2026-12-18T00:29:52+08:00 续核结果。mktemp -d、cat 追加范围及创建独立临时 test_form.py、PipeTest.swift（0）。使用前轮私有目录的 run 包装器，核对 env -i、SQLite :memory: 与内存任务配置，bash "$t/run" "$w/test_reset.py" "$stage/test_form.py" --tb=no --show-capture=no（0，12 passed）。4 组 Django 测试客户端登录均验证完整值成功、截短失败，含中文和多字节字符；未发出真实请求。python3 -B 静态对照已签名程序的内嵌脚本、提交顺序和测试源，swiftc -module-cache-path "$stage/swift-cache" "$stage/PipeTest.swift" -o "$stage/PipeTest" 及临时管道程序均 0，7 组验证字节数、非空、首尾空白和不一致拒绝。未自动读取或填写安全输入框。
+- bash scripts/check-boundary.sh 0。首次 uv lock --check --offline 因缓存锁写入受限退出 2，授权后重跑该命令与 uv lock --project backend --check --offline、git diff --exit-code HEAD -- uv.lock backend/uv.lock frontend/pnpm-lock.yaml、python3 -B scripts/validate-acceptance.py、git diff --check、git diff --cached --quiet、工具与新增离线测试源码 gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml 均 0。codesign --verify --strict、open 原路径 XrayReset.app、pgrep -x XrayReset 均 0。未改动原应用包、项目代码、依赖、许可、版本和 CI。未进行远程连接、真实密码提交、真实浏览器和双因素登录、迁移或集成环境验收。用户实际提交结果待确认。
+- 2026-12-18T00:30:16+08:00 最终验证。cat 追加进度与台账、git status --short --branch、git diff --numstat、git diff --check、git diff --cached --quiet、三份文档差异 gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml 均 0。main 仍只有原三份文档有未暂存差异，本轮限进度和台账，版本记录保持原样。未提交或发布。
+
+## 2026-12-18T06:19:20+08:00 — v0.0.19 文档版本提交、推送与 GitHub 发布计划
+
+- 用户明确要求“提交合并 推送 发布”。本轮目标是把当前工作树已有的历史验收记录追加整理为一个可追溯的文档版本，直接在仓库规定的 `main` 分支提交并推送，随后按发布约定创建 GitHub `v0.0.19` annotated tag、安装器归档、manifest、`SHA256SUMS` 和正式 Release。版本号未由用户指定，依据当前 `v0.0.18` 和补丁级文档/记录变更采用 `0.0.19`，该推断会在交付结果中披露。
+- 范围包括当前 `docs/progress.md`、`docs/project-ledger.md`、`docs/version-record.md` 的既有追加，修正其中重复的 v0.0.18 发布记录，并同步 `VERSION`、`CHANGELOG.md`、README、后端/前端包版本、`backend/uv.lock` 项目版本、安装器默认标签和说明、验收矩阵。排除 `archive/`、Shop 及其变体、运行服务、数据库、凭据、云资源、SSH、生产部署、镜像构建和 `deploy/scripts/release.sh` 生产升级。
+- 已有工作树差异视为本轮用户授权的交付内容，不覆盖或清理其他文件。当前只有三份已跟踪文档差异，没有未跟踪文件；被 Git 忽略的依赖和缓存继续保留。发布前运行差异检查、边界检查、锁文件核验、验收矩阵校验、脱敏秘密扫描和安装器静态/打包测试。主线 CI 由推送触发，待其对应本次提交成功后再创建标签和 Release。
+- 风险包括文档版本发布不代表生产上线、版本字段遗漏导致安装器引用不一致、GitHub 写入结果不明和安装器包生成错误。回退采用 `git revert` 或保留 `v0.0.18` 作为上一阶段标签，不删除或移动既有标签，不恢复数据库、凭据、安全历史或云状态。若 CI、标签、包校验或 Release 结果不明确，先读取远端状态再决定是否重试。
