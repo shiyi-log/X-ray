@@ -9,6 +9,7 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from common.crypto import configured_subscription_store
 from common.errors import DomainError
 
 from .models import (
@@ -50,6 +51,10 @@ def _digest(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("ascii")).hexdigest()
 
 
+def _token_aad(token_id: UUID, token_epoch: int) -> bytes:
+    return f"token:{token_id}:{token_epoch}".encode("ascii")
+
+
 class TokenService:
     @staticmethod
     def _revoke_token_locked(token: SubscriptionToken, *, reason: str) -> SubscriptionToken:
@@ -59,7 +64,8 @@ class TokenService:
             raise DomainError("TOKEN_NOT_ACTIVE", "订阅令牌不是活动状态", status_code=409)
         token.revoked_at = timezone.now()
         token.status = "REVOKED"
-        token.save(update_fields=["status", "revoked_at"])
+        token.encrypted_token = None
+        token.save(update_fields=["status", "revoked_at", "encrypted_token"])
         tombstone, created = RevocationTombstone.objects.get_or_create(
             token_digest=token.token_digest,
             defaults={"reason": reason, "revoked_at": token.revoked_at},
@@ -88,7 +94,7 @@ class TokenService:
                 if Subscription.objects.filter(profile=profile).exists():
                     raise DomainError(
                         "SECRET_ALREADY_DELIVERED",
-                        "订阅令牌已交付；请显式轮换",
+                        "订阅令牌已交付；请使用已保存链接",
                         status_code=409,
                     )
                 if profile.publishing_frozen:
@@ -112,12 +118,18 @@ class TokenService:
                     token_epoch=1,
                     status="ACTIVE",
                 )
-                SubscriptionToken.objects.create(
+                token = SubscriptionToken.objects.create(
                     subscription=subscription,
                     token_digest=digest,
                     token_epoch=1,
                     status="ACTIVE",
                 )
+                token.encrypted_token = configured_subscription_store().encrypt(
+                    raw.encode("ascii"),
+                    purpose="subscription.token",
+                    aad=_token_aad(token.pk, token.token_epoch),
+                )
+                token.save(update_fields=["encrypted_token"])
                 return IssuedToken(subscription.pk, raw)
         except IntegrityError as exc:
             raise DomainError(
@@ -128,7 +140,6 @@ class TokenService:
 
     @staticmethod
     def rotate(subscription_id: UUID) -> IssuedToken:
-        raw, digest = _fresh_token()
         with transaction.atomic():
             subscription = (
                 Subscription.objects.select_for_update()
@@ -142,52 +153,11 @@ class TokenService:
                 raise DomainError(
                     "PROFILE_NOT_ACTIVE", "访问身份不是活动状态", status_code=409
                 )
-            if RevocationTombstone.objects.filter(token_digest=digest).exists():
-                raise DomainError(
-                    "SECRET_ALREADY_DELIVERED",
-                    "订阅令牌未交付；请重新发起轮换",
-                    status_code=409,
-                )
-            current = SubscriptionToken.objects.select_for_update().get(
-                subscription=subscription,
-                token_epoch=subscription.token_epoch,
+            raise DomainError(
+                "SUBSCRIPTION_LINK_STABLE",
+                "订阅链接固定，不能轮换；如需停止访问，请撤销当前订阅",
+                status_code=409,
             )
-            new_epoch = subscription.token_epoch + 1
-            replacement = SubscriptionToken.objects.create(
-                subscription=subscription,
-                token_digest=digest,
-                token_epoch=new_epoch,
-                status="ACTIVE",
-            )
-            if current.status != "REVOKED":
-                current.status = "REVOKED"
-                current.revoked_at = timezone.now()
-            current.replaced_by = replacement
-            current.save(update_fields=["status", "revoked_at", "replaced_by"])
-            revoked_at = current.revoked_at or timezone.now()
-            tombstone, created = RevocationTombstone.objects.get_or_create(
-                token_digest=current.token_digest,
-                defaults={"reason": "token-rotated", "revoked_at": revoked_at},
-            )
-            if current.revoked_at != tombstone.revoked_at:
-                current.revoked_at = tombstone.revoked_at
-                current.save(update_fields=["revoked_at"])
-            if created:
-                event = SecurityLedger.append(
-                    kind="TOKEN_REVOKED",
-                    payload={
-                        "token_digest": current.token_digest,
-                        "reason": tombstone.reason,
-                    },
-                )
-                RevocationTombstone.objects.filter(pk=tombstone.pk).update(
-                    source_event_id=event["event_id"],
-                    source_sequence=event["sequence"],
-                )
-            subscription.token_digest = digest
-            subscription.token_epoch = new_epoch
-            subscription.save(update_fields=["token_digest", "token_epoch", "updated_at"])
-            return IssuedToken(subscription.pk, raw)
 
     @staticmethod
     def disable(subscription_id: UUID) -> None:
@@ -202,6 +172,43 @@ class TokenService:
             TokenService._revoke_token_locked(token, reason="subscription-disabled")
             subscription.status = "REVOKED"
             subscription.save(update_fields=["status", "updated_at"])
+
+    @staticmethod
+    def stable_link(subscription_id: UUID) -> IssuedToken:
+        with transaction.atomic():
+            subscription = Subscription.objects.select_for_update().get(pk=subscription_id)
+            profile = AccessProfile.objects.select_for_update().get(pk=subscription.profile_id)
+            if subscription.status != "ACTIVE" or profile.status != "ACTIVE":
+                raise DomainError(
+                    "SUBSCRIPTION_LINK_INACTIVE", "订阅链接不是活动状态", status_code=409
+                )
+            token = SubscriptionToken.objects.select_for_update().filter(
+                subscription_id=subscription.pk,
+                token_epoch=subscription.token_epoch,
+                token_digest=subscription.token_digest,
+                status="ACTIVE",
+            ).first()
+            if token is None or not token.encrypted_token:
+                raise DomainError(
+                    "SUBSCRIPTION_LINK_NOT_RECOVERABLE",
+                    "订阅链接当前不可恢复，请使用已保存链接",
+                    status_code=409,
+                )
+            try:
+                raw = configured_subscription_store().decrypt(
+                    token.encrypted_token,
+                    purpose="subscription.token",
+                    aad=_token_aad(token.pk, token.token_epoch),
+                ).decode("ascii")
+                if _digest(raw) != token.token_digest:
+                    raise ValueError("subscription token digest mismatch")
+            except (KeyError, TypeError, TokenUnknown, ValueError, UnicodeDecodeError) as exc:
+                raise DomainError(
+                    "SUBSCRIPTION_LINK_NOT_RECOVERABLE",
+                    "订阅链接密文不可恢复，请使用已保存链接",
+                    status_code=409,
+                ) from exc
+            return IssuedToken(subscription.pk, raw)
 
     @staticmethod
     def revoke_token(subscription_id: UUID, token_id: UUID) -> SubscriptionToken:

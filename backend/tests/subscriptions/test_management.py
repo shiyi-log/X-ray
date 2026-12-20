@@ -11,7 +11,12 @@ from apps.nodes.models import NodeProtocol
 from apps.operations.models import Operation
 from apps.subscriptions.access import AccessService, build_node_config
 from apps.subscriptions.credentials import CredentialService
-from apps.subscriptions.models import AccessProfile, Subscription, SubscriptionMutation
+from apps.subscriptions.models import (
+    AccessProfile,
+    Subscription,
+    SubscriptionMutation,
+    SubscriptionToken,
+)
 from apps.subscriptions.policy import UsageService, quota_state, update_policy
 from apps.subscriptions.publishing import Publisher
 from apps.subscriptions.tokens import TokenService
@@ -182,9 +187,14 @@ def test_create_subscription_is_idempotent_without_recent_identity(authenticated
     assert Subscription.objects.filter(profile__name=payload["name"]).count() == 1
     assert SubscriptionMutation.objects.get(pk=key).result == {"subscription_id": subscription_id}
     rotation = write(client, f"/api/v1/subscriptions/{subscription_id}/rotate/", {})
-    assert rotation.status_code == 201
-    assert rotation["Cache-Control"] == "no-store"
-    assert rotation.json()["subscription_id"] == subscription_id
+    assert rotation.status_code == 409
+    assert rotation.json()["code"] == "SUBSCRIPTION_LINK_STABLE"
+    stable = client.get(f"/api/v1/subscriptions/{subscription_id}/link/")
+    assert stable.status_code == 200
+    assert stable["Cache-Control"] == "no-store"
+    assert stable.json()["subscription_id"] == subscription_id
+    assert stable.json()["token"] == delivery["token"]
+    assert stable.json()["stable"] is True
 
 
 @pytest.mark.django_db
@@ -299,19 +309,42 @@ def test_publication_precondition_failure_does_not_deliver_an_unusable_token(
 
 
 @pytest.mark.django_db
-def test_rotation_response_omits_revision_even_for_a_published_subscription(
+def test_stable_link_response_includes_revision_for_a_published_subscription(
     publishable_subscription, authenticated
 ):
+    from apps.audit.models import AuditEvent
+
     _issued, subscription, _node, _credential = publishable_subscription
     client, _admin = authenticated
     Publisher.publish(subscription.pk)
     assert client.get(f"/api/v1/subscriptions/{subscription.pk}/").json()["current_revision"] == 1
 
-    response = write(client, f"/api/v1/subscriptions/{subscription.pk}/rotate/", {})
+    response = client.get(f"/api/v1/subscriptions/{subscription.pk}/link/")
 
-    assert response.status_code == 201
+    assert response.status_code == 200
     assert response["Cache-Control"] == "no-store"
-    assert "published_revision" not in response.json()
+    assert response.json()["published_revision"] == 1
+    assert response.json()["stable"] is True
+    event = AuditEvent.objects.get(action="subscription.link.retrieve")
+    assert event.target_id == str(subscription.pk)
+    assert event.metadata == {"stable": True}
+    assert _issued.raw_token not in repr(event.metadata)
+
+
+@pytest.mark.django_db
+def test_stable_link_reports_unrecoverable_legacy_token(authenticated):
+    client, _admin = authenticated
+    profile = AccessProfile.objects.create(name="legacy-stable-link")
+    delivery = TokenService.issue(profile.pk)
+    SubscriptionToken.objects.filter(subscription_id=delivery.subscription_id).update(
+        encrypted_token=None
+    )
+
+    response = client.get(f"/api/v1/subscriptions/{delivery.subscription_id}/link/")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "SUBSCRIPTION_LINK_NOT_RECOVERABLE"
+    assert delivery.raw_token not in response.content.decode()
 
 
 @pytest.mark.django_db

@@ -1495,6 +1495,43 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/subscriptions/{subscription_id}/link/:
+    get:
+      operationId: subscriptions_stable_link_retrieve
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretDelivery'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - name: subscription_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/audit-events/:
     get:
       operationId: audit_events_list
@@ -3533,6 +3570,7 @@ components:
       - ready
       - published
       - mismatch
+      - mismatch_reason
       properties:
         expected:
           type: integer
@@ -3548,6 +3586,13 @@ components:
           minimum: 0
         mismatch:
           type: boolean
+        mismatch_reason:
+          type: string
+          enum:
+          - OK
+          - ASSIGNMENT
+          - NOT_READY
+          - NOT_PUBLISHED
     SystemSettingsPatch:
       type: object
       additionalProperties: false
@@ -3630,12 +3675,14 @@ components:
           format: uri
         display_once:
           type: boolean
+        stable:
+          type: boolean
+          description: Whether the current token can be retrieved again while active.
         published_revision:
           type: integer
           minimum: 1
           nullable: true
-          description: Initial published revision. Null while waiting for a node.
-            Omitted on rotation.
+          description: Current published revision. Null while waiting for a node.
     SubscriptionTokenRevokeRequest:
       type: object
       required:

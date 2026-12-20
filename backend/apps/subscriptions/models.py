@@ -137,6 +137,7 @@ class SubscriptionToken(models.Model):
         Subscription, on_delete=models.PROTECT, related_name="token_history"
     )
     token_digest = models.CharField(max_length=64, unique=True)
+    encrypted_token = models.JSONField(blank=True, null=True)
     token_epoch = models.PositiveBigIntegerField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="ACTIVE")
     revoked_at = models.DateTimeField(null=True, blank=True)

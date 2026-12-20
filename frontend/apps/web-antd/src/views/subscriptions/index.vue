@@ -4,7 +4,7 @@ import { Ellipsis, KeyRound, Plus, RefreshCw, Settings2, ShieldX } from 'lucide-
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
-import { Alert, Button, Card, Dropdown, Input, Menu, Modal, Space, Table, Tag } from 'ant-design-vue';
+import { Alert, Button, Card, Dropdown, Input, Menu, Space, Table, Tag } from 'ant-design-vue';
 
 import {
   resourcesApi,
@@ -160,11 +160,18 @@ const deleted = ref<{
   unconfirmedNodes: number;
 } | null>(null);
 const hasUnconfirmedNodes = computed(() => (deleted.value?.unconfirmedNodes ?? 0) > 0);
-const linkTarget = ref<Subscription | null>(null);
-
-function openLinks(item: Subscription) {
+async function openLinks(item: Subscription) {
+  if (busyAction.value) return;
   deleted.value = null;
-  linkTarget.value = item;
+  actionError.value = '';
+  busyAction.value = `link:${item.id}`;
+  try {
+    delivery.value = await resourcesApi.stableSubscriptionLink(item.id);
+  } catch (caught) {
+    actionError.value = caught instanceof Error ? caught.message : '读取订阅链接失败';
+  } finally {
+    busyAction.value = '';
+  }
 }
 const busyAction = ref('');
 const expandedRows = ref<string[]>([]);
@@ -183,7 +190,7 @@ useVisibleRefresh(
   },
   () => Boolean(
     poolLoading.value || busyAction.value || issuingProfileId.value ||
-    editorOpen.value || configurationOpen.value || linkTarget.value || delivery.value ||
+    editorOpen.value || configurationOpen.value || delivery.value ||
     dangerOpen.value || dangerBusy.value || Object.values(tokenLoading.value).some(Boolean),
   ),
 );
@@ -202,27 +209,6 @@ const columns = [
   { title: '发布版本', key: 'revision', width: 140 },
   { title: '操作', key: 'actions', width: 250 },
 ];
-
-async function rotate(item: Subscription) {
-  if (busyAction.value) return;
-  actionError.value = '';
-  deleted.value = null;
-  busyAction.value = `rotate:${item.id}`;
-  try {
-    delivery.value = await resourcesApi.rotateSubscription(item.id);
-    linkTarget.value = null;
-    if (expandedRows.value.includes(item.profile_id)) {
-      tokenPages.value = { ...tokenPages.value, [item.id]: 1 };
-      await loadTokens(item.id, 1);
-    }
-    await reload();
-  } catch (caught) {
-    linkTarget.value = null;
-    actionError.value = caught instanceof Error ? caught.message : '轮换失败';
-  } finally {
-    busyAction.value = '';
-  }
-}
 
 async function publish(item: Subscription) {
   if (busyAction.value) return;
@@ -471,8 +457,23 @@ function closeDanger() {
               <span>已分配 {{ record.subscription.node_counts.assigned }} / {{ record.subscription.node_counts.expected }}</span>
               <span>健康 {{ record.subscription.node_counts.ready }}</span>
               <span>已发布 {{ record.subscription.node_counts.published }}</span>
-              <Tag :color="record.subscription.node_counts.mismatch ? 'error' : 'success'">
-                {{ record.subscription.node_counts.mismatch ? '节点不匹配' : '节点一致' }}
+              <Tag
+                :color="record.subscription.node_counts.mismatch ? (record.subscription.node_counts.mismatch_reason === 'ASSIGNMENT' ? 'error' : 'warning') : 'success'"
+                :title="record.subscription.node_counts.mismatch_reason === 'ASSIGNMENT'
+                  ? '已分配节点数量与节点池目标不一致'
+                  : record.subscription.node_counts.mismatch_reason === 'NOT_READY'
+                    ? '部分已分配节点尚未通过健康检查'
+                    : record.subscription.node_counts.mismatch_reason === 'NOT_PUBLISHED'
+                      ? '健康节点尚未全部发布到当前订阅'
+                      : '当前订阅节点与节点池一致'"
+              >
+                {{ record.subscription.node_counts.mismatch_reason === 'ASSIGNMENT'
+                  ? '节点分配不一致'
+                  : record.subscription.node_counts.mismatch_reason === 'NOT_READY'
+                    ? '节点未就绪'
+                    : record.subscription.node_counts.mismatch_reason === 'NOT_PUBLISHED'
+                      ? '订阅待同步'
+                      : '节点一致' }}
               </Tag>
             </Space>
             <span v-else-if="column.key === 'node_counts'" class="text-muted-foreground">{{ record.subscription ? '未核对' : '—' }}</span>
@@ -498,6 +499,7 @@ function closeDanger() {
                   size="small"
                   type="link"
                   :disabled="Boolean(busyAction) || record.subscription.status !== 'ACTIVE'"
+                  :loading="busyAction === `link:${record.subscription.id}`"
                   @click="openLinks(record.subscription)"
                 >
                   订阅链接
@@ -596,13 +598,5 @@ function closeDanger() {
       @confirm="confirmRevoke"
     />
     <SecretDelivery :open="Boolean(delivery)" :delivery="delivery" @close="delivery = null" />
-    <Modal :open="Boolean(linkTarget)" title="订阅链接" :footer="null" :mask-closable="false" @cancel="!busyAction && (linkTarget = null)">
-      <p class="mb-3">订阅链接仅在签发或轮换成功时交付，请在交付窗口复制保存。服务器无法再次读取旧链接。</p>
-      <Alert class="mb-4" type="warning" show-icon message="轮换后旧链接将立即失效，已保存旧链接的客户端需要更新。" />
-      <Space>
-        <Button :disabled="Boolean(busyAction)" @click="linkTarget = null">取消</Button>
-        <Button type="primary" :loading="Boolean(busyAction)" @click="linkTarget && rotate(linkTarget)">确认轮换并获取新链接</Button>
-      </Space>
-    </Modal>
   </Page>
 </template>

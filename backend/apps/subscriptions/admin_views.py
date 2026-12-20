@@ -33,7 +33,14 @@ def _uuid(value, field: str) -> UUID:
         raise ValueError(f"{field} must be a UUID") from exc
 
 
-def _secret_response(issued, request, *, include_revision=False) -> JsonResponse:
+def _secret_response(
+    issued,
+    request,
+    *,
+    include_revision=False,
+    display_once=True,
+    status=201,
+) -> JsonResponse:
     base = getattr(settings, "XRAY_PUBLIC_SUBSCRIPTION_BASE_URL", "") or request.build_absolute_uri(
         "/"
     ).rstrip("/")
@@ -52,13 +59,14 @@ def _secret_response(issued, request, *, include_revision=False) -> JsonResponse
         "subscription_id": str(issued.subscription_id),
         "token": issued.raw_token,
         "url": f"{base}/s/{issued.raw_token}",
-        "display_once": True,
+        "display_once": display_once,
+        "stable": not display_once,
     }
     if include_revision:
         payload["published_revision"] = Subscription.objects.values_list(
             "current_revision__number", flat=True
         ).get(pk=issued.subscription_id)
-    response = JsonResponse(payload, status=201)
+    response = JsonResponse(payload, status=status)
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
     return response
@@ -78,7 +86,7 @@ def _deliver_once(request, scope, deliver, *, payload=None, include_revision=Fal
         mutation(request, scope, payload if payload is not None else {}, action)
         if issued is None:
             raise DomainError(
-                "SECRET_ALREADY_DELIVERED", "已交付，请使用已保存链接或显式轮换", status_code=409
+                "SECRET_ALREADY_DELIVERED", "已交付，请使用已保存链接", status_code=409
             )
         return _secret_response(issued, request, include_revision=include_revision)
 
@@ -198,6 +206,28 @@ def _create_subscription(request):
 def rotate(request, subscription_id):
     return _deliver_once(
         request, f"rotate:{subscription_id}", lambda: DeliveryService.rotate(subscription_id)
+    )
+
+
+@admin_endpoint("GET")
+def stable_link(request, subscription_id):
+    issued = DeliveryService.stable_link(subscription_id)
+    from apps.audit.services import AuditService
+
+    AuditService.append(
+        action="subscription.link.retrieve",
+        target_type="subscription",
+        target_id=subscription_id,
+        result="SUCCEEDED",
+        metadata={"stable": True},
+        actor=request.xray_admin,
+    )
+    return _secret_response(
+        issued,
+        request,
+        include_revision=True,
+        display_once=False,
+        status=200,
     )
 
 

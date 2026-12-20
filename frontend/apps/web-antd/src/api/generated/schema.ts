@@ -504,6 +504,22 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/subscriptions/{subscription_id}/link/": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["subscriptions_stable_link_retrieve"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/subscriptions/{subscription_id}/publish/": {
         readonly parameters: {
             readonly query?: never;
@@ -1119,8 +1135,10 @@ export interface components {
         };
         readonly SecretDelivery: {
             readonly display_once: boolean;
-            /** @description Initial published revision. Null while waiting for a node. Omitted on rotation. */
+            /** @description Current published revision. Null while waiting for a node. */
             readonly published_revision?: number | null;
+            /** @description Whether the current token can be retrieved again while active. */
+            readonly stable?: boolean;
             /** Format: uuid */
             readonly subscription_id: string;
             readonly token: string;
@@ -1169,6 +1187,8 @@ export interface components {
             readonly assigned: number;
             readonly expected: number;
             readonly mismatch: boolean;
+            /** @enum {string} */
+            readonly mismatch_reason: "OK" | "ASSIGNMENT" | "NOT_READY" | "NOT_PUBLISHED";
             readonly published: number;
             readonly ready: number;
         };
@@ -3439,6 +3459,55 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["GenericObject"];
+                };
+            };
+            /** @description Invalid request */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readonly subscriptions_stable_link_retrieve: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly subscription_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SecretDelivery"];
                 };
             };
             /** @description Invalid request */

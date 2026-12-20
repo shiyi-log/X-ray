@@ -20,10 +20,11 @@ describe('subscription node count reconciliation', () => {
       revision_usable: true,
       node_counts: {
         expected: 3,
-        assigned: 2,
+        assigned: 3,
         ready: 2,
-        published: 1,
+        published: 2,
         mismatch: true,
+        mismatch_reason: 'NOT_READY',
       },
       formats: ['mihomo'],
       unavailable_reasons: {},
@@ -46,10 +47,10 @@ describe('subscription node count reconciliation', () => {
     const wrapper = mount(SubscriptionList, { attachTo: document.body });
     try {
       await flushPromises();
-      expect(wrapper.text()).toContain('已分配 2 / 3');
+      expect(wrapper.text()).toContain('已分配 3 / 3');
       expect(wrapper.text()).toContain('健康 2');
-      expect(wrapper.text()).toContain('已发布 1');
-      expect(wrapper.text()).toContain('节点不匹配');
+      expect(wrapper.text()).toContain('已发布 2');
+      expect(wrapper.text()).toContain('节点未就绪');
     } finally {
       wrapper.unmount();
     }

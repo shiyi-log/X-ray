@@ -110,8 +110,9 @@ describe('subscription sensitive actions and link entry', () => {
       expect(wrapper.get('table').text()).toContain('phone-3');
       expect(wrapper.get('table').text()).toContain('phone-pending');
       await button(wrapper, '订阅链接').trigger('click');
+      await flushPromises();
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(queries).toHaveLength(3);
+      expect(queries).toHaveLength(4);
       expect(profileReads).toBe(2);
     } finally {
       wrapper.unmount();
@@ -465,11 +466,16 @@ describe('subscription sensitive actions and link entry', () => {
     } finally { wrapper.unmount(); }
   });
 
-  it('requires explicit rotation confirmation from the persistent subscription link entry', async () => {
+  it('opens the persistent subscription link directly without rotation confirmation', async () => {
+    let links = 0;
     let rotations = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
+      if (path.endsWith('/link/')) {
+        links += 1;
+        return response({ subscription_id: 'subscription-1', token: 'fixture-token', url: 'https://example.test/s/fixed', display_once: false, stable: true });
+      }
       if (path.endsWith('/rotate/')) { rotations += 1; return response({ subscription_id: 'subscription-1', token: 'fixture-token', url: 'https://example.test/s/new', display_once: true }); }
       if (path.startsWith('/api/v1/access-profiles/')) return response(page([]));
       return response(page([subscription]));
@@ -479,23 +485,22 @@ describe('subscription sensitive actions and link entry', () => {
       await flushPromises();
       await button(wrapper, '订阅链接').trigger('click');
       await flushPromises();
-      expect(rotations).toBe(0);
-      expect(document.body.textContent).toContain('旧链接将立即失效');
-      const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((el) => el.textContent?.includes('确认轮换并获取新链接'))!;
-      expect(confirm).toBeDefined();
-      confirm.click();
       await flushPromises();
-      expect(rotations).toBe(1);
+      expect(links).toBe(1);
+      expect(rotations).toBe(0);
+      expect(document.body.textContent).toContain('链接固定');
       expect(wrapper.text()).toContain('复制订阅链接');
       expect(wrapper.text()).toContain('复制小火箭链接');
+      expect(wrapper.text()).toContain('复制 V2Ray 链接');
+      expect(wrapper.find('[data-testid="subscription-qrcode"]').exists()).toBe(true);
     } finally { wrapper.unmount(); }
   });
 
-  it('轮换失败时直接显示失败原因，保留当前会话', async () => {
+  it('固定链接不可恢复时直接显示失败原因，保留当前会话', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
-      if (path.endsWith('/rotate/')) return response({ code: 'ACTION_UNAVAILABLE', message: '暂时无法轮换' }, 403);
+      if (path.endsWith('/link/')) return response({ code: 'SUBSCRIPTION_LINK_NOT_RECOVERABLE', message: '订阅链接不可恢复' }, 409);
       if (path.endsWith('/auth/session')) return response({
         authenticated: true, mfa_enabled: false, mfa_required: false,
         admin: { username: 'admin' }, expires_at: null,
@@ -507,13 +512,8 @@ describe('subscription sensitive actions and link entry', () => {
       await flushPromises();
       await button(wrapper, '订阅链接').trigger('click');
       await flushPromises();
-      const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
-        .find((element) => element.textContent?.includes('确认轮换并获取新链接'));
-      expect(confirm).toBeDefined();
-      confirm!.click();
-      await flushPromises();
       expect(document.querySelector('[aria-label="当前管理员密码"]')).toBeNull();
-      expect(wrapper.text()).toContain('暂时无法轮换');
+      expect(wrapper.text()).toContain('订阅链接不可恢复');
       expect(wrapper.text()).not.toContain('复制订阅链接');
     } finally { wrapper.unmount(); }
   });

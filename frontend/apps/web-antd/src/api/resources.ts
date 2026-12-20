@@ -325,6 +325,8 @@ export const resourcesApi = {
       `/api/v1/subscriptions/${subscriptionId}/rotate/`,
       json('POST', {}, { 'Idempotency-Key': crypto.randomUUID() }),
     ),
+  stableSubscriptionLink: (subscriptionId: string) =>
+    apiRequest<SecretDelivery>(`/api/v1/subscriptions/${subscriptionId}/link/`),
   publishSubscription: (subscriptionId: string) =>
     apiRequest<Subscription>(
       `/api/v1/subscriptions/${subscriptionId}/publish/`,

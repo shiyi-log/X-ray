@@ -446,6 +446,7 @@ def test_profile_force_revoke_api_returns_410_and_preserves_survivor_link_and_co
         "ready": 0,
         "published": 0,
         "mismatch": True,
+        "mismatch_reason": "ASSIGNMENT",
     }
     assert by_profile[str(survivor.pk)]["node_counts"] == {
         "expected": 1,
@@ -453,6 +454,7 @@ def test_profile_force_revoke_api_returns_410_and_preserves_survivor_link_and_co
         "ready": 1,
         "published": 1,
         "mismatch": False,
+        "mismatch_reason": "OK",
     }
 
 

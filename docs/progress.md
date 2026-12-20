@@ -841,3 +841,16 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 | 2026-12-20 | 源码静态门禁 | 共享 runner workflow 边界、锁文件、YAML 与秘密检查 | not committed | `bash scripts/check-boundary.sh`；`uv lock --check --offline`；`uv lock --project backend --check --offline`；`ruby YAML.safe_load`；`gitleaks stdin`；`git diff --check` | 0 | 受限 workflow 和记录文件静态检查通过；未运行应用测试或 GitHub Actions。早期 boundary/lock 命令因 sparse checkout 未包含目标路径退出 127/2，补齐所需目录后重跑通过 | passed（静态）；not-run（测试/CI） | 删除新增 workflow 和本轮记录可回退 |
 | 2026-12-20 | 跨仓库 workflow 静态复核 | 核对本轮 53 个 workflow 文件、所有 worktree 差异与 X-ray 记录秘密 | not committed | 53 个 workflow 的 Ruby YAML safe parse；所有 worktree `git diff --check`；X-ray `gitleaks stdin` | 0 | YAML 解析错误 0；diff whitespace 错误 0；X-ray 改动扫描 no leaks found。Django/Vue 测试、GitHub Actions 未运行 | passed（静态）；not-run（测试/CI） | 删除新增 workflow 并只撤销本轮记录 |
 | 2026-12-20 | 云 x64 runner 路由 | `ci.yml` 的 Python 与 Vue source checks 在可信默认分支手动运行时使用组织云 x64 runner，PR fallback 保持 Ubuntu hosted | not committed | Ruby YAML safe parse；`actionlint`；`git diff --check`；gitleaks | 0 | `verify`、`frontend` 使用 `self-hosted/Linux/X64/cloud/lightsail`；public PR 条件回退 hosted；未运行 Actions 或应用测试 | passed（静态）；not-run（CI/测试） | 仅回退 `.github/workflows/ci.yml` 与本条记录 |
+
+
+## 2026-12-21T05:58:02+08:00 · X-ray v0.0.20 稳定订阅链接候选交付
+
+| 门禁 | 状态 | 证据 |
+| --- | --- | --- |
+| 个人/组织主线与候选工作树 | passed | `shiyi-log/X-ray` source、`shiyi-work/X-ray:main` target；候选基于组织 main `0831495`。 |
+| 本地前后端验证 | passed | 后端临时 SQLite 10 focused tests passed；前端 39 focused tests、完整 207 tests passed，typecheck/build passed。 |
+| Python/OpenAPI/source gates | passed | compileall、Django check、OpenAPI validate 与 schema byte comparison、migration drift check、boundary、diff check、acceptance matrix、lock checks 和 gitleaks 通过。专用 PostgreSQL history 未连接。 |
+| 代码审查 | passed | 独立 Codex 审查候选 `3baeca34` 相对 `0831495` 无 blocker；随后修正撤销密文清理、读取锁与提示文案，最新 head 仍需追加审查。 |
+| GitHub PR、组织 CI 与合并 | in-progress | 待个人分支提交/推送及建立组织 draft PR；需要同一 PR head 的 Shiyi PR Agent review 与 CI。 |
+| production backup/migration/deploy | not-run | 尚未连接生产。发布前重新严格核验 v0.0.18 管理机、备份/恢复点和 digest，运行 compatibility migration 与业务核验。 |
+| Existing tokens | compatibility limitation | 旧 Token 只有 digest，migration 不回填；旧客户端链接仍有效，但 UI stable-link endpoint 返回 `SUBSCRIPTION_LINK_NOT_RECOVERABLE`。 |

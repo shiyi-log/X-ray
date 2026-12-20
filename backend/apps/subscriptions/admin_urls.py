@@ -31,5 +31,6 @@ subscription_urlpatterns = [
     ),
     path("<uuid:subscription_id>/assign/", management_api.assign, name="subscription-assign"),
     path("<uuid:subscription_id>/rotate/", admin_views.rotate, name="subscription-rotate"),
+    path("<uuid:subscription_id>/link/", admin_views.stable_link, name="subscription-stable-link"),
     path("<uuid:subscription_id>/publish/", admin_views.publish, name="subscription-publish"),
 ]

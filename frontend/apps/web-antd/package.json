@@ -1,6 +1,6 @@
 {
   "name": "@xray/web-antd",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "private": true,
   "type": "module",
   "scripts": {
@@ -25,9 +25,11 @@
     "@vben/styles": "workspace:*",
     "@vben/types": "workspace:*",
     "@vben/utils": "workspace:*",
-    "@vueuse/core": "catalog:"
+    "@vueuse/core": "catalog:",
+    "qrcode": "catalog:"
   },
   "devDependencies": {
+    "@types/qrcode": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vue/test-utils": "catalog:",
     "vue-tsc": "catalog:"

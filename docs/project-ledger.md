@@ -9743,3 +9743,12 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - `commit_or_tree`: `main` 工作树，包含本轮 `.github/workflows/ci.yml` 及记录修改；未提交、未推送。
 - `rollback_ref`: 恢复 `.github/workflows/ci.yml` 中两个 `runs-on` 行，并撤销本条记录。
 - `time_logic`: `unchanged`
+
+
+## 2026-12-21T05:58:02+08:00 · 稳定订阅链接 v0.0.20 候选交付
+
+- 用户明确授权提交、推送个人功能分支、组织 PR/审查/CI/合并，并部署线上 v0.0.18 兼容升级及数据库 migration。组织主线基于 `083149571a04bbba1b287a1df0ea6e50dc5db655`，个人源为 `shiyi-log/X-ray`，组织目标为 `shiyi-work/X-ray:main`。按当前补丁序列将未指定版本推断为 `0.0.20`。本轮在候选 worktree 执行，不改原主工作树里的其他记录。
+- 实现范围：订阅 Token 使用 subscription SecretStore 加密保存；受保护 `GET /api/v1/subscriptions/{subscription_id}/link/` 解密当前 active Token、校验摘要并设置 `no-store`；Token rotation 返回稳定链接冲突，撤销时清除密文。新增 `subscriptions.0008_subscriptiontoken_encrypted_token` nullable migration，旧 digest-only Token 不自动轮换或伪造链接。增加客户端内存二维码、V2Ray 格式 URL、节点 mismatch reason 分类；不自动创建、删除或重启节点。
+- 回退边界：迁移仅加 nullable JSON 字段，新旧代码兼容。升级前按受管 `release.sh` 预检、备份和 drain，确认唯一写入方和不可变镜像 digest。迁移失败或状态不明时停止后续切换并读取 DB migration/运行版本；回退只切换应用镜像/config，不反向迁移、不恢复 Token/security/cloud 状态。历史 Token 只有摘要，发布后既有链接仍有效但管理页不能重建它们。
+- 验证：前端聚焦测试 39 项通过，全前端单测 27 files/207 passed；typecheck/build、Django check、OpenAPI 生成一致性、10 项 disposable in-memory SQLite 后端聚焦用例、migration drift、boundary、locked dependencies、acceptance matrix 和 gitleaks 通过。全项目 Ruff 在原有 E501 行报 7 项，本次改动行通过 `--ignore E501` 的受影响文件 Ruff 检查。专用 PostgreSQL migration、真实客户端、真实 DNS/生产和部署门禁尚待 PR 后执行。
+- PR 规则：组织仓库 active ruleset 要求 Shiyi PR Agent integration 6141786；PR 必须由个人功能分支指向组织 main，不向组织 main 直接 push。独立 review 已针对 code candidate `3baeca34c9f87958c0a9bdf2896185666801ec71` 相对 `0831495` 完成，未发现 blocker；security follow-up 清理已撤销密文和稳定读取行锁的最新 candidate 需重审。

@@ -138,6 +138,7 @@ def test_openapi_generation_contains_stable_operation_ids(tmp_path):
     assert "operationId: cloud_accounts_retrieve" in schema
     assert "allow_create:" in schema
     assert "operationId: subscriptions_force_revoke_create" in schema
+    assert "operationId: subscriptions_stable_link_retrieve" in schema
     schemas = yaml.safe_load(schema)["components"]["schemas"]
     template = schemas["NodePoolCreationTemplate"]
     assert set(template["required"]) == set(template["properties"]) == {

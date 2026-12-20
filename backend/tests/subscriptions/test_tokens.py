@@ -9,29 +9,28 @@ from common.errors import DomainError
 
 
 @pytest.mark.django_db(transaction=True)
-def test_rotation_rejects_old_url_and_retains_only_digest():
+def test_rotation_is_disabled_and_retains_the_current_url():
     from apps.subscriptions.models import AccessProfile, Subscription, SubscriptionToken
-    from apps.subscriptions.tokens import TokenGone, TokenService
+    from apps.subscriptions.tokens import TokenService
 
     profile = AccessProfile.objects.create(name="phone", status="ACTIVE")
     old = TokenService.issue(profile.id)
-    new = TokenService.rotate(old.subscription_id)
+    with pytest.raises(DomainError) as caught:
+        TokenService.rotate(old.subscription_id)
 
-    assert old.raw_token != new.raw_token
-    assert len(new.raw_token) >= 43
-    with pytest.raises(TokenGone):
-        TokenService.resolve(old.raw_token)
-    assert TokenService.resolve(new.raw_token).pk == old.subscription_id
+    assert caught.value.code == "SUBSCRIPTION_LINK_STABLE"
+    assert TokenService.resolve(old.raw_token).pk == old.subscription_id
     row = Subscription.objects.get(pk=old.subscription_id)
     persisted = repr(row.__dict__) + repr(list(SubscriptionToken.objects.values()))
     assert old.raw_token not in persisted
-    assert new.raw_token not in persisted
+    assert row.token_epoch == 1
+    assert SubscriptionToken.objects.filter(subscription_id=old.subscription_id).count() == 1
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_rotation_serializes_and_only_last_token_resolves():
+def test_concurrent_rotation_is_rejected_without_changing_the_current_token():
     from apps.subscriptions.models import AccessProfile
-    from apps.subscriptions.tokens import TokenGone, TokenService
+    from apps.subscriptions.tokens import TokenService
 
     profile = AccessProfile.objects.create(name="tablet", status="ACTIVE")
     issued = TokenService.issue(profile.pk)
@@ -41,21 +40,17 @@ def test_concurrent_rotation_serializes_and_only_last_token_resolves():
         connections.close_all()
         barrier.wait(timeout=5)
         try:
-            return TokenService.rotate(issued.subscription_id).raw_token
+            TokenService.rotate(issued.subscription_id)
+        except DomainError as exc:
+            return exc.code
         finally:
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         tokens = list(executor.map(lambda _value: rotate(), range(2)))
 
-    outcomes = []
-    for token in tokens:
-        try:
-            TokenService.resolve(token)
-            outcomes.append("active")
-        except TokenGone:
-            outcomes.append("gone")
-    assert sorted(outcomes) == ["active", "gone"]
+    assert tokens == ["SUBSCRIPTION_LINK_STABLE", "SUBSCRIPTION_LINK_STABLE"]
+    assert TokenService.resolve(issued.raw_token).pk == issued.subscription_id
 
 
 @pytest.mark.django_db
@@ -74,6 +69,46 @@ def test_issue_is_one_time_and_rejects_revoking_profile():
     with pytest.raises(DomainError) as caught:
         TokenService.rotate(profile.subscription.pk)
     assert caught.value.code == "PROFILE_NOT_ACTIVE"
+
+
+@pytest.mark.django_db
+def test_subscription_link_rotation_is_disabled_and_keeps_current_token():
+    from apps.subscriptions.models import AccessProfile, Subscription, SubscriptionToken
+    from apps.subscriptions.tokens import TokenService
+
+    profile = AccessProfile.objects.create(name="stable-link")
+    issued = TokenService.issue(profile.pk)
+
+    with pytest.raises(DomainError) as caught:
+        TokenService.rotate(issued.subscription_id)
+
+    assert caught.value.code == "SUBSCRIPTION_LINK_STABLE"
+    assert TokenService.resolve(issued.raw_token).pk == issued.subscription_id
+    subscription = Subscription.objects.get(pk=issued.subscription_id)
+    assert subscription.token_epoch == 1
+    assert subscription.token_digest == SubscriptionToken.objects.get(
+        subscription_id=issued.subscription_id, token_epoch=1
+    ).token_digest
+    assert SubscriptionToken.objects.filter(subscription_id=issued.subscription_id).count() == 1
+
+
+@pytest.mark.django_db
+def test_revoking_subscription_clears_encrypted_current_token():
+    from apps.subscriptions.models import AccessProfile, SubscriptionToken
+    from apps.subscriptions.tokens import TokenGone, TokenService
+
+    profile = AccessProfile.objects.create(name="cleared-stable-link")
+    issued = TokenService.issue(profile.pk)
+    token = SubscriptionToken.objects.get(subscription_id=issued.subscription_id)
+    assert token.encrypted_token
+
+    TokenService.disable(issued.subscription_id)
+
+    token.refresh_from_db()
+    assert token.status == "REVOKED"
+    assert token.encrypted_token is None
+    with pytest.raises(TokenGone):
+        TokenService.resolve(issued.raw_token)
 
 
 def test_malformed_token_is_unknown_without_echoing_input():
@@ -148,7 +183,7 @@ def test_tokens_use_one_pool_and_revoke_independently():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_token_revoke_and_rotation_use_consistent_lock_order():
+def test_concurrent_token_revoke_and_stable_link_rejection_use_consistent_lock_order():
     from apps.subscriptions.models import AccessProfile, SubscriptionToken
     from apps.subscriptions.tokens import TokenGone, TokenService
 
@@ -169,7 +204,9 @@ def test_concurrent_token_revoke_and_rotation_use_consistent_lock_order():
         connections.close_all()
         barrier.wait(timeout=5)
         try:
-            return TokenService.rotate(issued.subscription_id).raw_token
+            TokenService.rotate(issued.subscription_id)
+        except DomainError as exc:
+            return exc.code
         finally:
             connections.close_all()
 
@@ -177,17 +214,17 @@ def test_concurrent_token_revoke_and_rotation_use_consistent_lock_order():
         revoked = executor.submit(revoke)
         rotated = executor.submit(rotate)
         revoked.result(timeout=10)
-        replacement = rotated.result(timeout=10)
+        rotation_error = rotated.result(timeout=10)
 
     with pytest.raises(TokenGone):
         TokenService.resolve(issued.raw_token)
-    assert TokenService.resolve(replacement).pk == issued.subscription_id
+    assert rotation_error in {"SUBSCRIPTION_LINK_STABLE", "PROFILE_NOT_ACTIVE"}
     tokens = list(
         SubscriptionToken.objects.filter(subscription_id=issued.subscription_id)
         .order_by("token_epoch")
         .values_list("token_epoch", "status")
     )
-    assert tokens == [(1, "REVOKED"), (2, "ACTIVE")]
+    assert tokens == [(1, "REVOKED")]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -247,11 +284,13 @@ def test_rotation_preserves_individual_revocation_timestamp_and_tombstone_reason
     tombstone = RevocationTombstone.objects.get(token_digest=token.token_digest)
     original_revoked_at = tombstone.revoked_at
 
-    TokenService.rotate(issued.subscription_id)
+    with pytest.raises(DomainError) as caught:
+        TokenService.rotate(issued.subscription_id)
+    assert caught.value.code == "SUBSCRIPTION_LINK_STABLE"
 
     token.refresh_from_db()
     tombstone.refresh_from_db()
     assert token.revoked_at == original_revoked_at
     assert tombstone.revoked_at == original_revoked_at
     assert tombstone.reason == "token-revoked"
-    assert token.replaced_by_id is not None
+    assert token.replaced_by_id is None

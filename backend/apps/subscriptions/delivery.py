@@ -43,6 +43,10 @@ class DeliveryService:
     def rotate(cls, subscription_id: UUID) -> IssuedToken:
         return cls._receipt(TokenService.rotate(subscription_id), kind="ROTATE")
 
+    @classmethod
+    def stable_link(cls, subscription_id: UUID) -> IssuedToken:
+        return TokenService.stable_link(subscription_id)
+
     @staticmethod
     def retrieve(_receipt_id: UUID):
         raise LookupError("one-time secret is not recoverable")
