@@ -84,10 +84,36 @@ describe('SecretDelivery', () => {
       expect(wrapper.get('[data-testid="unified-url"]').text()).toBe(delivery.url);
       expect(wrapper.text()).toContain('包含所有已发布且受支持的协议');
       expect(wrapper.get('[data-testid="shadowrocket-url"]').text()).toBe('http://example.test/s/token?format=shadowrocket');
+      expect(wrapper.get('[data-testid="v2ray-url"]').text()).toBe('http://example.test/s/token?format=v2ray');
       expect(wrapper.findAll('[data-testid="unified-url"]')).toHaveLength(1);
     } finally {
       wrapper.unmount();
     }
+  });
+
+  it('为统一订阅链接生成二维码且不请求服务器或写入浏览器存储', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const wrapper = mount(SecretDelivery, { props: { open: true, delivery } });
+    try {
+      await flushPromises();
+      const qr = wrapper.get('[data-testid="subscription-qrcode"]');
+      expect(qr.attributes('src')).toMatch(/^data:image\/svg\+xml;charset=UTF-8,/);
+      expect(qr.attributes('alt')).toContain('订阅链接');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('固定链接不会在五分钟后自动清除', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(SecretDelivery, { props: { open: true, delivery: { ...delivery, display_once: false } } });
+    try {
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+      expect(wrapper.emitted('close')).toBeUndefined();
+      expect(wrapper.get('[data-testid="unified-url"]').text()).toBe(delivery.url);
+      expect(wrapper.text()).toContain('链接固定');
+    } finally { wrapper.unmount(); }
   });
 
   it('通过可见文字入口复制完整统一链接，不发请求或保存到浏览器存储', async () => {
@@ -124,6 +150,20 @@ describe('SecretDelivery', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(localStorage.length).toBe(0);
       expect(sessionStorage.length).toBe(0);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('复制 V2Ray 格式时替换格式参数并保留其他参数', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const wrapper = mount(SecretDelivery, { props: { open: true, delivery: { ...delivery, url: 'https://example.test/s/fixture?format=mihomo&client=phone' } } });
+    try {
+      const button = wrapper.findAll('button').find((item) => item.text().includes('复制 V2Ray 链接'));
+      expect(button, '交付弹窗应有明确的 V2Ray 复制入口').toBeDefined();
+      await button!.trigger('click');
+      await flushPromises();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('https://example.test/s/fixture?format=v2ray&client=phone');
+      expect(wrapper.get('[data-testid="v2ray-url"]').text()).toBe('https://example.test/s/fixture?format=v2ray&client=phone');
     } finally { wrapper.unmount(); }
   });
 

@@ -123,6 +123,7 @@ def test_node_counts_count_distinct_ready_nodes_and_report_drift(ready_node):
         "ready": 1,
         "published": 1,
         "mismatch": False,
+        "mismatch_reason": "OK",
     }
     ready_node.raw_cloud_state = "stopped"
     ready_node.save(update_fields=["raw_cloud_state", "updated_at"])
@@ -132,6 +133,7 @@ def test_node_counts_count_distinct_ready_nodes_and_report_drift(ready_node):
         "ready": 0,
         "published": 1,
         "mismatch": True,
+        "mismatch_reason": "NOT_READY",
     }
     ready_node.consumes_quota = False
     ready_node.desired_state = "DELETED"
@@ -146,6 +148,7 @@ def test_node_counts_count_distinct_ready_nodes_and_report_drift(ready_node):
         "ready": 0,
         "published": 1,
         "mismatch": True,
+        "mismatch_reason": "ASSIGNMENT",
     }
 
 
@@ -165,6 +168,7 @@ def test_node_counts_do_not_report_revoked_subscription_as_published(ready_node)
         "ready": 1,
         "published": 0,
         "mismatch": True,
+        "mismatch_reason": "NOT_PUBLISHED",
     }
 
 
@@ -201,6 +205,7 @@ def test_node_counts_ignore_shared_scope_credentials(ready_node):
         "ready": 0,
         "published": 0,
         "mismatch": True,
+        "mismatch_reason": "ASSIGNMENT",
     }
 
 

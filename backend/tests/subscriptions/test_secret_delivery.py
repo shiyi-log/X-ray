@@ -18,14 +18,18 @@ def test_delivery_receipt_cannot_recover_raw_token():
 
 
 @pytest.mark.django_db
-def test_rotation_creates_new_receipt_without_storing_secret():
+def test_stable_link_delivery_reuses_current_secret_without_storing_plaintext():
     from apps.subscriptions.delivery import DeliveryService
     from apps.subscriptions.models import AccessProfile, SecretDeliveryReceipt
+    from common.errors import DomainError
 
     profile = AccessProfile.objects.create(name="rotate-delivery", status="ACTIVE")
     first = DeliveryService.issue(profile.pk)
-    second = DeliveryService.rotate(first.subscription_id)
-    assert first.raw_token != second.raw_token
+    with pytest.raises(DomainError) as caught:
+        DeliveryService.rotate(first.subscription_id)
+    assert caught.value.code == "SUBSCRIPTION_LINK_STABLE"
+    second = DeliveryService.stable_link(first.subscription_id)
+    assert first.raw_token == second.raw_token
     serialized = repr(list(SecretDeliveryReceipt.objects.values()))
     assert first.raw_token not in serialized
-    assert second.raw_token not in serialized
+    assert SecretDeliveryReceipt.objects.filter(subscription_id=first.subscription_id).count() == 1

@@ -1,3 +1,4 @@
+import base64
 from uuid import uuid4
 
 import pytest
@@ -131,3 +132,25 @@ def test_canonical_url_defaults_to_mihomo_and_includes_published_nodes(
     assert response.status_code == 200
     assert response["Content-Type"].startswith("application/yaml")
     assert b"proxies:" in response.content
+
+
+@pytest.mark.django_db
+@override_settings(ROOT_URLCONF="config.subscription_urls")
+def test_v2ray_format_returns_base64_uri_subscription(
+    publishable_subscription,
+):
+    from apps.subscriptions.publishing import Publisher
+
+    issued, subscription, _node, _credential = publishable_subscription
+    Publisher.publish(subscription.pk)
+
+    response = Client().get(f"/s/{issued.raw_token}?format=v2ray")
+
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/plain")
+    decoded = base64.b64decode(response.content, validate=True).decode()
+    assert decoded.strip()
+    assert all(
+        line.startswith(("ss://", "socks://", "vmess://", "vless://", "trojan://"))
+        for line in decoded.strip().splitlines()
+    )

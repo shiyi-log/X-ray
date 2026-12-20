@@ -485,7 +485,7 @@ def test_partial_two_node_revocation_retries_only_the_unverified_node(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_token_rotation_racing_force_revocation_never_reactivates_access(
+def test_stable_link_rejection_racing_force_revocation_never_reactivates_access(
     admin, revocable_profile
 ):
     from apps.identity.models import SuperAdmin
@@ -498,13 +498,13 @@ def test_token_rotation_racing_force_revocation_never_reactivates_access(
     preview = make_preview(admin, profile)
     gate = Barrier(2)
 
-    def rotate():
+    def stable_link_rejection():
         connections.close_all()
         gate.wait(timeout=5)
         try:
-            return TokenService.rotate(issued.subscription_id).raw_token
-        except DomainError:
-            return None
+            TokenService.rotate(issued.subscription_id)
+        except DomainError as exc:
+            return exc.code
         finally:
             connections.close_all()
 
@@ -525,16 +525,15 @@ def test_token_rotation_racing_force_revocation_never_reactivates_access(
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        rotated_token, operation_id = executor.submit(rotate), executor.submit(revoke)
-        rotated_token = rotated_token.result(timeout=10)
+        rotation_result = executor.submit(stable_link_rejection)
+        operation_id = executor.submit(revoke)
+        rotation_result = rotation_result.result(timeout=10)
         operation_id = operation_id.result(timeout=10)
 
     assert operation_id is not None
+    assert rotation_result in {"SUBSCRIPTION_LINK_STABLE", "PROFILE_NOT_ACTIVE"}
     with pytest.raises(TokenGone):
         TokenService.resolve(issued.raw_token)
-    if rotated_token is not None:
-        with pytest.raises(TokenGone):
-            TokenService.resolve(rotated_token)
     assert not SubscriptionToken.objects.filter(
         subscription_id=issued.subscription_id,
         status="ACTIVE",

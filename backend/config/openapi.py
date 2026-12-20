@@ -848,13 +848,19 @@ def inject_contract(result: dict, generator, request, public) -> dict:
             },
             "SubscriptionNodeCounts": {
                 "type": "object",
-                "required": ["expected", "assigned", "ready", "published", "mismatch"],
+                "required": [
+                    "expected", "assigned", "ready", "published", "mismatch", "mismatch_reason"
+                ],
                 "properties": {
                     "expected": {"type": "integer", "minimum": 0},
                     "assigned": {"type": "integer", "minimum": 0},
                     "ready": {"type": "integer", "minimum": 0},
                     "published": {"type": "integer", "minimum": 0},
                     "mismatch": {"type": "boolean"},
+                    "mismatch_reason": {
+                        "type": "string",
+                        "enum": ["OK", "ASSIGNMENT", "NOT_READY", "NOT_PUBLISHED"],
+                    },
                 },
             },
             "SystemSettingsPatch": {
@@ -911,13 +917,18 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                     "token": {"type": "string", "writeOnly": True},
                     "url": {"type": "string", "format": "uri"},
                     "display_once": {"type": "boolean"},
+                    "stable": {
+                        "type": "boolean",
+                        "description": (
+                            "Whether the current token can be retrieved again while active."
+                        ),
+                    },
                     "published_revision": {
                         "type": "integer",
                         "minimum": 1,
                         "nullable": True,
                         "description": (
-                            "Initial published revision. Null while waiting for a node. "
-                            "Omitted on rotation."
+                            "Current published revision. Null while waiting for a node."
                         ),
                     },
                 },
@@ -1302,6 +1313,13 @@ def inject_contract(result: dict, generator, request, public) -> dict:
                 response="SecretDelivery",
                 parameters=uuid("subscription_id"),
                 status="201",
+            )
+        },
+        "/api/v1/subscriptions/{subscription_id}/link/": {
+            "get": _operation(
+                "subscriptions_stable_link_retrieve",
+                response="SecretDelivery",
+                parameters=uuid("subscription_id"),
             )
         },
         "/api/v1/audit-events/": {

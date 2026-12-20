@@ -118,11 +118,16 @@ def subscription_representation(subscription) -> dict:
         "ready": len(ready_node_ids),
         "published": len(published_node_ids),
     }
-    node_counts["mismatch"] = (
-        node_counts["assigned"] != expected_nodes
-        or node_counts["ready"] != expected_nodes
-        or node_counts["published"] != expected_nodes
-    )
+    if node_counts["assigned"] != expected_nodes:
+        mismatch_reason = "ASSIGNMENT"
+    elif node_counts["ready"] != expected_nodes:
+        mismatch_reason = "NOT_READY"
+    elif node_counts["published"] != expected_nodes:
+        mismatch_reason = "NOT_PUBLISHED"
+    else:
+        mismatch_reason = "OK"
+    node_counts["mismatch_reason"] = mismatch_reason
+    node_counts["mismatch"] = mismatch_reason != "OK"
     return {
         "id": str(subscription.pk),
         "pool_id": str(subscription.pool_id),
