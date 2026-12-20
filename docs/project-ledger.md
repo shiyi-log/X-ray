@@ -9752,3 +9752,9 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 回退边界：迁移仅加 nullable JSON 字段，新旧代码兼容。升级前按受管 `release.sh` 预检、备份和 drain，确认唯一写入方和不可变镜像 digest。迁移失败或状态不明时停止后续切换并读取 DB migration/运行版本；回退只切换应用镜像/config，不反向迁移、不恢复 Token/security/cloud 状态。历史 Token 只有摘要，发布后既有链接仍有效但管理页不能重建它们。
 - 验证：前端聚焦测试 39 项通过，全前端单测 27 files/207 passed；typecheck/build、Django check、OpenAPI 生成一致性、10 项 disposable in-memory SQLite 后端聚焦用例、migration drift、boundary、locked dependencies、acceptance matrix 和 gitleaks 通过。全项目 Ruff 在原有 E501 行报 7 项，本次改动行通过 `--ignore E501` 的受影响文件 Ruff 检查。专用 PostgreSQL migration、真实客户端、真实 DNS/生产和部署门禁尚待 PR 后执行。
 - PR 规则：组织仓库 active ruleset 要求 Shiyi PR Agent integration 6141786；PR 必须由个人功能分支指向组织 main，不向组织 main 直接 push。独立 review 已针对 code candidate `3baeca34c9f87958c0a9bdf2896185666801ec71` 相对 `0831495` 完成，未发现 blocker；security follow-up 清理已撤销密文和稳定读取行锁的最新 candidate 需重审。
+
+
+### 2026-12-21T06:18:09+08:00 · E2E 固定 Token 密文一致性修正
+
+- 独立审查提示 dedicated `seed_e2e` 命令直接创建 active Token 未填新增密文字段。已导出共用 `token_aad(token_id,epoch)` helper，并在测试专用 seed command 中使用订阅 SecretStore 加密固定测试 Token，保持 E2E fixture 与线上新签发记录结构一致。未修改测试数据库或运行 seed command。
+- 受影响 Token helper 和 `seed_e2e.py` Ruff (排除仓库既有 E501) 通过；Python compileall、diff-check 通过。之前 10 项一次性 SQLite focused subscription tests 重跑通过。

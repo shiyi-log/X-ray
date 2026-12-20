@@ -51,7 +51,7 @@ def _digest(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("ascii")).hexdigest()
 
 
-def _token_aad(token_id: UUID, token_epoch: int) -> bytes:
+def token_aad(token_id: UUID, token_epoch: int) -> bytes:
     return f"token:{token_id}:{token_epoch}".encode("ascii")
 
 
@@ -127,7 +127,7 @@ class TokenService:
                 token.encrypted_token = configured_subscription_store().encrypt(
                     raw.encode("ascii"),
                     purpose="subscription.token",
-                    aad=_token_aad(token.pk, token.token_epoch),
+                    aad=token_aad(token.pk, token.token_epoch),
                 )
                 token.save(update_fields=["encrypted_token"])
                 return IssuedToken(subscription.pk, raw)
@@ -198,7 +198,7 @@ class TokenService:
                 raw = configured_subscription_store().decrypt(
                     token.encrypted_token,
                     purpose="subscription.token",
-                    aad=_token_aad(token.pk, token.token_epoch),
+                    aad=token_aad(token.pk, token.token_epoch),
                 ).decode("ascii")
                 if _digest(raw) != token.token_digest:
                     raise ValueError("subscription token digest mismatch")

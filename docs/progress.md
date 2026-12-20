@@ -854,3 +854,12 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 | GitHub PR、组织 CI 与合并 | in-progress | 待个人分支提交/推送及建立组织 draft PR；需要同一 PR head 的 Shiyi PR Agent review 与 CI。 |
 | production backup/migration/deploy | not-run | 尚未连接生产。发布前重新严格核验 v0.0.18 管理机、备份/恢复点和 digest，运行 compatibility migration 与业务核验。 |
 | Existing tokens | compatibility limitation | 旧 Token 只有 digest，migration 不回填；旧客户端链接仍有效，但 UI stable-link endpoint 返回 `SUBSCRIPTION_LINK_NOT_RECOVERABLE`。 |
+
+
+### 2026-12-21T06:18:09+08:00 · E2E Token 密文 fixture 对齐
+
+| 门禁 | 状态 | 证据 |
+| --- | --- | --- |
+| Seed Token 结构 | passed | 固定 E2E Token 使用 subscription SecretStore 加密，AAD 与 TokenService 共用；撤销清密文逻辑保持一致。 |
+| 聚焦后端 SQLite | passed | 10 项一次性内存 SQLite 订阅聚焦用例通过，未连接持久化 DB。 |
+| 受影响文件静态检查 | passed | Ruff（排除既有 E501）、compileall、`git diff --check` 退出 0。 |

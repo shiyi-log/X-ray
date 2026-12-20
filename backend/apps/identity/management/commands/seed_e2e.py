@@ -19,7 +19,8 @@ from apps.subscriptions.models import (
     SubscriptionRevision,
     SubscriptionToken,
 )
-from common.crypto import configured_secret_store
+from apps.subscriptions.tokens import token_aad
+from common.crypto import configured_secret_store, configured_subscription_store
 
 E2E_ADMIN = "e2e-owner"
 E2E_PASSWORD = "e2e-only-password"
@@ -102,12 +103,18 @@ class Command(BaseCommand):
             token_epoch=1,
             status="ACTIVE",
         )
-        SubscriptionToken.objects.create(
+        token = SubscriptionToken.objects.create(
             subscription=subscription,
             token_digest=token_digest,
             token_epoch=1,
             status="ACTIVE",
         )
+        token.encrypted_token = configured_subscription_store().encrypt(
+            FIXED_TOKEN.encode("ascii"),
+            purpose="subscription.token",
+            aad=token_aad(token.pk, token.token_epoch),
+        )
+        token.save(update_fields=["encrypted_token"])
         revision = SubscriptionRevision.objects.create(
             subscription=subscription,
             number=1,
