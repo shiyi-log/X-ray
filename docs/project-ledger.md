@@ -9663,3 +9663,83 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 本地 annotated tag `v0.0.19` 创建并推送成功。tag object `cb30ed42c3c098e6d0a218fdc07456402bed5038`，peeled commit 与合并提交一致。首次在原工作树打包时发现被忽略的 `installer/__pycache__` 会被旧脚本递归纳入归档，首次资产仅留在工作区外临时目录，未上传。随后用合并提交创建干净 detached worktree 重新打包，校验退出 0，归档不含 `__pycache__` 或 `.pyc`。清洁资产为归档 `935ff28cd5739afe5e2b9ab21ffed1fab0cb9ef539062c5e913f71090b947970`、manifest `7fa5083462410db8315ada4dcd25c920c1af30f900a0c2e6bf1cb2b004e3f958`，`SHA256SUMS` 与两者一致。
 - GitHub Release `v0.0.19` 创建成功，正式、非草稿、非预发布，三项资产均 uploaded。回下载后的 SHA-256、manifest 版本/标签/提交、缓存排除和本地清洁包一致。发布 URL 为 `https://github.com/shiyi-log/X-ray/releases/tag/v0.0.19`。
 - 最终范围验证：`git diff --check`、边界、锁文件、验收矩阵、安装器语法/聚焦测试、gitleaks 及版本一致性均通过。未执行生产 `deploy/scripts/release.sh`、镜像发布、数据库迁移、SSH、云写、公网探测或真实客户端验收。当前主工作树干净。另有一个既存 detached worktree `/Users/shiyi/.codex/worktrees/1dfc/X-ray` 在 `ae3f3ff` 且保留其原有脏文件，未读取或修改其内容。
+
+
+### XRR-20261220-001
+
+- `event_id`: `XRR-20261220-001`
+- `run_id`: `shared-runner-rollout-20261220`
+- `timestamp`: `2026-12-20T05:51:46+08:00`
+- `actor`: `Codex /root`
+- `event_type`: `create`
+- `path_scope`: `.github/workflows/local-runner.yml`
+- `operation`: 新增共享 runner source-check workflow；只允许 `shiyi-log` 在默认分支 push 或默认分支 workflow_dispatch 时执行，不含 pull_request 触发。
+- `reason`: 用户授权将未配置仓库补上组织共享 runner workflow。
+- `command_or_tool`: workflow 文件写入、Ruby YAML safe parse、`git diff --check`。
+- `result`: 静态 YAML 解析及 whitespace 检查在本轮收尾执行；CI 与项目测试未执行。
+- `exit_code`: 静态解析 `0`；diff check `0`；CI `not-run`。
+- `evidence`: runner 使用 `self-hosted, Linux, ARM64, local, docker-in-docker` 标签，步骤只核对 runner 名称、OS、架构和 Docker。
+- `status`: `not-run`
+- `commit_or_tree`: `main` 工作树，未提交；未推送。
+- `rollback_ref`: 删除 `.github/workflows/local-runner.yml`。
+- `time_logic`: `unchanged`
+
+
+### XRR-20261220-002
+
+- `event_id`: `XRR-20261220-002`
+- `run_id`: `shared-runner-rollout-20261220`
+- `timestamp`: `2026-12-20T05:56:53+08:00`
+- `actor`: `Codex /root`
+- `event_type`: `validate`
+- `path_scope`: `.github/workflows/local-runner.yml`、`docs/progress.md`、`docs/project-ledger.md`
+- `operation`: 完成 workflow/YAML、项目边界、锁文件、差异与脱敏秘密的静态核验。
+- `reason`: 满足 X-ray 项目源代码变更的静态检查与追加式记录要求。
+- `command_or_tool`: 首次 sparse checkout 未含 `scripts/check-boundary.sh`，该命令 exit `127`；首次 `uv lock --project backend --check --offline` 因 `backend/` 未检出 exit `2`。随后扩大 sparse checkout，重跑 `bash scripts/check-boundary.sh`、`uv lock --check --offline`、`uv lock --project backend --check --offline`、`ruby YAML.safe_load`、两次 `gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml`、`git diff --check`。
+- `result`: 补齐 sparse paths 后的边界检查、根与 backend 锁检查、YAML parse、workflow/记录文件秘密扫描及 diff check 均 exit `0`。早期失败由未检出的本地目录导致，不是代码门禁失败。
+- `exit_code`: 早期不完整 checkout 的边界 `127`、backend lock `2`；最终静态门禁均 `0`。
+- `evidence`: workflow 仅使用 `contents: read`，无 `pull_request` 触发；job 要求 `github.actor == 'shiyi-log'` 且 ref 为默认分支。未读取 `archive/`，未运行服务、安装器、Xray 或测试。
+- `status`: `not-run`
+- `commit_or_tree`: `main` 工作树，workflow 与两份记录未提交；未推送。
+- `rollback_ref`: 删除 `.github/workflows/local-runner.yml` 并仅撤销本轮 progress/ledger 记录。
+- `time_logic`: `unchanged`
+
+
+### XRR-20261220-003
+
+- `event_id`: `XRR-20261220-003`
+- `run_id`: `shared-runner-rollout-20261220`
+- `timestamp`: `2026-12-20T06:00:07+08:00`
+- `actor`: `Codex /root`
+- `event_type`: `validate`
+- `path_scope`: 本轮 53 个新增/修改 workflow 文件；X-ray `.github/workflows/local-runner.yml`、`docs/progress.md`、`docs/project-ledger.md`。
+- `operation`: 收尾静态复核 workflow 语法、差异格式与 X-ray 改动的秘密扫描。
+- `reason`: 为跨仓库 runner workflow 变更记录最终静态证据。
+- `command_or_tool`: 53 个目标文件逐个 Ruby `YAML.safe_load`；所有工作树 `git diff --check`；X-ray 改动文件 `gitleaks stdin --redact=100 --no-banner --config=.gitleaks.toml`。
+- `result`: YAML parse、diff check 均 exit `0`，YAML parse errors 为 `0`；gitleaks 两次扫描均 exit `0` 且 `no leaks found`。
+- `exit_code`: `0`。
+- `evidence`: 只进行静态文件核验；未运行 Django/Vue 测试、X-ray pytest、GitHub Actions 或运行服务。
+- `status`: `not-run`
+- `commit_or_tree`: `main` 工作树，未提交；未推送。
+- `rollback_ref`: 删除新增 `.github/workflows/local-runner.yml`，撤销本轮 `docs/progress.md` 和 `docs/project-ledger.md` 追加。
+- `time_logic`: `unchanged`
+
+
+### XRR-20261220-004
+
+- `event_id`: `XRR-20261220-004`
+- `run_id`: `shared-runner-rollout-20261220`
+- `timestamp`: `2026-12-20T06:38:40+08:00`
+- `actor`: `Codex /root`
+- `event_type`: `modify`
+- `path_scope`: `.github/workflows/ci.yml`、`docs/progress.md`、`docs/project-ledger.md`
+- `operation`: 将 Python 与 Vue source checks 的 runner 路由到组织云 x64 runner。只有 `shiyi-log` 在默认分支手动运行时使用 `self-hosted/Linux/X64/cloud/lightsail`，public PR 与其他事件回退 `ubuntu-24.04`。
+- `reason`: 用户要求把可直接迁移的 workflow 切到两台云服务器，并保持 public PR 使用 GitHub-hosted。
+- `command_or_tool`: 文本修改；Ruby YAML safe parse；`actionlint`；`git diff --check`；gitleaks。
+- `result`: YAML、actionlint 和 diff 静态检查通过；未运行 GitHub Actions、pytest、前端测试或服务。
+- `exit_code`: YAML `0`；actionlint `0`；diff check `0`；gitleaks `0`。
+- `evidence`: job 使用云 x64 标签；PR 事件不满足表达式并回退 hosted；本次未修改 Docker、发布或外部凭据流程。
+- `status`: `not-run`
+- `commit_or_tree`: `main` 工作树，包含本轮 `.github/workflows/ci.yml` 及记录修改；未提交、未推送。
+- `rollback_ref`: 恢复 `.github/workflows/ci.yml` 中两个 `runs-on` 行，并撤销本条记录。
+- `time_logic`: `unchanged`
