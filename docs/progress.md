@@ -870,3 +870,15 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 - 独立审查候选 source SHA `d00a71bb5f7ded4ba7d20eb34bf693cae6897941` 相对组织基线 `0831495` 无 blocker；已修复并复审 E2E seed encrypted token 一致性。
 - 生产只读基线：strict SSH 和 Lightsail 身份通过；当前仍运行 0.0.18/ae3f3ff，10 容器、6 健康，migration 0008 不存在，active subscriptions=3/revisions 3–52/security ledger=14；最新备份 checksum 有效。升级 runner 仅预置 0.0.18。没有生产写入。
 - PR/merge/release/deploy 仍在进行；source snapshot/digests 需在合并后预置，migration 尚未运行。
+
+
+### 2026-12-21T07:25:36+08:00 · GitHub source CI timeout 修订
+
+- `50693711104`：Python source 通过；Vue source 失败，27 files 中 25 通过、3 tests 因默认 5 秒 timeout 失败。涉及既有 cloud account form 与 node pagination tests。按已观察耗时仅提高这三个用例的测试超时到 15 秒。
+- 本地两个受影响文件重新运行 44/44 passed。最新 PR head 还需完整 frontend rerun、push、review 与 CI。
+
+
+### 2026-12-21T07:32:26+08:00 · CI 超时修复本地复验
+
+- 初始组织 source CI run `50693711104`：Python passed，Vue tests 3 项超过 5 秒默认 timeout、其余 204 passed。已将三个既有慢测单独 timeout 调整至 15 秒。
+- 修复后本地完整 Vitest 27 files/207 passed；typecheck、production build、full frontend lint 通过。新 PR head 的组织 CI 与 required PR Agent review 待启动。
