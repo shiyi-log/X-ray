@@ -1,6 +1,6 @@
 {
   "version": "0.0.20",
-  "generated_at": "2026-12-21T04:55:00+08:00",
+  "generated_at": "2026-12-21T05:48:00+08:00",
   "allowed_statuses": [
     "passed",
     "failed",
@@ -4144,6 +4144,31 @@
           "upgrade_job": "5a79fc8d-97cc-4c89-8776-15c3ffdde457",
           "overall_endpoint_availability": "failed3of4; independent gate",
           "backup_tools_scope": "Production retained previously verified backup-tools digest; new0.14.12 tools built/pushed/verified but not selected by normal upgrade manifest."
+        }
+      ]
+    },
+    {
+      "id": "local-subscription-stable-0.0.20-candidate",
+      "environment": "local",
+      "status": "passed",
+      "commit": "101ce01c2d967e6dfbea3a7d7c51a38488a05665",
+      "provider": null,
+      "region": null,
+      "cost": 0,
+      "residual_resources": [],
+      "evidence": [
+        {
+          "kind": "source_and_focused_tests",
+          "timestamp": "2026-12-21T05:48:00+08:00",
+          "backend_disposable_sqlite_focused": 10,
+          "frontend_unit_tests": 207,
+          "frontend_subscription_focused_tests": 39,
+          "frontend_typecheck": true,
+          "frontend_build": true,
+          "openapi_deterministic": true,
+          "migration_drift_check": "No changes detected; database history connection refused",
+          "production_database_migration": "not-run",
+          "ruff": "blocked: executable unavailable; scoped E501 exclusions reviewed"
         }
       ]
     }
