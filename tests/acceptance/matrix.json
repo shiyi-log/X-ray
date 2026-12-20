@@ -1,6 +1,6 @@
 {
   "version": "0.0.20",
-  "generated_at": "2026-12-21T06:18:09+08:00",
+  "generated_at": "2026-12-21T07:33:00+08:00",
   "allowed_statuses": [
     "passed",
     "failed",
@@ -4170,6 +4170,30 @@
           "production_database_migration": "not-run",
           "ruff": "blocked: executable unavailable; scoped E501 exclusions reviewed",
           "e2e_seed_encrypted_token": true
+        }
+      ]
+    },
+    {
+      "id": "github-pr-3-stable-subscriptions-0.0.20",
+      "environment": "external",
+      "status": "passed",
+      "commit": "dc31d17619c2f6de02aa41bc5e6753663e34aa55",
+      "provider": null,
+      "region": null,
+      "cost": 0,
+      "residual_resources": [],
+      "evidence": [
+        {
+          "kind": "organization_pull_request",
+          "pr_number": 3,
+          "source_repo": "shiyi-log/X-ray",
+          "source_branch": "codex/stable-subscriptions-20261221",
+          "review_head": "d5d80b4a8377c133cbd55a32f541a3068f018851",
+          "pr_agent": "success/no concerns found",
+          "merge_commit": "dc31d17619c2f6de02aa41bc5e6753663e34aa55",
+          "ci_run": "50693711104",
+          "ci_result": "python passed; vue unit 204 passed, 3 timeout failures; fixed by follow-up PR #4",
+          "local_pr_merge": true
         }
       ]
     }
