@@ -9758,3 +9758,10 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 独立审查提示 dedicated `seed_e2e` 命令直接创建 active Token 未填新增密文字段。已导出共用 `token_aad(token_id,epoch)` helper，并在测试专用 seed command 中使用订阅 SecretStore 加密固定测试 Token，保持 E2E fixture 与线上新签发记录结构一致。未修改测试数据库或运行 seed command。
 - 受影响 Token helper 和 `seed_e2e.py` Ruff (排除仓库既有 E501) 通过；Python compileall、diff-check 通过。之前 10 项一次性 SQLite focused subscription tests 重跑通过。
+
+
+### 2026-12-21T06:25:26+08:00 · 候选复审与生产只读基线
+
+- 最新功能代码候选 `d00a71bb5f7ded4ba7d20eb34bf693cae6897941` 相对 `083149571a04bbba1b287a1df0ea6e50dc5db655` 完成独立审查，无 blocker。审查覆盖稳定链接加密/AAD/digest/no-store、行锁顺序、撤销密文清除、legacy Token 409、V2Ray/QR、mismatch 分类、migration、OpenAPI 和 E2E seed encryption。未运行 seed E2E 命令，因为该流程需要带 run marker 的专用 PostgreSQL；生产 migration 和真实客户端仍待运行。
+- 生产只读 SSH 重新核验 Lightsail xlarge 管理机仍 running，镜像 `v0.0.18 / ae3f3ff`，10 容器运行、6 健康、无活动升级请求。Runner 当前只预置 0.0.18，未有 0.0.20 source/catalog。数据库 subscriptions.0008 不存在，当前活动订阅 3 条、revision 3–52，安全账本 OPEN 14/14/14，无在途操作或 outbox。现有最近备份密文摘要可读回匹配，账本序号 14。SSH 经 AWS 见证与本地 known_hosts Ed25519 指纹严格验证。无生产写入。
+- PR 目标 `shiyi-work/X-ray:main`，候选必须保持 draft 直到独立审查和 Shiyi PR Agent review/CI 按同一 head 通过。线上变更前需将最新已合并 0.20 source snapshot 和 backend/frontend immutable images 按 runner 信任策略预置，确认 digest 与 main commit，备份并 drain 后才可执行 migration。

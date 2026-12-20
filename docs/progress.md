@@ -863,3 +863,10 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 | Seed Token 结构 | passed | 固定 E2E Token 使用 subscription SecretStore 加密，AAD 与 TokenService 共用；撤销清密文逻辑保持一致。 |
 | 聚焦后端 SQLite | passed | 10 项一次性内存 SQLite 订阅聚焦用例通过，未连接持久化 DB。 |
 | 受影响文件静态检查 | passed | Ruff（排除既有 E501）、compileall、`git diff --check` 退出 0。 |
+
+
+### 2026-12-21T06:25:26+08:00 · 组织 PR 前置复审与生产核验
+
+- 独立审查候选 source SHA `d00a71bb5f7ded4ba7d20eb34bf693cae6897941` 相对组织基线 `0831495` 无 blocker；已修复并复审 E2E seed encrypted token 一致性。
+- 生产只读基线：strict SSH 和 Lightsail 身份通过；当前仍运行 0.0.18/ae3f3ff，10 容器、6 健康，migration 0008 不存在，active subscriptions=3/revisions 3–52/security ledger=14；最新备份 checksum 有效。升级 runner 仅预置 0.0.18。没有生产写入。
+- PR/merge/release/deploy 仍在进行；source snapshot/digests 需在合并后预置，migration 尚未运行。
