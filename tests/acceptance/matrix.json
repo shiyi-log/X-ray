@@ -1,6 +1,6 @@
 {
   "version": "0.0.20",
-  "generated_at": "2026-12-21T05:48:00+08:00",
+  "generated_at": "2026-12-21T06:18:09+08:00",
   "allowed_statuses": [
     "passed",
     "failed",
@@ -4151,7 +4151,7 @@
       "id": "local-subscription-stable-0.0.20-candidate",
       "environment": "local",
       "status": "passed",
-      "commit": "101ce01c2d967e6dfbea3a7d7c51a38488a05665",
+      "commit": "541526ceee931544bd21a01c0baa43fb3d68c94b",
       "provider": null,
       "region": null,
       "cost": 0,
@@ -4159,7 +4159,7 @@
       "evidence": [
         {
           "kind": "source_and_focused_tests",
-          "timestamp": "2026-12-21T05:48:00+08:00",
+          "timestamp": "2026-12-21T06:18:09+08:00",
           "backend_disposable_sqlite_focused": 10,
           "frontend_unit_tests": 207,
           "frontend_subscription_focused_tests": 39,
@@ -4168,7 +4168,8 @@
           "openapi_deterministic": true,
           "migration_drift_check": "No changes detected; database history connection refused",
           "production_database_migration": "not-run",
-          "ruff": "blocked: executable unavailable; scoped E501 exclusions reviewed"
+          "ruff": "blocked: executable unavailable; scoped E501 exclusions reviewed",
+          "e2e_seed_encrypted_token": true
         }
       ]
     }
