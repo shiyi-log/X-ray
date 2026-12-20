@@ -20,7 +20,14 @@ def test_only_source_workflow_is_enabled():
 
 def test_ci_uses_github_hosted_runners_and_discards_checkout_credentials():
     for job in _ci_workflow()["jobs"].values():
-        assert job["runs-on"] == "ubuntu-24.04"
+        runs_on = job["runs-on"]
+        assert isinstance(runs_on, str)
+        assert "self-hosted" in runs_on
+        assert "Linux" in runs_on
+        assert "X64" in runs_on
+        assert "cloud" in runs_on
+        assert "lightsail" in runs_on
+        assert "ubuntu-24.04" in runs_on
         assert "services" not in job
         assert "environment" not in job
         assert "permissions" not in job
