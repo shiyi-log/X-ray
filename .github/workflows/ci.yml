@@ -38,7 +38,9 @@ jobs:
           bash scripts/check-boundary.sh
           python -m compileall -q backend installer nodes scripts tests xray_service main.py
       - name: Use an isolated Python environment
-        run: printf 'UV_PROJECT_ENVIRONMENT=%s/xray-backend-venv\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+        run: |
+          workspace=$(mktemp -d "$RUNNER_TEMP/xray-backend.XXXXXXXX")
+          printf 'UV_PROJECT_ENVIRONMENT=%s/venv\n' "$workspace" >> "$GITHUB_ENV"
       - name: Install locked Python dependencies
         run: |
           uv lock --check --offline

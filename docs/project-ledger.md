@@ -9793,3 +9793,8 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 组织 main ce22d1d 的源码检查 50696511996 首轮 Python 通过，Vue 在节点池、节点及订阅分页各有一例超过 5 秒，测试退出 1，204 项通过。按已授权的交付流程整合个人分支已有的 3e49d89 和云账号用例的重复超时移除。测试压力可能掩盖并发校验未执行，保留 15 秒单测默认时限，仅在提交保存前清零读取次数，要求保存时精确读一次，用户看到冲突且无更新。未证实额外读取必然来自页面重新激活。应用、锁文件、来源、许可、工作流与版本均无变化，回退只需撤回本次测试改动。
 - git fetch upstream main、私有备份比对、git merge --ff-only upstream/main、git merge --no-commit --no-ff 3e49d89、隔离副本 pnpm install --offline --frozen-lockfile、pnpm test:unit --maxWorkers=2 四个相关文件（82 passed）、git diff --check 和 --cached --check、bash scripts/check-boundary.sh、两份 uv lock --check --offline、三锁比对、python3 -B scripts/validate-acceptance.py 与两侧 gitleaks stdin --redact=100 均退出 0。旧保护接口 404，组织 rules/branches/main 确认需 PR 和指定应用审查。后续按精确提交核实整套测试、评审和组织 CI。未在此源码门禁执行安装、部署或数据库迁移。
+
+### 2026-12-21T10:25:29+08:00 · 组织源码检查环境隔离
+
+- 继续已授权的提交、PR 与上线。PR #5 的 1975dba 经独立复核无阻断，Shiyi PR Agent 同提交检查 156485995495 成功。组织合入 24851db，本地快进完成。组织主线 50712785234 前端通过，Python 在固定路径找不到解释器，退出 2。另一次 50713796252 同阶段同错误。仅将只读源码检查的 uv 目录改成每次分配的新临时子目录，避免复用残留目录。保留 runner 选择、事件、权限与依赖锁，排除清理机器或修改业务。回退可撤回本次 CI 调整。
+- 读取 git、工作流和 tests/deploy/test_runner_workflows.py。新增 fresh_venv 用例先失败（pytest 1），修订后聚焦源码集 25 passed（0）。隔离路径模拟两次运行，在有空格的路径下保留原残缺目录并成功 uv sync --offline --locked（0）。actionlint、git diff --check、bash scripts/check-boundary.sh、根和后端 uv lock --check --offline、三锁比对、验收矩阵、gitleaks stdin --redact=100 均为 0。无新来源或许可变化，未以此门禁触发生产操作。

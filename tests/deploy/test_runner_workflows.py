@@ -45,3 +45,13 @@ def test_ci_uses_locked_application_dependencies():
     assert "uv lock --project backend --check" in backend_commands
     assert "uv sync --project backend --locked" in backend_commands
     assert "pnpm install --frozen-lockfile" in frontend_commands
+
+
+def test_python_source_allocates_a_fresh_venv_before_sync():
+    steps = _ci_workflow()["jobs"]["verify"]["steps"]
+    commands = [step.get("run", "") for step in steps]
+    sync = next(i for i, script in enumerate(commands) if "uv sync " in script)
+    setup = next(script for script in commands[:sync] if "UV_PROJECT_ENVIRONMENT=" in script)
+    assert 'workspace=$(mktemp -d "$RUNNER_TEMP/xray-backend.XXXXXXXX")' in setup
+    assert 'UV_PROJECT_ENVIRONMENT=%s/venv' in setup
+    assert '"$workspace" >> "$GITHUB_ENV"' in setup
