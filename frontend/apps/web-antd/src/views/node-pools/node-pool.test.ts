@@ -594,9 +594,10 @@ describe('node pool region allocation', () => {
       await flushPromises();
       const dialog = quantityDialog();
       await dialog.get('input[aria-label="ap-southeast-1目标台数"]').setValue('4');
+      nodePools.mockClear();
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
-      await flushPromises();
-      expect(nodePools).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => expect(dialog.text()).toContain('配置或占用台数已变化'));
+      expect(nodePools).toHaveBeenCalledTimes(1);
       expect(update).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();

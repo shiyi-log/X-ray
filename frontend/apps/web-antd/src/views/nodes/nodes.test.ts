@@ -650,7 +650,7 @@ describe('server management', () => {
     } finally {
       wrapper.unmount();
     }
-  }, 15_000);
+  });
 
   it('checks every server across list pages', async () => {
     const allNodes = Array.from({ length: 101 }, (_, index) => ({
@@ -679,7 +679,7 @@ describe('server management', () => {
     } finally {
       wrapper.unmount();
     }
-  }, 15_000);
+  });
 
   it.each([
     ['starting', '启动中'],

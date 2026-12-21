@@ -175,7 +175,7 @@ describe('cloud account form with real Ant components', () => {
       vi.unstubAllGlobals();
       resetCsrfToken();
     }
-  }, 15_000);
+  });
 
   it('allows an empty draft credential save without starting validation', async () => {
     const account = {

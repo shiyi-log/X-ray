@@ -9777,3 +9777,19 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 组织手动 source CI run `50693711104` 的 Python job passed；Vue full unit suite 在三个既有长耗时 UI case 上超过 5 秒默认 Vitest timeout，3 failed/204 passed。仅将 `cloud-account.test.ts` 的凭据草稿重提用例和 `nodes.test.ts` 两个分页/全量同步用例的单测 timeout 提至 15 秒。
 - 本地单独复跑这两个文件 44 passed；随后全前端单测 27 files / 207 passed，typecheck、production build、全仓 lint 均通过。此补丁只影响测试限时，不改变生产实现。将 push 新 head 后重跑独立审查及组织 PR CI。
+
+
+### 2026-12-21T08:24:50+08:00 · Vitest 默认超时修订本地复验
+
+- 将 `frontend/apps/web-antd/vitest.config.ts` 的 testTimeout 设置为 15000ms，替代零散 per-test timeout。修订前 CI head 84cfdc0 的后续 run 对其他既有慢测仍在 5 秒超时；此次复跑候选 27 files、207 tests 全通过。typecheck、build、lint 已通过。此更改只放宽 unit-test 等待时间，不改变应用运行逻辑。
+
+
+### 2026-12-21T08:36:11+08:00 · 第二轮 CI UI timeout 基线修订
+
+- PR #4 更新 head `84cfdc0` 的 CI run `50696511996` 在 timeout 版本的三个其他既有慢测遇到相同问题；Vue 合计 204 passed/3 timeout failure，Python passed。分析发现全 suite 在两个 worker 下与 PR 主页面长时间测试共享执行负载，并存在 NodePool 页面 `useRefreshOnReturn` 造成额外读取。
+- 将测试配置默认 timeout 设为 15 秒（Vitest-only），移除逐例超时覆盖。NodePool drift 测试放宽非关键 GET 调用计数断言以容纳返回页面时的合法 refresh，仍断言并发变化时不写 update。4 个受影响文件 82 项通过；完整 suite 27 files/207 passed、typecheck/build/lint passed。新 PR head 将继续待审查和 CI。
+
+### 2026-12-21T10:08:39+08:00 · 同步组织主线并核验 UI 超时修订
+
+- 组织 main ce22d1d 的源码检查 50696511996 首轮 Python 通过，Vue 在节点池、节点及订阅分页各有一例超过 5 秒，测试退出 1，204 项通过。按已授权的交付流程整合个人分支已有的 3e49d89 和云账号用例的重复超时移除。测试压力可能掩盖并发校验未执行，保留 15 秒单测默认时限，仅在提交保存前清零读取次数，要求保存时精确读一次，用户看到冲突且无更新。未证实额外读取必然来自页面重新激活。应用、锁文件、来源、许可、工作流与版本均无变化，回退只需撤回本次测试改动。
+- git fetch upstream main、私有备份比对、git merge --ff-only upstream/main、git merge --no-commit --no-ff 3e49d89、隔离副本 pnpm install --offline --frozen-lockfile、pnpm test:unit --maxWorkers=2 四个相关文件（82 passed）、git diff --check 和 --cached --check、bash scripts/check-boundary.sh、两份 uv lock --check --offline、三锁比对、python3 -B scripts/validate-acceptance.py 与两侧 gitleaks stdin --redact=100 均退出 0。旧保护接口 404，组织 rules/branches/main 确认需 PR 和指定应用审查。后续按精确提交核实整套测试、评审和组织 CI。未在此源码门禁执行安装、部署或数据库迁移。
