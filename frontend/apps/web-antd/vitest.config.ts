@@ -15,6 +15,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts', '../../packages/stores/src/modules/access.test.ts'],
     environment: 'happy-dom',
     globals: true,
+    testTimeout: 15_000,
     setupFiles: ['./src/test/setup.ts'],
   },
 });

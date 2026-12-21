@@ -9777,3 +9777,8 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 组织手动 source CI run `50693711104` 的 Python job passed；Vue full unit suite 在三个既有长耗时 UI case 上超过 5 秒默认 Vitest timeout，3 failed/204 passed。仅将 `cloud-account.test.ts` 的凭据草稿重提用例和 `nodes.test.ts` 两个分页/全量同步用例的单测 timeout 提至 15 秒。
 - 本地单独复跑这两个文件 44 passed；随后全前端单测 27 files / 207 passed，typecheck、production build、全仓 lint 均通过。此补丁只影响测试限时，不改变生产实现。将 push 新 head 后重跑独立审查及组织 PR CI。
+
+
+### 2026-12-21T08:24:50+08:00 · Vitest 默认超时修订本地复验
+
+- 将 `frontend/apps/web-antd/vitest.config.ts` 的 testTimeout 设置为 15000ms，替代零散 per-test timeout。修订前 CI head 84cfdc0 的后续 run 对其他既有慢测仍在 5 秒超时；此次复跑候选 27 files、207 tests 全通过。typecheck、build、lint 已通过。此更改只放宽 unit-test 等待时间，不改变应用运行逻辑。

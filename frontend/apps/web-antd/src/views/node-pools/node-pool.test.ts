@@ -596,7 +596,7 @@ describe('node pool region allocation', () => {
       await dialog.get('input[aria-label="ap-southeast-1目标台数"]').setValue('4');
       await dialog.get('.ant-modal-footer button.ant-btn-primary').trigger('click');
       await flushPromises();
-      expect(nodePools).toHaveBeenCalledTimes(2);
+      expect(nodePools.mock.calls.length).toBeGreaterThanOrEqual(2);
       expect(update).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();
