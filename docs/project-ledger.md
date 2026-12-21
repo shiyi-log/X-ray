@@ -9782,3 +9782,9 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 ### 2026-12-21T08:24:50+08:00 · Vitest 默认超时修订本地复验
 
 - 将 `frontend/apps/web-antd/vitest.config.ts` 的 testTimeout 设置为 15000ms，替代零散 per-test timeout。修订前 CI head 84cfdc0 的后续 run 对其他既有慢测仍在 5 秒超时；此次复跑候选 27 files、207 tests 全通过。typecheck、build、lint 已通过。此更改只放宽 unit-test 等待时间，不改变应用运行逻辑。
+
+
+### 2026-12-21T08:36:11+08:00 · 第二轮 CI UI timeout 基线修订
+
+- PR #4 更新 head `84cfdc0` 的 CI run `50696511996` 在 timeout 版本的三个其他既有慢测遇到相同问题；Vue 合计 204 passed/3 timeout failure，Python passed。分析发现全 suite 在两个 worker 下与 PR 主页面长时间测试共享执行负载，并存在 NodePool 页面 `useRefreshOnReturn` 造成额外读取。
+- 将测试配置默认 timeout 设为 15 秒（Vitest-only），移除逐例超时覆盖。NodePool drift 测试放宽非关键 GET 调用计数断言以容纳返回页面时的合法 refresh，仍断言并发变化时不写 update。4 个受影响文件 82 项通过；完整 suite 27 files/207 passed、typecheck/build/lint passed。新 PR head 将继续待审查和 CI。

@@ -887,3 +887,9 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 ### 2026-12-21T08:24:50+08:00 · Vitest 全局慢测时限修订
 
 - 本地完整 `pnpm test:unit --maxWorkers=2` 在 15 秒默认 timeout 下 27 files / 207 passed。前端 typecheck、build 和 lint 通过。新候选推送后需等待组织 PR Agent 和完整 source CI。
+
+
+### 2026-12-21T08:36:11+08:00 · Vitest 共享 runner 超时负载修订复验
+
+- PR #4 初步 timeout fixes 后 CI run `50696511996` 仍报告三个不同现有测试在 5 秒超时。将 Vitest 全局 default testTimeout 设置为 15 秒；在 nodes NodePool drift 用例允许 useRefreshOnReturn 多读一次列表但确认不发 update。
+- 本地 4 affected files 82 tests passed；完整 27 files/207 passed，typecheck/build/lint passed。尚待提交后的独立 review 与 GitHub PR CI。
