@@ -84,7 +84,7 @@ def subscription_representation(subscription) -> dict:
         latest[(credential.node_id, credential.protocol_id)] = credential
     assigned_node_ids = {credential.node_id for credential in latest.values()}
     ready_node_ids = {
-        credential.node_id
+        str(credential.node_id)
         for credential in latest.values()
         if credential_publish_ready(credential)
     }
@@ -122,7 +122,7 @@ def subscription_representation(subscription) -> dict:
         mismatch_reason = "ASSIGNMENT"
     elif node_counts["ready"] != expected_nodes:
         mismatch_reason = "NOT_READY"
-    elif node_counts["published"] != expected_nodes:
+    elif published_node_ids != ready_node_ids:
         mismatch_reason = "NOT_PUBLISHED"
     else:
         mismatch_reason = "OK"

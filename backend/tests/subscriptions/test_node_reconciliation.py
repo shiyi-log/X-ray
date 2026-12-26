@@ -42,9 +42,13 @@ def trusted_health(node):
 
 
 def assigned_profile(node, name):
-    protocol = NodeProtocol.objects.create(node=node, protocol="vless", port=18443)
     profile = AccessProfile.objects.create(name=name)
     issued = TokenService.issue(profile.pk)
+    return profile, issued, assign_ready_credential(node, profile)
+
+
+def assign_ready_credential(node, profile):
+    protocol = NodeProtocol.objects.create(node=node, protocol="vless", port=18443)
     credential = CredentialService.rotate(
         node.pk, profile_ids=[profile.pk], protocol_ids=[protocol.pk]
     )[0]
@@ -54,7 +58,7 @@ def assigned_profile(node, name):
     credential.applied_generation = credential.desired_generation
     credential.save(update_fields=["applied_generation"])
     trusted_health(node)
-    return profile, issued, credential
+    return credential
 
 
 @pytest.mark.django_db
@@ -150,6 +154,40 @@ def test_node_counts_count_distinct_ready_nodes_and_report_drift(ready_node):
         "mismatch": True,
         "mismatch_reason": "ASSIGNMENT",
     }
+
+
+@pytest.mark.django_db
+def test_equal_node_counts_require_republishing_after_node_replacement(ready_node):
+    from apps.subscriptions.serializers import subscription_representation
+
+    ready_node.pool.region_allocations.update(quota=1)
+    profile, issued, credential = assigned_profile(ready_node, "replacement")
+    Publisher.publish(issued.subscription_id)
+    credential.revoked_at = timezone.now()
+    credential.save(update_fields=["revoked_at"])
+
+    replacement = ManagedNode.objects.get(pk=ready_node.pk)
+    replacement.pk = uuid4()
+    replacement.deterministic_name = f"replacement-{uuid4()}"
+    replacement.operation_key = uuid4()
+    replacement.addresses = [{"value": "192.0.2.51", "family": 4, "kind": "static"}]
+    replacement.save(force_insert=True)
+    assign_ready_credential(replacement, profile)
+
+    subscription = Subscription.objects.get(pk=issued.subscription_id)
+    counts = subscription_representation(subscription)["node_counts"]
+    assert counts == {
+        "expected": 1,
+        "assigned": 1,
+        "ready": 1,
+        "published": 1,
+        "mismatch": True,
+        "mismatch_reason": "NOT_PUBLISHED",
+    }
+    Publisher.publish(subscription.pk)
+    subscription.refresh_from_db()
+    refreshed = subscription_representation(subscription)["node_counts"]
+    assert refreshed == {**counts, "mismatch": False, "mismatch_reason": "OK"}
 
 
 @pytest.mark.django_db

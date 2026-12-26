@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 
@@ -19,16 +20,56 @@ def test_only_source_workflow_is_enabled():
     assert workflow["on"]["push"] == {"branches": ["main"]}
 
 
-def test_ci_uses_github_hosted_runners_and_discards_checkout_credentials():
+@pytest.mark.parametrize("job", ["verify", "frontend"])
+@pytest.mark.parametrize(
+    ("overrides", "self_hosted"),
+    [
+        ({}, True),
+        ({"ref_type": "tag"}, False),
+        ({"ref_protected": False}, False),
+        ({"ref_name": "Main", "ref_protected": False}, False),
+        ({"ref_name": "other"}, False),
+        ({"event_name": "pull_request"}, False),
+        ({"event_name": "push"}, False),
+        ({"repository": "shiyi-log/X-ray"}, False),
+        ({"actor": "other"}, False),
+    ],
+)
+def test_ci_routes_only_trusted_default_branch_dispatches_to_cloud(job, overrides, self_hosted):
+    context = {
+        "repository": "shiyi-work/X-ray",
+        "actor": "shiyi-log",
+        "event_name": "workflow_dispatch",
+        "ref_type": "branch",
+        "ref_protected": True,
+        "ref_name": "main",
+        "event.repository.default_branch": "main",
+        **overrides,
+    }
+    # 按 Actions 的字符串比较规则模拟现有条件，不执行任意工作流表达式。
+    runs_on = _ci_workflow()["jobs"][job]["runs-on"]
+    guard, separator, routes = runs_on.partition(" && fromJSON(")
+    assert separator and guard.startswith("${{ (")
+    assert routes == (
+        """'["self-hosted", "Linux", "X64", "cloud", "lightsail"]')) """
+        """|| fromJSON('["ubuntu-24.04"]') }}"""
+    )
+    checks = {
+        "github.repository == 'shiyi-work/X-ray'": context["repository"].casefold() == "shiyi-work/x-ray",
+        "github.actor == 'shiyi-log'": context["actor"].casefold() == "shiyi-log",
+        "github.event_name == 'workflow_dispatch'": context["event_name"].casefold() == "workflow_dispatch",
+        "github.ref_type == 'branch'": context["ref_type"].casefold() == "branch",
+        "github.ref_protected": context["ref_protected"],
+        "github.ref_name == github.event.repository.default_branch": (
+            context["ref_name"].casefold() == context["event.repository.default_branch"].casefold()
+        ),
+    }
+    clauses = guard.removeprefix("${{ (").split(" && ")
+    assert all(checks[clause] for clause in clauses) is self_hosted
+
+
+def test_ci_discards_checkout_credentials_and_has_no_services():
     for job in _ci_workflow()["jobs"].values():
-        runs_on = job["runs-on"]
-        assert isinstance(runs_on, str)
-        assert "self-hosted" in runs_on
-        assert "Linux" in runs_on
-        assert "X64" in runs_on
-        assert "cloud" in runs_on
-        assert "lightsail" in runs_on
-        assert "ubuntu-24.04" in runs_on
         assert "services" not in job
         assert "environment" not in job
         assert "permissions" not in job

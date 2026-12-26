@@ -167,6 +167,21 @@ def test_create_subscription_publishes_automatically_after_node_sync(
     assert b"proxies:" in published.content
 
 
+def assert_stable_delivery(client, delivery):
+    assert delivery["stable"] is True
+    assert delivery["display_once"] is True
+    subscription_id = delivery["subscription_id"]
+    response = client.get(f"/api/v1/subscriptions/{subscription_id}/link/")
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "no-store"
+    retrieved = response.json()
+    assert retrieved["subscription_id"] == subscription_id
+    assert retrieved["stable"] is True
+    assert retrieved["display_once"] is False
+    if retrieved["token"] != delivery["token"]:
+        pytest.fail("再次读取的订阅令牌与首次签发不一致")
+
+
 @pytest.mark.django_db
 def test_create_subscription_is_idempotent_without_recent_identity(authenticated):
     client, _admin = authenticated
@@ -182,19 +197,15 @@ def test_create_subscription_is_idempotent_without_recent_identity(authenticated
     replay = write(client, path, payload, key)
     assert replay.status_code == 409
     assert replay.json()["code"] == "SECRET_ALREADY_DELIVERED"
-    assert delivery["token"] not in replay.content.decode()
+    if delivery["token"] in replay.content.decode():
+        pytest.fail("重复提交不应再次交付订阅令牌")
     assert write(client, path, {"name": "other"}, key).json()["code"] == "IDEMPOTENCY_CONFLICT"
     assert Subscription.objects.filter(profile__name=payload["name"]).count() == 1
     assert SubscriptionMutation.objects.get(pk=key).result == {"subscription_id": subscription_id}
     rotation = write(client, f"/api/v1/subscriptions/{subscription_id}/rotate/", {})
     assert rotation.status_code == 409
     assert rotation.json()["code"] == "SUBSCRIPTION_LINK_STABLE"
-    stable = client.get(f"/api/v1/subscriptions/{subscription_id}/link/")
-    assert stable.status_code == 200
-    assert stable["Cache-Control"] == "no-store"
-    assert stable.json()["subscription_id"] == subscription_id
-    assert stable.json()["token"] == delivery["token"]
-    assert stable.json()["stable"] is True
+    assert_stable_delivery(client, delivery)
 
 
 @pytest.mark.django_db
@@ -205,6 +216,7 @@ def test_first_issue_does_not_require_recent_identity(authenticated):
     response = write(client, f"/api/v1/access-profiles/{profile.pk}/subscription/", {})
     assert response.status_code == 201
     assert response["Cache-Control"] == "no-store"
+    assert_stable_delivery(client, response.json())
 
 
 @pytest.mark.django_db
@@ -326,9 +338,47 @@ def test_stable_link_response_includes_revision_for_a_published_subscription(
     assert response.json()["published_revision"] == 1
     assert response.json()["stable"] is True
     event = AuditEvent.objects.get(action="subscription.link.retrieve")
+    assert event.result == "SUCCEEDED"
     assert event.target_id == str(subscription.pk)
     assert event.metadata == {"stable": True}
     assert _issued.raw_token not in repr(event.metadata)
+
+
+@pytest.mark.django_db
+@override_settings(XRAY_PUBLIC_SUBSCRIPTION_BASE_URL="https://example.invalid/#fragment")
+def test_failed_link_response_does_not_record_success(authenticated):
+    from apps.audit.models import AuditEvent
+
+    client, _admin = authenticated
+    issued = TokenService.issue(AccessProfile.objects.create(name="invalid-base").pk)
+    response = client.get(f"/api/v1/subscriptions/{issued.subscription_id}/link/")
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_REQUEST"
+    assert not AuditEvent.objects.filter(
+        action="subscription.link.retrieve", result="SUCCEEDED"
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_stable_link_reports_inactive_after_individual_token_revocation(authenticated):
+    from apps.subscriptions.tokens import TokenGone
+
+    client, _admin = authenticated
+    profile = AccessProfile.objects.create(name="revoked-current-token")
+    issued = TokenService.issue(profile.pk)
+    token = SubscriptionToken.objects.get(subscription_id=issued.subscription_id)
+    TokenService.revoke_token(issued.subscription_id, token.pk)
+
+    assert Subscription.objects.get(pk=issued.subscription_id).status == "ACTIVE"
+    profile.refresh_from_db()
+    assert profile.status == "ACTIVE"
+    with pytest.raises(TokenGone):
+        TokenService.resolve(issued.raw_token)
+    response = client.get(f"/api/v1/subscriptions/{issued.subscription_id}/link/")
+    assert response.status_code == 409
+    assert response.json()["code"] == "SUBSCRIPTION_LINK_INACTIVE"
+    assert "已保存链接" not in response.json()["message"]
 
 
 @pytest.mark.django_db

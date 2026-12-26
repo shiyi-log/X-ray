@@ -24,7 +24,7 @@ Lightsail 节点检查 Google 连通性。**IPv4 连续 3 轮失败会撤下整�
 
 ## 当前源码
 
-当前版本为 `v0.0.21`。应用使用 Python/Django 与 Vue/Vben，恢复的历史源码基准为
+当前版本为 `v0.0.22`。应用使用 Python/Django 与 Vue/Vben，恢复的历史源码基准为
 `ad90a0f4c5d58adab703ecfe25bf268321f5e44a`（旧版 `v0.14.12`）。CI 继续只运行源码验证。
 历史发布、部署和验收记录见 [版本记录](docs/version-record.md) 和
 [进度记录](docs/progress.md)。
@@ -55,7 +55,7 @@ Copyright (c) 2026 shiyi-log and X-ray contributors.
 
 本项目自有代码采用 **GNU Affero General Public License v3.0 only**
 （SPDX：`AGPL-3.0-only`），完整条款见 [LICENSE](LICENSE)。
-源码仓库：[shiyi-log/X-ray](https://github.com/shiyi-log/X-ray)。
+[组织源码与正式发布](https://github.com/shiyi-work/X-ray) · [个人同步仓库](https://github.com/shiyi-log/X-ray)。
 
 允许使用、修改、分发和商业使用；分发，以及通过网络向用户提供修改后的程序时，
 需要遵守 AGPL-3.0 对相应源码提供、许可证和版权声明等方面的要求。网络交互的
