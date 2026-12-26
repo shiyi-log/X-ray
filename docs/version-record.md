@@ -160,3 +160,9 @@ P6 本地镜像 ID：backend `sha256:c219bc15b6abbe24e40be12aec723d63c5b3183e74b
 - [PR #25](https://github.com/shiyi-log/X-ray/pull/25) 通过独立项目审查、PR Python/Vue CI 和 `PR Agent - Review`（`NEUTRAL`），合并提交为 `d1962d681eae2ff961cde60c822c6ea252ffb8ad`。主线 CI run `50181068205` 成功。
 - annotated 标签 `v0.0.19` 的 tag object 为 `cb30ed42c3c098e6d0a218fdc07456402bed5038`，peeled 到合并提交。GitHub Release `v0.0.19` 已正式发布，非草稿、非预发布。安装器归档、manifest、`SHA256SUMS` 均已回下载核对，归档 SHA-256 为 `935ff28cd5739afe5e2b9ab21ffed1fab0cb9ef539062c5e913f71090b947970`，manifest SHA-256 为 `7fa5083462410db8315ada4dcd25c920c1af30f900a0c2e6bf1cb2b004e3f958`。manifest 中的版本、标签和提交与本次发布一致，归档不含被忽略的 `__pycache__` 或 `.pyc`。
 - 本版仅包含验收/运维/管理员恢复历史记录、版本元数据和安装器标签同步，无应用代码、数据库迁移、云资源或生产部署变更。源码回退使用 `v0.0.18` 或对本轮提交执行 `git revert`，不恢复数据库、凭据、安全事件或云状态。
+
+## 2026-12-26T14:33:07+08:00 · v0.0.20 发布回执与 v0.0.21 候选
+
+- [v0.0.20](https://github.com/shiyi-log/X-ray/releases/tag/v0.0.20) 已正式发布，附注标签指向 `ce22d1d63bdb3dd36376335fe865557ef676ad67`。该提交的前端检查首轮超时。组织 [PR #5](https://github.com/shiyi-work/X-ray/pull/5) 和 [PR #6](https://github.com/shiyi-work/X-ray/pull/6) 合入后，[源码检查 50714580032](https://github.com/shiyi-work/X-ray/actions/runs/50714580032) 通过，覆盖 `4680cf06b734c3687e3d382f50e354c1b876c77e`。保留原标签与早期记录。
+- v0.0.21 以该组织主线为基准，包含测试、CI、审计摘要和版本元数据。无新增 API 或迁移。验收矩阵只更新文档版本和生成时间，历史验证范围不变。安装器固定 `v0.0.21`，正式发布前仍须通过组织合并提交的源码检查并核验附件。候选门禁见 `docs/progress.md`，最终提交以附注标签及发布清单为准。
+- 回退点为 `v0.0.20`。保留已有迁移及撤销记录。生产升级、数据库恢复和客户端验收另行执行。
