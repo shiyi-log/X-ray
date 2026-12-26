@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import yaml
@@ -55,3 +56,19 @@ def test_python_source_allocates_a_fresh_venv_before_sync():
     assert 'workspace=$(mktemp -d "$RUNNER_TEMP/xray-backend.XXXXXXXX")' in setup
     assert 'UV_PROJECT_ENVIRONMENT=%s/venv' in setup
     assert '"$workspace" >> "$GITHUB_ENV"' in setup
+
+
+def test_frontend_selects_pinned_pnpm_after_node_without_corepack_lookup():
+    steps = _ci_workflow()["jobs"]["frontend"]["steps"]
+    actions = [step.get("uses", "").split("@")[0] for step in steps]
+    node = actions.index("actions/setup-node")
+    pnpm = actions.index("pnpm/action-setup")
+    install = next(
+        i for i, step in enumerate(steps) if "pnpm install --frozen-lockfile" in step.get("run", "")
+    )
+    assert node < pnpm < install
+    assert not steps[node]["with"].get("cache")
+    package = json.loads((WORKFLOWS.parents[1] / "frontend/package.json").read_text())
+    version = steps[pnpm]["with"]["version"]
+    assert f"pnpm@{version}" == package["packageManager"]
+    assert f'test "$(pnpm --version)" = "{version}"' in steps[install]["run"]
