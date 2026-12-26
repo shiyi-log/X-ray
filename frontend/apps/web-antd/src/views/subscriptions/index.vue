@@ -36,8 +36,24 @@ function setConfiguration(open: boolean) {
   void router.replace({ name: 'subscriptions', query: { ...route.query, config: open ? 'templates' : undefined } });
 }
 
+function nodeCountTag(counts: Subscription['node_counts']) {
+  switch (counts.mismatch_reason) {
+    case 'ASSIGNMENT':
+      return { color: 'error', label: '节点分配不一致', title: '已分配节点数量与节点池目标不一致' };
+    case 'NOT_READY':
+      return { color: 'warning', label: '节点未就绪', title: '部分已分配节点尚未通过健康检查' };
+    case 'NOT_PUBLISHED':
+      return { color: 'warning', label: '订阅待同步', title: '健康节点尚未全部发布到当前订阅' };
+    default:
+      // 旧接口缺少原因、新原因未知或 OK 与标志冲突时，沿用原有核对结果。
+      return counts.mismatch
+        ? { color: 'warning', label: '节点不匹配', title: '订阅节点与节点池不一致' }
+        : { color: 'success', label: '节点一致', title: '当前订阅节点与节点池一致' };
+  }
+}
+
 type PoolRow = { id: string; name: string } & (
-  | { subscription: Subscription; profile: null }
+  | { subscription: Subscription; profile: null; nodeTag?: ReturnType<typeof nodeCountTag> }
   | { subscription: null; profile: AccessProfile }
 );
 
@@ -76,6 +92,7 @@ const rows = computed<PoolRow[]>(() => {
   return [
     ...items.map((subscription) => ({
       id: subscription.profile_id, name: subscription.profile_name, subscription, profile: null,
+      nodeTag: subscription.node_counts && nodeCountTag(subscription.node_counts),
     })),
     ...pendingSlice.map((profile) => ({ id: profile.id, name: profile.name, subscription: null, profile })),
   ];
@@ -457,24 +474,7 @@ function closeDanger() {
               <span>已分配 {{ record.subscription.node_counts.assigned }} / {{ record.subscription.node_counts.expected }}</span>
               <span>健康 {{ record.subscription.node_counts.ready }}</span>
               <span>已发布 {{ record.subscription.node_counts.published }}</span>
-              <Tag
-                :color="record.subscription.node_counts.mismatch ? (record.subscription.node_counts.mismatch_reason === 'ASSIGNMENT' ? 'error' : 'warning') : 'success'"
-                :title="record.subscription.node_counts.mismatch_reason === 'ASSIGNMENT'
-                  ? '已分配节点数量与节点池目标不一致'
-                  : record.subscription.node_counts.mismatch_reason === 'NOT_READY'
-                    ? '部分已分配节点尚未通过健康检查'
-                    : record.subscription.node_counts.mismatch_reason === 'NOT_PUBLISHED'
-                      ? '健康节点尚未全部发布到当前订阅'
-                      : '当前订阅节点与节点池一致'"
-              >
-                {{ record.subscription.node_counts.mismatch_reason === 'ASSIGNMENT'
-                  ? '节点分配不一致'
-                  : record.subscription.node_counts.mismatch_reason === 'NOT_READY'
-                    ? '节点未就绪'
-                    : record.subscription.node_counts.mismatch_reason === 'NOT_PUBLISHED'
-                      ? '订阅待同步'
-                      : '节点一致' }}
-              </Tag>
+              <Tag :color="record.nodeTag.color" :title="record.nodeTag.title">{{ record.nodeTag.label }}</Tag>
             </Space>
             <span v-else-if="column.key === 'node_counts'" class="text-muted-foreground">{{ record.subscription ? '未核对' : '—' }}</span>
             <template v-else-if="column.key === 'revision'">

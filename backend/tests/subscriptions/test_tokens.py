@@ -1,9 +1,11 @@
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
 from threading import Barrier
+from time import monotonic, sleep
 
 import pytest
-from django.db import connections
+from django.db import connection, connections, transaction
 
 from common.errors import DomainError
 
@@ -183,7 +185,7 @@ def test_tokens_use_one_pool_and_revoke_independently():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_token_revoke_and_stable_link_rejection_use_consistent_lock_order():
+def test_concurrent_token_revoke_and_rotation_rejection_use_consistent_lock_order():
     from apps.subscriptions.models import AccessProfile, SubscriptionToken
     from apps.subscriptions.tokens import TokenGone, TokenService
 
@@ -225,6 +227,109 @@ def test_concurrent_token_revoke_and_stable_link_rejection_use_consistent_lock_o
         .values_list("token_epoch", "status")
     )
     assert tokens == [(1, "REVOKED")]
+
+
+def _assert_stable_link_matches(issued):
+    from apps.subscriptions.tokens import TokenService
+
+    retrieved = TokenService.stable_link(issued.subscription_id)
+    # 使用固定失败提示，避免 pytest 将令牌展开到断言信息中。
+    if retrieved.raw_token != issued.raw_token:
+        pytest.fail("活动订阅重读结果与首次签发不一致")
+
+
+def _assert_stable_link_inactive(subscription_id):
+    from apps.subscriptions.tokens import TokenService
+
+    with pytest.raises(DomainError) as caught:
+        TokenService.stable_link(subscription_id)
+    assert caught.value.status_code == 409
+    assert caught.value.code == "SUBSCRIPTION_LINK_INACTIVE"
+
+
+def _assert_individual_revocation(issued, token):
+    from apps.subscriptions.models import RevocationTombstone, Subscription
+    from apps.subscriptions.tokens import TokenGone, TokenService
+
+    token.refresh_from_db()
+    assert token.status == "REVOKED"
+    if token.encrypted_token is not None:
+        pytest.fail("撤销后仍保存链接密文")
+    assert Subscription.objects.filter(
+        pk=issued.subscription_id, status="ACTIVE", profile__status="ACTIVE"
+    ).exists()
+    assert RevocationTombstone.objects.filter(
+        token_digest=token.token_digest, reason="token-revoked"
+    ).exists()
+    _assert_stable_link_inactive(issued.subscription_id)
+    with pytest.raises(TokenGone):
+        TokenService.resolve(issued.raw_token)
+
+
+@pytest.mark.django_db
+def test_stable_link_before_and_after_individual_revocation():
+    from apps.subscriptions.models import AccessProfile, SubscriptionToken
+    from apps.subscriptions.tokens import TokenService
+
+    issued = TokenService.issue(AccessProfile.objects.create(name="stable-before-revoke").pk)
+    token = SubscriptionToken.objects.get(subscription_id=issued.subscription_id)
+    _assert_stable_link_matches(issued)
+    TokenService.revoke_token(issued.subscription_id, token.pk)
+    _assert_individual_revocation(issued, token)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("read_first", [True, False], ids=["read-first", "revoke-first"])
+def test_concurrent_stable_link_and_individual_revocation_serialize(read_first):
+    from apps.subscriptions.models import AccessProfile, SubscriptionToken
+    from apps.subscriptions.tokens import TokenService
+
+    if connection.vendor != "postgresql":
+        pytest.skip("需专用 PostgreSQL 测试库验证实际行锁等待")
+
+    issued = TokenService.issue(AccessProfile.objects.create(name="stable-revoke-race").pk)
+    token = SubscriptionToken.objects.get(subscription_id=issued.subscription_id)
+    worker_pid = Queue(maxsize=1)
+
+    def run_second():
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL statement_timeout = '15s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    worker_pid.put(cursor.fetchone()[0])
+                if read_first:
+                    TokenService.revoke_token(issued.subscription_id, token.pk)
+                else:
+                    _assert_stable_link_inactive(issued.subscription_id)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        # 只延长第一个服务事务的持锁期，不手动加锁，以免掩盖服务漏锁。
+        with transaction.atomic():
+            if read_first:
+                _assert_stable_link_matches(issued)
+            else:
+                TokenService.revoke_token(issued.subscription_id, token.pk)
+            second = executor.submit(run_second)
+            pid = worker_pid.get(timeout=5)
+            deadline = monotonic() + 5
+            with connection.cursor() as cursor:
+                while monotonic() < deadline:
+                    cursor.execute("SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))", [pid])
+                    if cursor.fetchone()[0]:
+                        break
+                    if second.done():
+                        second.result()
+                        pytest.fail("第二个操作未等待第一个事务提交")
+                    sleep(0.02)
+                else:
+                    pytest.fail("未观察到两个服务事务之间的锁等待")
+        # 先提交外层事务，释放锁后再等待另一连接完成。
+        second.result(timeout=20)
+
+    _assert_individual_revocation(issued, token)
 
 
 @pytest.mark.django_db(transaction=True)

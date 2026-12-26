@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
-import { resetCsrfToken } from '@/api/request';
+import { registerSensitiveClearer, resetCsrfToken } from '@/api/request';
 import { useSessionStore } from '@/stores/session';
 
 import SubscriptionList from './index.vue';
@@ -23,20 +23,32 @@ function button(root: ReturnType<typeof mount>, text: string) {
   expect(found, `missing action: ${text}`).toBeDefined();
   return found!;
 }
-function mountList() {
+function mountList({ realTransitions = true } = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   useSessionStore().applySession({ authenticated: true, mfa_enabled: false, mfa_required: false, admin: { username: 'admin' }, expires_at: null });
   const router = createRouter({ history: createMemoryHistory(), routes: [] });
-  return mount(SubscriptionList, { attachTo: document.body, global: { plugins: [pinia, router], stubs: { transition: false, 'transition-group': false } } });
+  return mount(SubscriptionList, {
+    attachTo: document.body,
+    global: {
+      plugins: [pinia, router],
+      stubs: { transition: !realTransitions, 'transition-group': !realTransitions },
+    },
+  });
 }
 
 describe('subscription sensitive actions and link entry', () => {
-  beforeEach(() => resetCsrfToken());
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    resetCsrfToken();
+    // 只由刷新用例推进轮询，避免真实计时打断分页请求次数断言。
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('翻页时中止已签发和待签发的后台请求，迟到快照不能覆盖新页', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const late = Promise.withResolvers<void>();
     const signals: Array<AbortSignal | null | undefined> = [];
     const reads: number[] = [];
@@ -74,12 +86,10 @@ describe('subscription sensitive actions and link entry', () => {
     } finally {
       late.resolve();
       wrapper.unmount();
-      vi.useRealTimers();
     }
   });
 
   it('切回可见页面刷新池内两类记录，保留搜索词，弹窗中暂停轮询', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     const queries: string[] = [];
     let profileReads = 0;
@@ -117,7 +127,6 @@ describe('subscription sensitive actions and link entry', () => {
     } finally {
       wrapper.unmount();
       visibility.mockRestore();
-      vi.useRealTimers();
     }
   });
 
@@ -497,24 +506,41 @@ describe('subscription sensitive actions and link entry', () => {
   });
 
   it('固定链接不可恢复时直接显示失败原因，保留当前会话', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    let linkReads = 0;
+    let unexpectedRequests = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
-      if (path.endsWith('/csrf')) return response({ csrf_token: 'fixture-csrf' });
-      if (path.endsWith('/link/')) return response({ code: 'SUBSCRIPTION_LINK_NOT_RECOVERABLE', message: '订阅链接不可恢复' }, 409);
-      if (path.endsWith('/auth/session')) return response({
-        authenticated: true, mfa_enabled: false, mfa_required: false,
-        admin: { username: 'admin' }, expires_at: null,
-      });
-      return response(page(path.startsWith('/api/v1/access-profiles/') ? [] : [subscription]));
+      if (path.startsWith('/api/v1/access-profiles/?')) return response(page([]));
+      if (path.startsWith('/api/v1/subscriptions/?')) return response(page([subscription]));
+      if (init?.method === 'GET' && path === `/api/v1/subscriptions/${subscription.id}/link/`) {
+        linkReads += 1;
+        return response({ code: 'SUBSCRIPTION_LINK_NOT_RECOVERABLE', message: '订阅链接不可恢复' }, 409);
+      }
+      unexpectedRequests += 1;
+      throw new Error('发生非预期请求');
     }));
-    const wrapper = mountList();
+    // 只隔离过渡动画，保留真实表格、点击、请求处理和错误提示。
+    const wrapper = mountList({ realTransitions: false });
+    const session = useSessionStore();
+    const cleared = vi.fn();
+    const unregister = registerSensitiveClearer(cleared);
     try {
       await flushPromises();
       await button(wrapper, '订阅链接').trigger('click');
       await flushPromises();
+      await vi.waitFor(() => {
+        expect(wrapper.get('[role="alert"]').text()).toContain('订阅链接不可恢复');
+      });
+      expect(linkReads).toBe(1);
+      expect(unexpectedRequests).toBe(0);
+      expect(cleared).not.toHaveBeenCalled();
+      expect(session.authenticated).toBe(true);
       expect(document.querySelector('[aria-label="当前管理员密码"]')).toBeNull();
-      expect(wrapper.text()).toContain('订阅链接不可恢复');
       expect(wrapper.text()).not.toContain('复制订阅链接');
-    } finally { wrapper.unmount(); }
+      expect(wrapper.find('[data-testid="subscription-qrcode"]').exists()).toBe(false);
+    } finally {
+      unregister();
+      wrapper.unmount();
+    }
   });
 });

@@ -188,7 +188,11 @@ class TokenService:
                 token_digest=subscription.token_digest,
                 status="ACTIVE",
             ).first()
-            if token is None or not token.encrypted_token:
+            if token is None:
+                raise DomainError(
+                    "SUBSCRIPTION_LINK_INACTIVE", "订阅链接不是活动状态", status_code=409
+                )
+            if not token.encrypted_token:
                 raise DomainError(
                     "SUBSCRIPTION_LINK_NOT_RECOVERABLE",
                     "订阅链接当前不可恢复，请使用已保存链接",

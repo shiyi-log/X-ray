@@ -259,7 +259,7 @@ describe('cloud account form with real Ant components', () => {
       wrapper.unmount();
       vi.unstubAllGlobals();
     }
-  }, 15000);
+  });
 
   it('clears both credentials on cancel before reopening the form', async () => {
     vi.spyOn(resourcesApi, 'cloudAccounts').mockResolvedValue({

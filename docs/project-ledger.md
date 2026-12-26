@@ -9823,3 +9823,52 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - Codex 在 main 修改 tests/deploy/test_runner_workflows.py、.github/workflows/ci.yml、CHANGELOG.md，追加本台账和进度页。先用隔离 Python 3.13 运行 pytest -k selects_pinned_pnpm，因旧顺序失败（1）。调整安装顺序，去掉 setup-node 的 pnpm 缓存步骤，冻结安装前校验 10.33.0，与 frontend/package.json 的声明一致。无依赖、许可、来源、应用、版本或迁移变更。
 - 14:33:55–14:39 +08:00 隔离 pnpm install --offline --frozen-lockfile 和 cmp 锁均 0，pnpm test:unit 退出 1，204/207 通过，首轮只保留汇总和失败文件名。14:40:15 起用两个 worker 复验，仍见失败，未放宽测试。本地高负荷的影响未量化。另有两次可选查询误用未引号的路径或查询串（1），已按实际路径及带引号的接口查询。检查本地版本时可选 .npmrc 不存在（1）。
 - 14:44:56–14:45:35 +08:00 单独执行工作流 pytest 5 passed，临时源码副本禁自动加载与缓存执行 CI Python 清单、2 项入口静态、2 项 CLI 静态及打包测试共 31 passed，均 0。git diff --check、增量 gitleaks stdin --redact=100、actionlint、bash scripts/check-boundary.sh、两份 uv lock --check --offline、三锁差异、pnpm 版本与锁比对、python3 -B scripts/validate-acceptance.py 均 0。只读 CI 权限、路由和触发范围保持原样。未操作执行机和生产。回退沿用 03。
+
+## 2026-12-26T15:02:29+08:00 · xray-pr27-fix-20261226 / 01 审查反馈核实与修复
+
+- Codex 按用户要求在当前 main（1ca782b73ccacc37bc53899f652eadf65e0e3eed）检查个人 PR #27 的 9 条未解决意见。GitHub 只读回查为 6 类，逐项用回归验证后修复。范围为两个只读 CI 作业的引用类型、链接交付与撤销错误分类、链接读取审计、节点发布集合与前端历史响应兼容。保留原有修改、历史审查讨论与既有运行环境。仅本地修改、验证，不推送、改标签、执行工作流或部署。排除真实密钥或链接、真实外部调用与登录、面板、安装器、Xray、PostgreSQL、Redis、迁移执行及生产。只使用隔离临时依赖、全新内存 SQLite 和合成测试，输出限脱敏结果。
+- 风险为误用共享执行机、误报审计及活动状态、误判集合或旧接口。保留原有权限、锁、身份、撤销流程、禁止缓存行为和错误契约。无需变更依赖、来源、许可与业务时钟。时间为本机 Asia/Shanghai。回退仅撤销本轮对应源码与测试差异，不覆盖原有文档或数据、凭据及安全状态。
+- 读取 AGENTS.md、约定、台账、进度、xray-manager 与 Django、Vue、中文注释规范。git status、diff、hash-object、log、remote、rev-parse、工具版本、rg 与 sed 核对 ci.yml、workflow 测试、订阅视图、Token 服务、序列化器、OpenAPI、前端订阅模板与测试设置，命令组均 0。初始索引无改动，仅两份审计文档有本地增量。本轮按当前文件前缀保留。
+
+### 2026-12-26T15:09:47+08:00 · xray-pr27-fix-20261226 / 02 证据和源码变更
+
+- Codex 在 1ca782b73ccacc37bc53899f652eadf65e0e3eed 直接修复。GitHub 插件 get_pr_info、list_pull_request_review_threads 成功，已合并 PR 仍有 9 条未解决的反馈，未写远端。以下编号为审查评论 ID。项目文件检查用 sed、rg、cat、git diff 读取 backend/apps/subscriptions 下 admin_views、delivery、tokens、serializers、publishing、models、credentials、security_barrier、security_events，backend/common/{admin_api,crypto}.py、审计服务、settings、OpenAPI、测试夹具与相应测试、security state 初始数据定义、前端标签模板、类型、测试和 CI 两作业。探查未匹配的可选路径一次 zsh 1、过滤表达式首次 sed 1，更正后定位所需文件成功。独立静态复核无功能阻断。以下库内写入使用补丁或定向脚本，仅调整九个实现与测试文件并追加两份审计文档，没有依赖、许可、来源、版本、数据库结构或时间策略变更。
+- 5048349442。15:03:37–15:03:47 +08:00，临时 Python 3.13、禁插件自动加载与缓存，pytest --noconftest tests/deploy/test_runner_workflows.py -k routes_only 退出 1，2 failed、12 passed、5 deselected。原先同名标签在两作业均误选自托管路由。修改 .github/workflows/ci.yml 的两个分支条件和 tests/deploy/test_runner_workflows.py，仅允许 branch 引用，其他条件、权限和托管回退不变。15:03:54–15:04:08 全文件 19 passed，退出 0。测试检查实际配置中的条件组合，未调度真实执行机。
+- 5048349454、5059251234 与 5048349473、5059251243。backend/apps/subscriptions/admin_views.py 将首次交付的展示方式与活动链接可读性分离，先构造合法响应再写读取成功审计。5048349463、5059251239。tokens.py 对不存在匹配活动令牌返回 INACTIVE，旧活动令牌缺少可恢复密文沿用 NOT_RECOVERABLE，不改变原锁和撤销语义。5059251231。serializers.py 将就绪节点标识统一为字符串，比对完整集合，保留原有分配及健康优先级。测试在 backend/tests/subscriptions/{test_management,test_node_reconciliation}.py，覆盖新建与首次签发、幂等、重读、单独撤销、历史缺密文、错误地址、成功审计和实际等量替换再发布。令牌不一致时仅给出固定错误提示。
+- 15:04:00–15:04:51 +08:00，新建临时禁网 SQLite 测试环境，env -i、pytest-django、--nomigrations、--assert=plain、禁 bytecode 和缓存，内存建表，限制套接字与外部进程，输出仅含名称、位置和统计。初次环境冒烟 1 passed、1 failed，退出 1，原因是未运行数据迁移，未提供初始 SecurityState。按 subscriptions/0002 的定义仅在测试库补充初始行，未改仓库配置或绕过检查。15:05:30–15:05:53，聚焦 8 项在修复前 5 failed、3 passed，退出 1。15:06:13–15:06:31 相同 8 项修复后全过，退出 0。
+- 15:06:50–15:07:48 及 15:08:21–15:09:16 +08:00，隔离 pytest 对 test_management、test_node_reconciliation、test_tokens、test_publishing、test_secret_delivery、test_public_read 与 test_admin_contract 执行两轮，均 84 passed、5 deselected、退出 0，第二轮复核日志保护调整。-k 排除 test_concurrent 的三项并发及 test_generated_config_passes_pinned_xray、test_real_stats_from_generated 两项实际运行测试。一次调用未派发，重新启动后取实际退出码。内存 SQLite 无法验证 PostgreSQL 行锁或迁移。
+- 5048349481。修改 frontend/apps/web-antd/src/views/subscriptions/index.vue 及 subscription-counts.test.ts，统一状态文案、提示和颜色；原因缺失、未知或 OK 与标记冲突时按 mismatch 回退。使用前轮同版本冻结依赖的隔离前端副本并核对受测文件、版本和锁，pnpm test:unit --maxWorkers=1 subscription-counts.test.ts 于 15:03:40–15:06:09 先 5 passed、3 failed（1），15:06:16–15:08:09 再 8 passed（0）。15:06:26–15:06:41 两文件 pnpm exec eslint --max-warnings=0 退出 0，cmp、git diff --check、gitleaks 退出 0。时限和断言未放宽。
+
+### 2026-12-26T15:10:39+08:00 · xray-pr27-fix-20261226 / 03 最终核验
+
+- Codex，15:06:41–15:09:51 +08:00 隔离前端 pnpm typecheck 退出 0。15:07:31–15:07:54 +08:00 用临时 Python 3.13 及 CI 源码清单执行 pytest --noconftest -p no:cacheprovider，40 passed（含 19 个工作流用例），退出 0。查看可选 .vite 缓存通配符未命中（shell 1），仅比对实际测试文件、项目声明、Vitest 设置和锁，均与工作树相同。独立复核后将令牌比较失败文案收敛为固定提示，第二轮扩展回归 84 passed、5 deselected（0）。
+- 15:10:23–15:10:25 +08:00，追加 docs/progress.md，git status --short --branch、git diff --stat、git diff --check、git diff --cached --check 及 --quiet、bash scripts/check-boundary.sh、actionlint .github/workflows/ci.yml、uv lock --offline --check、uv lock --project backend --check --offline、三锁 git diff --exit-code、python3 -B scripts/validate-acceptance.py、Python AST 与原文档字节前缀核对、git diff 管道 gitleaks stdin --redact=100 均 0。索引为空，原有用户改动未动。未执行专用 PostgreSQL、运行 Xray 的测试、完整前端构建和全套单测、浏览器、真实业务、远端检查或生产。回退边界同 01，保留讨论与历史记录。
+
+## 2026-12-26T17:30:00+08:00 · xray-v0022-20261226 / 01 发布范围
+
+- 用户授权修复、验证、提交、推送、合并、GitHub 发布 v0.0.22、核验后同步两仓 main 和清理个人临时 PR 分支。Codex 在本地现有 main 工作。三方起点 1ca782b73ccacc37bc53899f652eadf65e0e3eed，组织 shiyi-work/X-ray 为合并目标，个人 shiyi-log/X-ray 为 PR 来源及发布库。只使用远端临时引用 codex/release-v0.0.22-20261226。组织普通合并，个人受保护主线通过同步 PR 核验后按既有流程快进。系统时钟 Asia/Shanghai，业务时间不变。
+- 整合现有订阅、CI 修订，处理导航与订阅测试不稳定，增加等量替换及撤销边界回归，更新版本和安装器。两份文档原有的 5 行和 10 行同步记录保留在本地，按长度和 SHA-256 逐项验证。风险包括误带原文、测试时序、引用变化和错误发布目标。仅在通过测试后提交，独立审查再核实指定 App。受信任组织 main 合并后需精确 SHA 源码检查，不启用其他工作流。依赖下载、源码检查、GitHub 审查通知与手工发布附件在授权内。不执行生产、SSH、外部探测、真实设备、安装器、Xray、云资源或历史服务操作。仅使用临时测试副本与新内存 SQLite，专用 PostgreSQL 须获另行明确批准。回退用反向提交或 v0.0.21，保留标签、数据、撤销和安全历史。
+- 已读 AGENTS.md、约定、台账、进度、xray-manager、发布约定、候选差异、工作流、订阅与导航源码和测试。git status/diff/log/worktree/remote/ls-remote、git fetch --no-tags upstream refs/heads/main、FETCH_HEAD、gh api 和插件核验仓库/分支/规则/开放 PR/工作流/钩子/执行机与版本均成功。两仓仅 main，无开放 PR。主线规则要求 PR Agent - Review（6141786），组织另要求 PR。源检查内容只读，个人源码检查保持停用。个人旧工作流登记没有对应主线文件。目标版本不存在。保留现有 11 个文件，未暂存，版本、依赖及许可初始状态已确认。
+
+### 2026-12-26T17:33:24+08:00 · xray-v0022-20261226 / 02 专项验证与修订
+
+- 用户明确批准仅为本任务新增临时 PostgreSQL 17 实例，使用私有 Unix 套接字、合成数据，禁用 TCP，不使用任何既有数据库或 Redis。专人核实实例归属和数据目录，测试后只停止并清理本次实例。验证 stable_link 与单独撤销的两种顺序和数据库实际阻塞，SQLite 不代替 PostgreSQL 行锁结论。排除生产和外部连接。回退删除本次临时测试数据，不影响已有服务。
+- 17:30–17:33 +08:00，按跟踪路径导出临时副本，uv sync --offline --locked --group test、pnpm 10.33.0 install --offline --frozen-lockfile 均 0。旧导航与固定链接聚焦用例 1 失败、1 通过、19 未选，退出 1，导航定位到弹窗关闭断言。原测试导航全程包含懒加载、访问和弹窗，改用真实目标渲染条件和独立交互用例，保持连续访问、过渡、复访与重试。补充等量替换刷新、无计数字段、409 会话清理及直接订阅重读与单独撤销测试。路由大小写按 Actions 规则核对，增加受保护引用条件。新增路由反例在原配置下 4 失败、14 通过、5 未选（1），修订后工作流 23 项通过（0），actionlint 0。
+
+### 2026-12-26T17:42:48+08:00 · xray-v0022-20261226 / 03 实现与隔离验证
+
+- Codex 用定向编辑修订 router/navigation.test.ts、subscription-actions.test.ts、subscription-counts.test.ts、test_tokens.py 及只读 ci.yml 和 test_runner_workflows.py。保留现有订阅 API、节点 ID 集合和旧版提示修复。按 v0.0.22 同步 CHANGELOG、README、VERSION、backend/pyproject.toml 和 uv.lock 本项目版本、前端根与应用 package.json、installer/README.md 和 one-click.sh、tests/acceptance/matrix.json 顶层版本和生成时间、docs/version-record.md。仅原有依赖和来源，未新增迁移。
+- 17:33:24–17:41:30 +08:00，新的 409 会话与节点数量回归共 11 项通过，首轮导航 5/6，合计 16 通过、1 失败、19 未选（1）。曾等待弹窗 CSS 类消失，6 项导航只过 2 项（1）。核对组件关闭后状态和弹窗实现，仅在导航测试里通过真实 Modal 的默认属性关闭弹窗与遮罩 CSS 动画。保持真实路由过渡、挂载、按钮、标题、关闭后无可见对话框、警告、错误及重试断言。最后导航 6/6（0）。中间版本 lint 和 typecheck 均 0。全局和原有 30 秒导航用例时限不变。可选 adapter 目录及应用 tsconfig.json 查询未命中（1/2），实际为 components.ts 和 tsconfig.app.json。临时文件范围校验初次少列一份订阅动作测试（1），修正清单后 verify 0。
+- 17:33:53–17:34:47 +08:00，git diff --check 和 --cached --check、bash scripts/check-boundary.sh、actionlint、bash -n 安装入口与打包脚本、根和后端 uv lock --offline --check、未变锁比对、python3.13 -B scripts/validate-acceptance.py、差异 gitleaks stdin --redact=100 均 0。临时副本 pytest 禁用插件自动加载，源码 44 项（含工作流 23）及安装器 2 项静态和 1 项打包共 47 passed（0）。隔离 SQLite 禁网、内存建表、补齐测试 SecurityState，pytest --nomigrations --assert=plain 扩展 85 passed、2 PostgreSQL 专项 skipped、5 deselected（0）。
+- 17:35:06–17:36:01 +08:00，专用 PostgreSQL 17.11，先确认所有权、目录与工具版本。受限 PATH 下 rg 首次查询失败（1），grep 复核 0。临时 0700 数据和 socket、env -i、initdb --auth-local=peer --auth-host=reject、空 listen_addresses、pg_ctl start、psql 归属与 TCP 关闭核验均 0。lsof TCP 1 无匹配。pytest-django --nomigrations --assert=plain 真实服务事务与独立连接，聚焦 6 通过、9 未选（0），七文件 90 通过、2 未选（0）。两轮均实际观察到先读和先撤销两种锁等待。pg_ctl stop 0、status 3 已停止，本次实例、套接字和数据清理复查 0。未连接既有环境，不作为迁移或真实客户端验收。
+
+### 2026-12-26T18:37:22+08:00 · xray-v0022-20261226 / 04 更新交付顺序和测试隔离
+
+- 用户指定今后采用组织首发的十二步流程，本轮后续按新顺序执行，取代 01 中的个人首发与回同步时机。组织 main 为源，Mac 本地开发验证并提交，经个人临时分支、组织 PR 和双审、CI 后合并。核对合并提交，先同步本地并清理已合并临时分支，组织仓手工发布 v0.0.22，随后依次同步个人 main、同一附注标签和同一套 Release 附件，最终三方复验。安装器默认源按组织首发调整，保留自定义来源。排除启用发布与部署工作流。风险为来源错配、资产不一致、合入后本地记录被覆盖。沿用 01 的保护和回退，保留旧版来源记录。
+- 17:41:41–18:02:28 +08:00，隔离前端单 worker 完整测试出现多组超时，用户另行允许临时延长本机单次测试时限。核对本任务 Vitest 进程与工作目录后停止该失败轮次（130）。lint、pnpm build、锁比对均 0。18:03:16–18:34:48 保留断言，单次命令指定 120 秒默认时限，结果 214/221 通过、7 失败（1）。确认 4 个分页筛选用例与真实轮询相互干扰，1 个云账号用例单独设置了与全局重复的 15 秒，另有连续导航 30 秒超时与重试失败。仅在测试内改为显式推进轮询时钟，保留轮询本身的交互用例，删除重复时限并按交接页面拆分相邻导航场景，保持现有路径与回访断言，仓库默认时限不变。只读排查 taskpolicy 用法参数未支持，未修改系统调度或其他进程。
+
+### 2026-12-26T19:30:14+08:00 · xray-v0022-20261226 / 05 候选验证与交付检查
+
+- Codex 调整节点和订阅测试的 setInterval 控制，未移除轮询测试，统一云账号重复时限，导航按场景复访并等待实际渲染帧。18:36–18:43 修订后聚焦 13 通过、59 未选（0）。18:43–19:13 全量复测 218/223（1），页面切换、错误重试和服务器筛选仍受本机时间影响。原 CI 时限不变，导航改为按帧等候 DOM 条件，保留控制台与交互检查。19:14:17–19:29:20 +08:00，临时副本 pnpm test:unit --maxWorkers=3 --testTimeout=300000，按用户本次本地授权仅在该副本把独立的 30 秒导航时限也临时设为 300 秒，全部 27 文件 223 项通过（0），恢复后文件比对 0。无跳过或删减断言。18:43–19:04 前端 lint 和 pnpm build（含类型与 Vite）均 0。最后一轮等待逻辑调整后，19:14–19:22 原时限源码副本 989 文件一致，导航 ESLint 与全量 pnpm typecheck 0。
+- 更新 README、docs/release.md、安装器入口与说明，tests/installer/test_one_click.py 组织源断言先 1，修订后 3 项静态和 1 项打包全部 0。未启动安装器。git diff --check、bash scripts/check-boundary.sh、actionlint、uv lock --check --offline（根和后端）、pnpm 锁及依赖核验、python3.13 -B scripts/validate-acceptance.py、增量 gitleaks 0。临时范围清单初次少列一项测试（1），校正后按当前 29 个文件验证，源码副本与工作树一致。
+- 19:29:46 +08:00，git status、ls-remote、版本和范围比对、保留记录校验均 0。两仓主线未变，远端临时分支与目标标签均不存在。按约定将交付文档和用户留存的 15 行精确分开，远端操作回执随本地交付证明独立保留。无许可或依赖版本变化，回退点为 v0.0.21。

@@ -14,6 +14,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "installer" / "one-click.sh"
 
 
+def test_one_click_defaults_to_the_organization_release():
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert "repository=${XRAY_INSTALLER_REPOSITORY:-shiyi-work/X-ray}" in SCRIPT.read_text()
+    instructions = (SCRIPT.parent / "README.md").read_text(encoding="utf-8")
+    source = f"https://raw.githubusercontent.com/shiyi-work/X-ray/v{version}/installer/one-click.sh"
+    assert instructions.count(source) == 2
+
+
 def test_one_click_uses_pinned_https_download_and_existing_installer():
     content = SCRIPT.read_text()
 

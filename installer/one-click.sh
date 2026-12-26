@@ -19,8 +19,8 @@ if [[ -n "$source_path" && -f "$source_path" ]]; then
   script_dir=$(cd -- "$(dirname -- "$source_path")" && pwd -P)
 fi
 
-repository=${XRAY_INSTALLER_REPOSITORY:-shiyi-log/X-ray}
-ref=${XRAY_INSTALLER_REF:-v0.0.21}
+repository=${XRAY_INSTALLER_REPOSITORY:-shiyi-work/X-ray}
+ref=${XRAY_INSTALLER_REF:-v0.0.22}
 raw_base=${XRAY_INSTALLER_RAW_BASE_URL:-https://raw.githubusercontent.com/${repository}/${ref}}
 
 fail() {

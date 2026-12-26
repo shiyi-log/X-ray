@@ -136,6 +136,11 @@ async function openRegionalForm(wrapper: NodesWrapper, regions: string[]) {
 }
 
 describe('server management', () => {
+  beforeEach(() => {
+    // 自动刷新测试显式推进时钟，筛选和翻页测试只观察手动请求。
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -285,7 +290,6 @@ describe('server management', () => {
   });
 
   it('国内复验未通过仍暂缓整机发布，服务端解除后自动移除提示', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const probe = {
       address: '203.0.113.10', family: 4, port: 8388, checked_at: '2026-12-16T12:06:00Z',
       status: 'FAILED', sites: [{ node_id: 12, status: 'FAILED', latency_ms: null }],
@@ -353,7 +357,6 @@ describe('server management', () => {
   });
 
   it('每 30 秒自动更新列表和已打开的详情，保留旧接口且不发起云端操作', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const items = [node];
     const load = mockNodes(items);
     const detail = vi.spyOn(resourcesApi, 'nodeDetail').mockResolvedValue(node);
@@ -377,7 +380,6 @@ describe('server management', () => {
   });
 
   it('隐藏页不轮询，前台手动刷新覆盖晚到的探测快照', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const items = [node];
     const load = mockNodes(items);

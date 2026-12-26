@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.utils import timezone
 
+from apps.audit.services import AuditService
 from apps.operations.services import ActionPreviewService
 from common.admin_api import admin_endpoint, json_payload, paginated_response
 from common.errors import DomainError
@@ -60,7 +61,8 @@ def _secret_response(
         "token": issued.raw_token,
         "url": f"{base}/s/{issued.raw_token}",
         "display_once": display_once,
-        "stable": not display_once,
+        # 首次交付仅展示一次，活动链接仍可通过管理接口再次读取。
+        "stable": True,
     }
     if include_revision:
         payload["published_revision"] = Subscription.objects.values_list(
@@ -212,8 +214,13 @@ def rotate(request, subscription_id):
 @admin_endpoint("GET")
 def stable_link(request, subscription_id):
     issued = DeliveryService.stable_link(subscription_id)
-    from apps.audit.services import AuditService
-
+    response = _secret_response(
+        issued,
+        request,
+        include_revision=True,
+        display_once=False,
+        status=200,
+    )
     AuditService.append(
         action="subscription.link.retrieve",
         target_type="subscription",
@@ -222,13 +229,7 @@ def stable_link(request, subscription_id):
         metadata={"stable": True},
         actor=request.xray_admin,
     )
-    return _secret_response(
-        issued,
-        request,
-        include_revision=True,
-        display_once=False,
-        status=200,
-    )
+    return response
 
 
 @admin_endpoint("POST")
