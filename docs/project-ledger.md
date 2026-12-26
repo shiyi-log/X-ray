@@ -9798,3 +9798,16 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 继续已授权的提交、PR 与上线。PR #5 的 1975dba 经独立复核无阻断，Shiyi PR Agent 同提交检查 156485995495 成功。组织合入 24851db，本地快进完成。组织主线 50712785234 前端通过，Python 在固定路径找不到解释器，退出 2。另一次 50713796252 同阶段同错误。仅将只读源码检查的 uv 目录改成每次分配的新临时子目录，避免复用残留目录。保留 runner 选择、事件、权限与依赖锁，排除清理机器或修改业务。回退可撤回本次 CI 调整。
 - 读取 git、工作流和 tests/deploy/test_runner_workflows.py。新增 fresh_venv 用例先失败（pytest 1），修订后聚焦源码集 25 passed（0）。隔离路径模拟两次运行，在有空格的路径下保留原残缺目录并成功 uv sync --offline --locked（0）。actionlint、git diff --check、bash scripts/check-boundary.sh、根和后端 uv lock --check --offline、三锁比对、验收矩阵、gitleaks stdin --redact=100 均为 0。无新来源或许可变化，未以此门禁触发生产操作。
+
+## 2026-12-26T14:33:07+08:00 · xray-release-0021-20261226 / 01 交付范围与基线
+
+- 用户授权提交、推送、合并及发布。Codex 在现有 main 上基于 shiyi-work/X-ray 的 4680cf06b734c3687e3d382f50e354c1b876c77e 准备 GitHub 补丁版 v0.0.21。按已发布 v0.0.20 和 v0.0.19 文档版先例推定版本。采用系统时钟 Asia/Shanghai、ISO 8601 带偏移，未修改产品时间逻辑。
+- 仅整理历史验证摘要、版本、变更记录、安装器固定引用和矩阵元数据。保留原有两份未暂存记录及其他工作树，原始运维文本不进入提交。复用个人仓已有 codex/stable-subscriptions-20261221 快进推送，经组织 PR、独立复核及指定应用检查后普通合并。个人仓 #27 是反向同步，未纳入本次合并。组织主线精确 SHA 源码检查通过后才可在 shiyi-log/X-ray 手动发布不可变附注标签及三个安装器附件。
+- 风险涉及私有记录误入版本、标签与源码不一致、残留缓存进入包。逐字节核对历史前缀，按路径构造暂存内容，按合并提交白名单打包并复核清单和校验值。保持发布、部署等工作流停用，不触碰既有服务、数据库、端口、生产、云资源或凭据。回退可反向提交本轮变更或继续使用 v0.0.20，保留历史标签、审计、撤销和云状态。
+- 读取 AGENTS.md、docs/project-conventions.md、项目台账与进度全文件及近期事件、xray-manager 和版本参考、README、CHANGELOG、VERSION、docs/release.md、docs/version-record.md、前后端包声明、矩阵、安装器入口、打包脚本、只读 CI、边界、验收脚本及相关测试。git status/diff/log/remote/worktree、git fetch --no-tags upstream main、ls-remote、gh api 仓库/PR/发布/规则及工作流、版本工具和原始增量脱敏扫描均成功（0）。传统保护接口 404（gh 1），有效规则接口 0，要求 PR Agent - Review（App 6141786）。可选 tests/conftest.py 读取 1（文件不存在），git check-ignore 1 表示进度文件未被忽略。初始索引无改动，分支与组织主线一致，个人候选为其祖先 5d3ed38。
+
+### 2026-12-26T14:35:43+08:00 · xray-release-0021-20261226 / 02 版本同步和本地检查
+
+- Codex 通过 Python 3.13 定向修改 VERSION、README.md、CHANGELOG.md、backend/pyproject.toml 与 backend/uv.lock 的本项目版本、frontend/{,apps/web-antd/}package.json、installer/README.md 和 one-click.sh，仅更新 tests/acceptance/matrix.json 的版本与生成时间。追加 docs/version-record.md、docs/progress.md、本台账。依赖、来源和许可不变。基线与回退沿用 01。
+- git diff --check、bash -n installer/one-click.sh、bash -n scripts/package-installer-release.sh、bash scripts/check-boundary.sh、根与 backend 的 uv lock --check --offline、git diff --exit-code -- uv.lock frontend/pnpm-lock.yaml、python3.13 -B scripts/validate-acceptance.py、git diff -U0 管道 gitleaks stdin --redact=100 均 0。gh api 核对上一版本三附件及组织 50714580032 的 SHA 与成功状态均 0。
+- 14:33:40–14:33:47 +08:00，临时目录只复制指定路径的跟踪源码。uv sync --offline --project backend --locked --group test 及禁缓存、禁自动加载插件的 pytest 源码清单、test_one_click.py 两个静态用例、test_release_package.py 均 0，28 passed。14:33:47 +08:00 开始隔离前端验证，pnpm 10.33.0 install --offline --frozen-lockfile 与 cmp pnpm-lock.yaml 均 0。未启动面板、安装器、Xray 或数据库。
