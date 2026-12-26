@@ -9811,3 +9811,15 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - Codex 通过 Python 3.13 定向修改 VERSION、README.md、CHANGELOG.md、backend/pyproject.toml 与 backend/uv.lock 的本项目版本、frontend/{,apps/web-antd/}package.json、installer/README.md 和 one-click.sh，仅更新 tests/acceptance/matrix.json 的版本与生成时间。追加 docs/version-record.md、docs/progress.md、本台账。依赖、来源和许可不变。基线与回退沿用 01。
 - git diff --check、bash -n installer/one-click.sh、bash -n scripts/package-installer-release.sh、bash scripts/check-boundary.sh、根与 backend 的 uv lock --check --offline、git diff --exit-code -- uv.lock frontend/pnpm-lock.yaml、python3.13 -B scripts/validate-acceptance.py、git diff -U0 管道 gitleaks stdin --redact=100 均 0。gh api 核对上一版本三附件及组织 50714580032 的 SHA 与成功状态均 0。
 - 14:33:40–14:33:47 +08:00，临时目录只复制指定路径的跟踪源码。uv sync --offline --project backend --locked --group test 及禁缓存、禁自动加载插件的 pytest 源码清单、test_one_click.py 两个静态用例、test_release_package.py 均 0，28 passed。14:33:47 +08:00 开始隔离前端验证，pnpm 10.33.0 install --offline --frozen-lockfile 与 cmp pnpm-lock.yaml 均 0。未启动面板、安装器、Xray 或数据库。
+
+### 2026-12-26T14:44:18+08:00 · xray-release-0021-20261226 / 03 合并与源码检查阻断
+
+- Codex 继续用户授权的提交、推送、合并与 GitHub 发布。本机时区 Asia/Shanghai，业务时间逻辑不变。已读工作树差异、索引、两个分支、规则集、ci.yml、前端包声明、工作流用例和脱敏作业结果。先前并行追加触发本地前缀检查退出 1，未写入。核对同一发布候选后复用已暂存范围，验证原增量完整保留。git diff --check、暂存区检查、增量 gitleaks、git commit 均 0。git push 首次因引用拼接错误退出 1，核对远端未变，显式指定提交重试 0。14:33–14:36 补充隔离静态核验，actionlint、uv 同步、25 项源码、4 项安装器静态测试和 1 项打包测试、归档白名单比对均 0。
+- 组织 PR #7 由个人候选 00a4db82638e42aec0bc4f1234cf9357c8dc7d1a 对 4680cf0，经独立复核无阻断，PR Agent 160493932032 success。GitHub 草稿、就绪和绑定候选的 merge 成功，14:39:19 +08:00 合入 2d9fe76620288b2eef877f15a22d43e018a68c12，git fetch、merge --ff-only、祖先与树校验均 0。PR 未产生单独的 Actions。两次 gh workflow run 均 0，组织运行 51910465458 和 51910786839 的 Python 均通过，Vue 均在 setup-node 的 pnpm store path 阶段因 Corepack 缺少 pnpm 12.30.1 入口失败，前端安装及测试跳过。首轮失败作业重跑 API 已接受，attempt 2 查询 404（gh 1），未见第二次执行。日志首次输出被 gh 拦截（1），仅提取脱敏字段后成功。未引用候选包发布。
+- 后续范围限于只读 CI 的工具安装顺序、回归测试及发布记录。先验证现有配置会提前查找 pnpm，再使用 Node 初始化之后安装项目固定版本的顺序，取消 setup-node 的 pnpm 缓存查找。风险为下载时间增加，保留冻结安装、源码测试、权限、执行机路由和锁。禁止访问或修复执行机、发布工作流、容器、数据库、云及生产操作。沿用既有个人分支快进推送和组织审查。回退以反向提交撤销本次 CI 变更，前一正式版仍为 v0.0.20。
+
+### 2026-12-26T14:46:01+08:00 · xray-release-0021-20261226 / 04 只读 CI 修订
+
+- Codex 在 main 修改 tests/deploy/test_runner_workflows.py、.github/workflows/ci.yml、CHANGELOG.md，追加本台账和进度页。先用隔离 Python 3.13 运行 pytest -k selects_pinned_pnpm，因旧顺序失败（1）。调整安装顺序，去掉 setup-node 的 pnpm 缓存步骤，冻结安装前校验 10.33.0，与 frontend/package.json 的声明一致。无依赖、许可、来源、应用、版本或迁移变更。
+- 14:33:55–14:39 +08:00 隔离 pnpm install --offline --frozen-lockfile 和 cmp 锁均 0，pnpm test:unit 退出 1，204/207 通过，首轮只保留汇总和失败文件名。14:40:15 起用两个 worker 复验，仍见失败，未放宽测试。本地高负荷的影响未量化。另有两次可选查询误用未引号的路径或查询串（1），已按实际路径及带引号的接口查询。检查本地版本时可选 .npmrc 不存在（1）。
+- 14:44:56–14:45:35 +08:00 单独执行工作流 pytest 5 passed，临时源码副本禁自动加载与缓存执行 CI Python 清单、2 项入口静态、2 项 CLI 静态及打包测试共 31 passed，均 0。git diff --check、增量 gitleaks stdin --redact=100、actionlint、bash scripts/check-boundary.sh、两份 uv lock --check --offline、三锁差异、pnpm 版本与锁比对、python3 -B scripts/validate-acceptance.py 均 0。只读 CI 权限、路由和触发范围保持原样。未操作执行机和生产。回退沿用 03。
