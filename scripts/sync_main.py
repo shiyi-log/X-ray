@@ -19,7 +19,10 @@ query($number: Int!) {
     databaseId
     pullRequests(first: 1, states: [OPEN, CLOSED, MERGED]) { totalCount }
     pullRequest(number: $number) {
-      headRefOid baseRefOid state isDraft reviewDecision
+      headRefOid baseRefOid headRefName baseRefName state isDraft reviewDecision
+      headRepository { databaseId }
+      baseRepository { databaseId }
+      pendingReviews: reviews(first: 1, states: [PENDING]) { totalCount nodes { state } }
       reviewThreads(first: 100) { nodes { isResolved } pageInfo { hasNextPage } }
       latestReviews(first: 100) { nodes { state } pageInfo { hasNextPage } }
     }
@@ -160,9 +163,16 @@ def verify_discussion(number, source, target, history_size=None):
         require(type(count) is int and count == history_size and repository.get("databaseId") == TARGET_ID,
                 "Incomplete mirror PR history")
     pr = (repository or {}).get("pullRequest")
-    require(pr and pr["state"] == "OPEN" and not pr["isDraft"]
+    require(pr and pr["state"] == "OPEN" and pr.get("isDraft") is False
+            and pr.get("headRefName") == pr.get("baseRefName") == "main"
+            and (pr.get("headRepository") or {}).get("databaseId") == SOURCE_ID
+            and (pr.get("baseRepository") or {}).get("databaseId") == TARGET_ID
             and (pr["headRefOid"], pr["baseRefOid"]) == (source, target),
             "Mirror review changed while checking discussions")
+    # latestReviews excludes pending reviews. Only the caller's visible reviews can be queried.
+    pending = pr.get("pendingReviews") or {}
+    require(type(pending.get("totalCount")) is int and pending["totalCount"] == 0
+            and pending.get("nodes") == [], "Pending or unverifiable mirror reviews")
     threads, reviews = pr["reviewThreads"], pr["latestReviews"]
     require(threads["pageInfo"]["hasNextPage"] is False and reviews["pageInfo"]["hasNextPage"] is False,
             "Mirror review is too large to verify automatically")

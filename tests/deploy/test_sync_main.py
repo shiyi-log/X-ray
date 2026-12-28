@@ -37,6 +37,10 @@ class SyncTests(unittest.TestCase):
         self.existing = []
         self.discussion = {
             "state": "OPEN", "isDraft": False, "headRefOid": NEW, "baseRefOid": OLD,
+            "headRefName": "main", "baseRefName": "main",
+            "headRepository": {"databaseId": sync.SOURCE_ID},
+            "baseRepository": {"databaseId": sync.TARGET_ID},
+            "pendingReviews": {"totalCount": 0, "nodes": []},
             "reviewDecision": None,
             "reviewThreads": {"nodes": [], "pageInfo": {"hasNextPage": False}},
             "latestReviews": {"nodes": [], "pageInfo": {"hasNextPage": False}},
@@ -208,6 +212,31 @@ class SyncTests(unittest.TestCase):
                 with self.assertRaises(sync.SyncError):
                     self.run_sync()
         self.assertFalse(self.writes)
+
+    def test_equal_oids_do_not_authorize_a_retargeted_or_pending_review(self):
+        self.existing = [self.pr]
+        self.assertEqual(self.discussion["latestReviews"]["nodes"], [])
+        for change in (
+            {"headRefName": "other"}, {"baseRefName": "other"},
+            {"headRepository": {"databaseId": sync.TARGET_ID}},
+            {"baseRepository": {"databaseId": sync.SOURCE_ID}},
+            {"headRepository": None}, {"baseRepository": None},
+            {"pendingReviews": None}, {"pendingReviews": {}},
+            {"pendingReviews": {"totalCount": 1, "nodes": [{"state": "PENDING"}]}},
+            {"pendingReviews": {"totalCount": 1, "nodes": []}},
+            {"pendingReviews": {"totalCount": 0, "nodes": [{"state": "PENDING"}]}},
+            {"pendingReviews": {"totalCount": False, "nodes": []}},
+        ):
+            with self.subTest(change=change), patch.dict(self.discussion, change):
+                with self.assertRaises(sync.SyncError):
+                    self.run_sync()
+            self.dest = OLD
+        self.assertFalse(self.writes)
+
+    def test_discussion_requests_ref_identity_and_pending_reviews_separately(self):
+        for part in ("headRefName", "baseRefName", "headRepository { databaseId }",
+                     "baseRepository { databaseId }", "pendingReviews: reviews(first: 1, states: [PENDING])"):
+            self.assertIn(part, sync.DISCUSSION_QUERY)
 
     def test_check_success_does_not_override_an_adverse_report(self):
         self.existing = [self.pr]
