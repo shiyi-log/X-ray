@@ -9872,3 +9872,49 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - Codex 调整节点和订阅测试的 setInterval 控制，未移除轮询测试，统一云账号重复时限，导航按场景复访并等待实际渲染帧。18:36–18:43 修订后聚焦 13 通过、59 未选（0）。18:43–19:13 全量复测 218/223（1），页面切换、错误重试和服务器筛选仍受本机时间影响。原 CI 时限不变，导航改为按帧等候 DOM 条件，保留控制台与交互检查。19:14:17–19:29:20 +08:00，临时副本 pnpm test:unit --maxWorkers=3 --testTimeout=300000，按用户本次本地授权仅在该副本把独立的 30 秒导航时限也临时设为 300 秒，全部 27 文件 223 项通过（0），恢复后文件比对 0。无跳过或删减断言。18:43–19:04 前端 lint 和 pnpm build（含类型与 Vite）均 0。最后一轮等待逻辑调整后，19:14–19:22 原时限源码副本 989 文件一致，导航 ESLint 与全量 pnpm typecheck 0。
 - 更新 README、docs/release.md、安装器入口与说明，tests/installer/test_one_click.py 组织源断言先 1，修订后 3 项静态和 1 项打包全部 0。未启动安装器。git diff --check、bash scripts/check-boundary.sh、actionlint、uv lock --check --offline（根和后端）、pnpm 锁及依赖核验、python3.13 -B scripts/validate-acceptance.py、增量 gitleaks 0。临时范围清单初次少列一项测试（1），校正后按当前 29 个文件验证，源码副本与工作树一致。
 - 19:29:46 +08:00，git status、ls-remote、版本和范围比对、保留记录校验均 0。两仓主线未变，远端临时分支与目标标签均不存在。按约定将交付文档和用户留存的 15 行精确分开，远端操作回执随本地交付证明独立保留。无许可或依赖版本变化，回退点为 v0.0.21。
+
+### 2026-12-28T23:24:56+08:00 · xray-history-20261228 / 01 历史发布补齐
+
+- 用户指定将 shiyi-log/X-ray 已公开的 v0.0.20、v0.0.21 原附注标签及 Release 补至 shiyi-work/X-ray，仅限历史镜像补齐。按项目 README、docs/release.md 维持组织主线和正式发布源。保持 v0.0.22 为 Latest，不修改已有发布、个人仓库、分支、工作流、源码、许可或运行环境，不重新构建、部署或调用云服务。审计记录仅在本地追加。
+- 已读 AGENTS.md、项目约定、台账及进度末段、xray-manager、版本和工作流。git status、remote、diff --check、fetch --atomic --tags（两端）、ls-remote、merge-base --is-ancestor、show VERSION、gh api 仓库、规则、工作流、Release 和指定提交的 Actions 查询、git push --dry-run --atomic --no-follow-tags 两个指定标签均为 0。两端 main 和本地均为 043186ddd05846c6fcf7dff3fbd3693661ada374。组织仓库为个人仓库的 GitHub Fork，两仓均公开，组织无对应 Tag、Release 或草稿。历史组织检查 50696511996 为 queued，曾有前端失败，51911364808 成功。补齐不代表重测通过。
+- 固定 v0.0.20 到 ce22d1d63bdb3dd36376335fe865557ef676ad67、v0.0.21 到 1ca782b73ccacc37bc53899f652eadf65e0e3eed。逐文件比对 SHA256SUMS 和下载内容；遇标签、说明、状态、附件冲突即停，保留已完成步骤和草稿，复查后只补缺项。回退不移动标签、不覆盖发布，修订另行处理。
+
+### 2026-12-28T23:29:02+08:00 · xray-history-20261228 / 02 恢复原始标签及附件验证
+
+- git diff --check、bash scripts/check-boundary.sh、根 uv lock --check --offline 均为 0。后端离线锁检查首次返回 2（系统 Python 受 Xcode 许可限制，未改系统）；临时目录 uv python install 3.13 --no-bin 返回 0，提示未能修补原生动态库安装名。uv lock --project backend --check --offline --managed-python --python 3.13 返回 0，git diff --exit-code HEAD -- uv.lock backend/uv.lock frontend/pnpm-lock.yaml 返回 0。未构建原生扩展。command -v gitleaks 为 1，临时目录 gh release download gitleaks/gitleaks v8.24.3、官方校验文件 shasum -a 256 -c、提取及版本核对均 0，gitleaks stdin --redact=100 本地记录增量与发布说明、清单、SHA256SUMS 两次均 0。
+- 临时 Node 同步工具 preflight 用 git ls-remote、gh api 查询原始 Release、下载六份附件，核对 GitHub digest 及 SHA256SUMS，退出 0。首次额外清单检查将清单与整个归档比较，返回 1。git show 和 git diff 核对两个标签下的 scripts/package-installer-release.sh 为 0，文件列表只覆盖 installer。python3.14 -B 逐项比对清单所列 9 项及另附 5 个根文件，每包 14 个文件与历史提交或原附件一致，退出 0，未运行安装器。
+- git push --atomic --no-follow-tags 仅两个标签被拒（1，当前 OAuth 权限不含 workflow），未写入。gh api REST 创建 v0.0.20 引用返回 404（1）。git ls-remote、gh api 查询两个现有 Tag 对象和组织仓库权限为 0。gh api graphql createRef 直接引用组织可读的原附注对象 d9d53823d62580e6afd89c42835c4c2d7baea7cc 与 2e729f841d34bd2e8b383565d17f850c8dae78f3，分别返回 0；未改权限、工作流或已有引用。三端 43 个标签对象与提交逐一比较为 0。
+- node --check 及临时同步工具 publish v0.0.20 均为 0。gh api 创建草稿、上传原文件、回读并核对元数据及附件后发布，明确 make_latest=false。两仓 latest 仍为 v0.0.22。
+
+### 2026-12-28T23:29:53+08:00 · xray-history-20261228 / 03 发布后复验
+
+- 临时同步工具 publish v0.0.21 返回 0，按同一草稿流程上传、核验并发布。git fetch --atomic --tags（两端）、git status --short --branch、git rev-list --count --left-right 两次、git fsck --full --no-dangling、临时同步工具 verify 及 gh api 回读两条历史 CI 均为 0。组织 Release 501070635 和 501071439 与个人同版本的标题、原文、目标、状态和附件清单一致，重新下载六对文件逐字节相同，SHA256SUMS 及 GitHub digest 匹配。GitHub 分配的记录编号与发布时间各异。三端 main 一致，43 个标签对象和提交全部相同，尚有另外 39 个仅存在于个人仓库的历史 Release，未扩大公开发布范围。
+- 仅在 docs/project-ledger.md 和 docs/progress.md 追加本地审计，未暂存、提交或推送文件。无源码、许可、依赖或服务变更。进度记录列出未运行门禁。已发布记录原样保留，需要纠正时另行处理，不重打标签或覆盖附件。
+
+- 末次 git diff --check、git diff --cached --check、bash scripts/check-boundary.sh、两次 uv lock --check --offline、git diff --exit-code 锁文件、gitleaks stdin --redact=100、git diff --cached --exit-code 和 git status --short --branch 均为 0。仅上述两份文档有本地追加，未触碰其他分支或工作树。
+
+### 2026-12-28T23:32:42+08:00 · xray-history-39 / 01 其余历史发布补齐
+
+- 用户本轮指定补齐剩余 39 个历史 Release。以个人公开仓库已有发布为本次历史记录来源，只向组织同可见范围的已有标签补充发布。沿用项目常规的组织权威来源，不改变其他同步策略。保留 v0.0.22 为 Latest 和两边仅有的 v0.13.0 标签。不动已有发布、引用、工作流、源码、许可、环境或云资源，不运行附件或重新构建。已有 20 行台账和 5 行进度追加在原位保留。仅在本地继续追加审计。
+- 复核 AGENTS.md、约定、台账和进度末段、xray-manager、发布文档、工作流及工具版本。git status、diff、remote、worktree、branch、fetch --atomic --tags、ls-remote、rev-list、merge-base、gh api 仓库、发布、Latest、身份和配额查询及独立清单检查均为 0。两仓公开，组织仓库是个人仓库的 GitHub Fork。main 均为 043186ddd05846c6fcf7dff3fbd3693661ada374，所有 43 个标签和提交一致。个人 42 份、组织 3 份；缺 20 份无附件和 19 份有附件的正式发布，无草稿。12 份原为 GitHub Actions 发布，作者和时间由 GitHub 自动分配。
+- v0.14.3 的个人 Release 目标字段为 72705321685b4294d9128f626fff83f5ce572132，实际标签指向 1c91186cddf21ab5311fd79ceda543a109d2dc7f。git cat-file -t 查前者为 128（本地无此对象），gh api graphql 确认两端均能解析该提交（0）。保留原字段，单独核验标签不变。逐批用草稿和原文件，检测冲突则停止相应同步，保留已完成内容，核实后仅补缺项，不覆盖、删除或移动标签。恢复需要另行修订。
+- git diff --check、bash scripts/check-boundary.sh、临时目录 Gitleaks 8.24.3 官方下载与 SHA256 核验、gitleaks stdin --redact=100 对全部发布标题说明的扫描均为 0。临时 uv python install 3.13 --no-bin 为 0（原生库安装名修补警告），根及后端 uv lock --check --offline、git diff --exit-code HEAD -- uv.lock backend/uv.lock frontend/pnpm-lock.yaml 均为 0。
+
+### 2026-12-28T23:36:18+08:00 · xray-history-39 / 02 发布前及分批验证
+
+- 临时 python3.14 -Bu common.py 核对三端引用、原始 Release 元数据、GitHub digest 和 SHA256SUMS，核验 66 件原始文件，结果 0。gitleaks stdin --redact=100 对清单、校验文件和本地记录的扫描均 0。另以 tarfile 只读比对 19 份归档（0），v0.0.1 至 v0.0.18 每包 14 个文件相符。v0.0.19 另有 17 个 macOS 元数据文件，通过 git show 复查打包脚本、AppleDouble 标识与对应提交的文件（0），14 项均相符。使用原始字节，未解包执行。
+- 临时 python3.14 -Bu publish.py 通过 gh api 按版本创建草稿，核对原文、状态并明确 make_latest=false，每批复查引用、两端清单和 Latest。前两批共 20 个无附件版本发布通过，gh api 复查 v0.14.3 目标字段为 0。首轮在 v0.0.1、v0.0.2 以标准输入上传校验文件时 HTTP 400（退出 1），停止该批，gh api 回读三个草稿均无附件（0）。改为 --input 指向原始文件，重查清单和草稿 ID 后恢复，只补缺失项。原 3 版 9 对文件用 verify.py partial 重新下载逐字节核对（0），未改已有发布。
+
+### 2026-12-28T23:39:22+08:00 · xray-history-39 / 03 最终核验
+
+- 复查后临时 python3.14 -Bu publish.py 返回 0，续用三个空草稿并补齐其余版本。每批验证原发布、目标引用、实际附件和 Latest。monitor.py 和 verify.py final 均为 0。两端 42 个正式版的标题、说明、目标、发布状态、附件名称、标签、大小、类型和 SHA256 一致。66 对附件各自按上传 ID 重新下载，原文件、来源下载和组织下载逐字节相同，校验文件条目一致。独立 Codex 使用 gh api 重新拉取核对（0），有差异的是平台生成的字段，详见进度记录。组织已有三条发布 updated_at 未变，个人仓库未写入。未改发布策略或触发应用部署。
+- python3.14 -Bu report.py 生成本地核验清单 X-ray-Release-audit.md（0），含双方 42 版链接、66 个共同摘要及 43 个标签对象和提交。gitleaks stdin --redact=100、cp -n、cmp 和 shasum -a 256 均为 0，清单摘要 b9e5fa9a97d9f387a747efa10a5fb84fbcc5d05f495d516505d16f6d6adcacfe。git fetch --atomic --tags（两端）、rev-list --count --left-right（两次 0 对 0）、fsck --full --no-dangling、diff --check、diff --cached --check、status --short --branch、bash scripts/check-boundary.sh 均为 0。仅本地追加两份审计文档，未暂存或提交。无需代码 PR、合并或分支清理。已发布内容保留，发现问题另行修订。
+
+### 2026-12-28T23:41:42+08:00 · 历史发布审计入库 / 01 范围与授权
+
+- 用户要求将前两轮本地记录通过组织 PR 合并，再快进同步个人仓库和本地。保留原始 48 行追加内容，仅涉及本台账和 docs/progress.md。按本轮授权从组织 main 创建个人功能分支，不在主线开发。排除源码、许可、工作流、标签、Release、业务运行和部署。防止夹带改动、误用旧检查和镜像分叉，遇冲突停止对应步骤。纠错走后续 PR，保留已发布历史。
+- 已读 AGENTS.md、项目约定、台账、进度、xray-manager、发布文档及 ci.yml。git status、remote、worktree、diff、fetch --atomic --tags、ls-remote、rev-list、gh api 查询仓库、开放 PR、分支规则和工作流均为 0。三端起点均为 043186ddd05846c6fcf7dff3fbd3693661ada374。git switch --no-track -c 从 upstream/main 建分支后两份文件与操作前副本 cmp 均为 0。
+
+### 2026-12-28T23:42:04+08:00 · 历史发布审计入库 / 02 提交前验证
+
+- git status --short --branch 仅列本次两个文件。临时 python3.14 -B check.py remote 核验原文前缀、变更范围、清单摘要和两端发布元数据，git diff --check、git diff --cached --check、bash scripts/check-boundary.sh、两次 uv lock --check --offline、三份锁文件与 HEAD 比对、python3.13 -B scripts/validate-acceptance.py 和 gitleaks stdin --redact=100 均为 0。Gitleaks 8.24.3 官方下载与校验及临时 uv python install 3.13 --no-bin 返回 0，原生动态库安装名警告未影响检查。应用门禁范围见进度记录。后续审查与合并以 PR 和对应 SHA 为准。
