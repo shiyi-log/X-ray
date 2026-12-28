@@ -46,6 +46,7 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.files = make_files()
         self.published = {}
+        self.hidden_drafts = set()
         self.tags = {}
         self.assets = {}
         self.writes = []
@@ -80,6 +81,8 @@ class ReleaseTests(unittest.TestCase):
             if path.startswith("git/tags/"):
                 return {"sha": path.split("/")[-1], "tag": TAG, "object": {"type": "commit", "sha": SHA}}
             if path.startswith("releases?"):
+                if name in self.hidden_drafts and not gh.writable and current and current["draft"]:
+                    return []
                 return [deepcopy(current)] if current else []
             if path == "releases/latest":
                 return {"tag_name": self.latest[name]}
@@ -166,7 +169,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_newer_stable_does_not_block_beta_plan(self):
         self.latest[ORG] = "v1.0.0"
-        self.assertEqual(release.run("plan", TAG + "-beta.1", SHA), "Ready for publication")
+        self.assertIn("Hidden drafts", release.run("plan", TAG + "-beta.1", SHA))
         self.build.assert_not_called()
         self.assertFalse(self.writes)
 
@@ -213,10 +216,38 @@ class ReleaseTests(unittest.TestCase):
             self.build.reset_mock()
             self.check_package.reset_mock()
             self.writes.clear()
-            self.assertEqual(release.run("plan", TAG, SHA), "Ready for publication")
+            self.assertIn("Hidden drafts", release.run("plan", TAG, SHA))
             self.check_package.assert_called_once()
             self.build.assert_not_called()
             self.assertFalse(self.writes)
+
+    def test_plan_cannot_clear_a_hidden_source_draft(self):
+        self.run_mode("publish")
+        self.latest[ORG] = "v0.0.21"
+        self.published[ORG].update(draft=True, body="conflicting draft")
+        self.hidden_drafts.add(ORG)
+        self.writes.clear()
+        self.build.reset_mock()
+        result = release.run("plan", TAG, SHA)
+        self.assertNotIn("Ready for publication", result)
+        self.assertIn("Hidden drafts", result)
+        with self.assertRaisesRegex(release.Stop, "Conflicting source draft"):
+            self.run_mode("publish")
+        self.build.assert_not_called()
+        self.assertFalse(self.writes)
+
+    def test_anonymous_plan_cannot_clear_a_hidden_mirror_draft(self):
+        self.run_mode("publish")
+        self.tags[PERSONAL] = OBJECT
+        self.published[PERSONAL] = dict(self.published[ORG], draft=True, body="conflicting draft")
+        self.hidden_drafts.add(PERSONAL)
+        self.writes.clear()
+        result = release.run("plan", TAG, SHA)
+        self.assertIn("Mirror pending", result)
+        self.assertIn("Hidden drafts", result)
+        with self.assertRaisesRegex(release.Stop, "Mirror release metadata conflict"):
+            self.run_mode("mirror")
+        self.assertFalse(self.writes)
 
     def test_invalid_inputs_stop_before_github(self):
         for tag, sha in [("../main", SHA), ("v01.0.0", SHA), (TAG, SHA[:7]), (TAG, SHA + "\n")]:
@@ -319,7 +350,7 @@ class ReleaseTests(unittest.TestCase):
     def test_current_release_is_still_marked_latest(self):
         self.run_mode("publish")
         self.latest[PERSONAL] = "v0.0.9"
-        self.assertEqual(release.run("plan", TAG, SHA), "Mirror pending")
+        self.assertIn("Mirror pending", release.run("plan", TAG, SHA))
         self.run_mode("mirror")
         self.assertEqual(self.published[PERSONAL]["make_latest"], "true")
         self.assertEqual(self.latest[PERSONAL], TAG)
@@ -366,6 +397,14 @@ class ReleaseTests(unittest.TestCase):
         self.run_mode("mirror")
         self.assertEqual(self.published[PERSONAL]["make_latest"], "false")
         self.assertEqual(self.latest[PERSONAL], "v0.0.21")
+        self.writes.clear()
+        for mode in ("plan", "mirror"):
+            self.assertIn("Both releases verified", release.run(mode, TAG, SHA))
+        self.assertFalse(self.writes)
+        self.latest[PERSONAL] = "v0.0.24"
+        with self.assertRaisesRegex(release.Stop, "ahead"):
+            self.run_mode("mirror")
+        self.assertFalse(self.writes)
 
     def test_existing_release_with_stale_mirror_latest_fails_without_writes(self):
         self.run_mode("publish")
@@ -383,7 +422,7 @@ class ReleaseTests(unittest.TestCase):
         self.latest = {ORG: "v0.0.23", PERSONAL: "v0.0.23"}
         self.writes.clear()
         for mode in ["plan", "mirror"]:
-            self.assertEqual(release.run(mode, TAG, SHA), "Both releases verified")
+            self.assertIn("Both releases verified", release.run(mode, TAG, SHA))
         self.assertFalse(self.writes)
 
     def test_draft_attachment_conflict_never_publishes(self):
@@ -421,6 +460,22 @@ class ReleaseTests(unittest.TestCase):
             return files
 
         with patch.object(release, "download", concurrent_change), self.assertRaises(release.Stop):
+            self.run_mode("mirror")
+        self.assertTrue(self.published[PERSONAL]["draft"])
+        self.assertFalse(any(method == "PATCH" for _, method, _ in self.writes))
+
+    def test_mirror_rechecks_original_tag_object_after_source_verification(self):
+        self.run_mode("publish")
+        self.writes.clear()
+        original = release.download
+
+        def replace_tag(gh, snapshot, tag, sha):
+            files = original(gh, snapshot, tag, sha)
+            if gh.repo == ORG and PERSONAL in self.published:
+                self.tags[PERSONAL] = "d" * 40  # Different annotation, same commit.
+            return files
+
+        with patch.object(release, "download", replace_tag), self.assertRaises(release.Stop):
             self.run_mode("mirror")
         self.assertTrue(self.published[PERSONAL]["draft"])
         self.assertFalse(any(method == "PATCH" for _, method, _ in self.writes))

@@ -24,6 +24,7 @@ TARGET = "shiyi-log/X-ray"
 REPOS = {SOURCE: 1503366856, TARGET: 1389397460}
 FIELDS = ("tag_name", "target_commitish", "name", "body", "prerelease")
 STABLE_TAG = r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+PLAN_LIMIT = " Hidden drafts are not verified. Each authorized write stage rechecks its repository."
 
 
 class Stop(Exception):
@@ -255,6 +256,7 @@ def deliver(gh, current, spec, files, tag, sha, oid, before_publish):
     final = gh.api(path)
     require(final["draft"] and metadata(final) == spec and asset_snapshot(final) == asset_snapshot(draft),
             "Draft changed during verification.")
+    require(gh.tag(tag, sha) == oid, "Tag changed during verification.")
     gh.api(path, "PATCH", {"draft": False, "make_latest": "true" if latest else "false"})
     published = gh.api(path)
     require(not published["draft"] and metadata(published) == spec
@@ -274,7 +276,7 @@ def mirror_latest(org, peer):
     source = org.api("releases/latest")["tag_name"]
     target = peer.api("releases/latest")["tag_name"]
     require(stable_version(target) <= stable_version(source), "Mirror Latest is ahead of the source.")
-    return source
+    return source, target
 
 
 def run(mode, tag, sha):
@@ -321,7 +323,7 @@ def run(mode, tag, sha):
             other = peer.tag(tag, sha)
             require(not peer.release(tag) and (other is None or other == oid),
                     "Conflicting release or tag on mirror.")
-            return "Ready for publication"
+            return "Candidate and visible release records checked." + PLAN_LIMIT
         if not existing:
             files = build(tag)
             require(files == recover(files[packed], tag, sha), "Build verification failed.")
@@ -354,20 +356,21 @@ def run(mode, tag, sha):
         if not target["draft"]:
             require(present == files, "Mirror is incomplete.")
             if not release["prerelease"]:
-                latest = org.api("releases/latest")["tag_name"]
-                require(peer.api("releases/latest")["tag_name"] == latest, "Latest release mismatch.")
-            return "Both releases verified"
+                source_latest, target_latest = mirror_latest(org, peer)
+                if source_latest == tag:
+                    require(target_latest == source_latest, "Latest release mismatch.")
+            return "Both releases verified." + (PLAN_LIMIT if mode == "plan" else "")
     if not release["prerelease"]:
         mirror_latest(org, peer)
     if mode == "plan":
-        return "Mirror pending"
+        return "Mirror pending." + PLAN_LIMIT
 
     def check_source():
         live = org.api(f"releases/{release['id']}")
         require(org.tag(tag, sha) == oid and not live["draft"] and metadata(live) == metadata(release)
                 and download(org, live, tag, sha) == files, "Source changed during mirroring.")
 
-        return not live["prerelease"] and mirror_latest(org, peer) == tag
+        return not live["prerelease"] and mirror_latest(org, peer)[0] == tag
 
     if not other:
         peer.create_ref(tag, sha, oid)

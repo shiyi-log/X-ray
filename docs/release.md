@@ -18,7 +18,7 @@ deploy/scripts/release.sh \
 
 正式源码和 GitHub Release 来自 [组织仓库](https://github.com/shiyi-work/X-ray)，[个人仓库](https://github.com/shiyi-log/X-ray) 用于功能分支和单向镜像。GitHub 显示组织仓库为个人仓库的 Fork。自动化核对两端名称、数字 ID、公开范围和实际 Fork 关系。迁移、改名或改变可见性后，应先重新评审配置。
 
-1. 从最新 `upstream/main` 创建功能分支，在本地验证后推送到个人仓库。通过指向组织 `main` 的 PR 提交，禁止直接更新组织主线。
+1. 人工维护者从最新 `upstream/main` 创建功能分支，在本地验证后推送到个人仓库，向组织 `main` 提交 PR。禁止直推组织主线。受项目 [AGENTS.md](../AGENTS.md) 约束的自动化任务默认仅在当前 `main` 工作，不创建或切换分支。跨仓 PR 由维护者处理，用户另有明确指示时按相应范围执行。
 2. `ci.yml` 在组织仓库执行只读的 Python 和 Vue 源码检查，PR 不接触发布环境或镜像授权。核对最新提交和合并候选、独立审查、指定 PR Agent、两项 CI 和未解决的讨论。检查未完成时不合并。默认 Squash 合并。
 3. 组织 `main` 每次更新都会单独触发 `sync-main.yml`。此流程与是否发布版本无关。任务串行读取最新主线。若个人主线落后，创建或复用从组织主线到个人主线的审核 PR。复核指定 App 在同一 SHA 上的检查和分支规则，仅做快进，不点击个人 PR 的合并按钮。若个人端已有独立提交，停止并调查。
 4. 快进本地 `main`，核对三个主线 SHA。按组织 PR 实际合并记录、源 SHA 和工作树占用情况清理本次功能分支。同步不删除其他分支、历史标签或发布。
@@ -30,27 +30,36 @@ deploy/scripts/release.sh \
 没有 App 配置时任务发出告警，只比较主线。若主线不同，任务失败，不能据此认定同步完成。修复配置后，在组织仓库 Actions 的 **X-ray main mirror** 选择 `main` 手工运行。也可在已授权的本地使用以下方式恢复。只在核实组织主线和本地工作树后执行，使用 GitHub CLI 已登录的操作者身份，不导出凭据。
 
 ```bash
-git fetch --atomic --tags upstream
-git switch main
-git merge --ff-only upstream/main
-python3 scripts/sync_main.py --local
-git fetch --atomic --tags origin
-git rev-parse main upstream/main origin/main
+(
+  set -e
+  test "$(git branch --show-current)" = main
+  changes=$(git status --porcelain)
+  test -z "$changes"
+  git fetch --atomic --tags upstream
+  git merge --ff-only upstream/main
+  test "$(git rev-parse HEAD)" = "$(git rev-parse upstream/main)"
+  python3 scripts/sync_main.py --local
+  git fetch --atomic --tags origin
+  git fetch --atomic --tags upstream
+  git rev-parse main upstream/main origin/main
+  test "$(git rev-parse main)" = "$(git rev-parse origin/main)"
+  test "$(git rev-parse main)" = "$(git rev-parse upstream/main)"
+)
 ```
 
 不带选项的 `python3 scripts/sync_main.py` 仅比较。脚本等待指定 App 完成审核，中性结论仅接受完整的“未发现重大问题”或已识别且明确无重大问题的完整报告，并须 GitHub 判定可合并。新格式需复审。不接受缺失、失败、跳过或过期结果。发生超时或并发更新后，先核实两端实际状态，再补跑。重新执行时复用已有审核 PR 和已同步内容。若分支刚更新，脚本会有限等待 GitHub 刷新 PR 的来源和目标提交，再核实最新审核。旧 PR 已关闭时重新查找匹配分支的 PR。持续不符时停止，不将个人分支合回组织主线。
 
 ## GitHub 安装器发布
 
-当前项目禁止发布写入。组织仓库的 [X-ray release preflight](../.github/workflows/release.yml) 只允许维护者从受保护的 `main` 手动运行。填写 `tag` 和 40 位 `sha`，只运行 `plan`。检查既有发布时，填写标签实际指向的提交，允许当前主线领先。预检不创建标签、不构建、不上传，即使设置变量也无法从此工作流发版。若提示镜像待同步，需单独跟进。
+当前项目禁止发布写入。组织仓库的 [X-ray release preflight](../.github/workflows/release.yml) 只允许维护者从受保护的 `main` 手动运行。填写 `tag` 和 40 位 `sha`，只运行 `plan`。检查既有发布时，填写标签实际指向的提交，允许当前主线领先。预检不创建标签、不构建、不上传，即使设置变量也无法从此工作流发版。只读授权和匿名查询可能看不到草稿。预检只能核对可见记录，无法证明不存在同名草稿。若提示镜像待同步，需单独跟进。
 
 [发布与镜像模板](workflow-templates/release.yml) 位于 Actions 目录之外。须先取得明确授权，更新项目约定并另走 PR 审查模板、测试和权限后，才可启用写入。下列步骤仅用于未来获准的 GitHub 安装器发布。生产部署、容器注册表、云资源和数据库操作仍须分别授权。
 
 - 发布前走版本 PR，同步 `VERSION`、版本元数据、安装器引用及 `CHANGELOG.md` 首节。使用 `vMAJOR.MINOR.PATCH` 或 `-beta.N`，记录组织 `main` 完整提交 SHA。不得挪动已有标签或复用已发布版本号。
 - 新正式版必须高于组织仓库当前标为 Latest 的版本。按主、次、修订号逐段比较数字，保留重置版本序列之前的历史记录。构建或上传期间若出现更新的正式版，停止后续写入，保留已有草稿并人工核对。既有发布的核验及镜像不受此递增条件限制。
 - 模板将所有版本串行处理，避免多个任务同时修改最新版本。运行前选择受保护的 `main`，先按上述方式执行预检。
-- 只有明确授权写入时才开启组织仓库变量 `XRAY_RELEASE_ENABLED=true`。将组织发布环境 `xray-release` 限定在 `main`。选择 `publish` 时要求输入提交等于本次检出的组织主线，并核对该 SHA 对应的主线推送 CI 中两项检查均成功。正式打包使用 `scripts/package-installer-release.sh`，生成安装器归档、发布清单和 `SHA256SUMS`。先创建附注标签和草稿，上传、回读并校验原始文件后才发布。
-- 发布成功后显式调用主线同步和版本镜像，复用组织附注标签对象、标题、原文、预发布状态和原始附件。不会依赖自动令牌触发后续事件。两端各自回读发布记录和文件摘要，不重建个人版。镜像失败时保留组织发布。用 `mirror` 单独重试已发布的相同版本，确认两边最新版本符合预期。任务结束后关闭写入变量并停用发布工作流。镜像发布前重新读取两端最新版本。个人端落后时仅允许把组织最新版本标为 Latest。若个人端独自领先，或同一正式版已发布但两端 Latest 不符，停止并保留现有附件，人工核对。
+- 只有明确授权写入时才开启组织仓库变量 `XRAY_RELEASE_ENABLED=true`。将组织发布环境 `xray-release` 限定在 `main`。选择 `publish` 时要求输入提交等于本次检出的组织主线，并核对该 SHA 对应的主线推送 CI 中两项检查均成功。正式打包使用 `scripts/package-installer-release.sh`，生成安装器归档、发布清单和 `SHA256SUMS`。写入阶段用对应仓库的授权重新查找并核实已有草稿。创建缺少的附注标签和草稿，上传、回读并校验原始文件，正式发布前再检查草稿、附件和标签原始对象。
+- 发布成功后显式调用主线同步和版本镜像，复用组织附注标签对象、标题、原文、预发布状态和原始附件。不会依赖自动令牌触发后续事件。两端各自回读发布记录和文件摘要，不重建个人版。镜像失败时保留组织发布。用 `mirror` 单独重试已发布的相同版本，确认两边最新版本符合预期。任务结束后关闭写入变量并停用发布工作流。镜像发布前重新读取两端最新版本。个人端落后时仅允许把组织最新版本标为 Latest。若个人端独自领先，或已镜像组织当前最新正式版但个人 Latest 指向不符，停止并保留现有附件，人工核对。补跑历史版本时允许个人 Latest 暂时落后，不改变其指向。
 - 已有同名不同对象、文件摘要或元数据冲突时停止。不要覆盖或删除已有附件。若组织草稿已有归档，重试可从归档恢复缺少的清单和校验文件。首次上传归档前若运行器丢失，应先核实构建产物和发布状态，再决定如何恢复。历史记录需要更正时走更正 PR，按需发布新版本。
 
 ## 前端热更新与生产边界
