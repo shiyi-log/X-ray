@@ -49,6 +49,7 @@ class SyncTests(unittest.TestCase):
         }
         self.associated = [self.pr]
         self.history = []
+        self.history_count = None
         self.commits = [{"sha": NEW}]
         self.activity = [{"ref": "refs/heads/main", "after": OLD, "timestamp": "2026-12-28T16:20:00Z"}]
         self.effort = {
@@ -70,7 +71,11 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(data["variables"], {"number": 28})
             self.assertIn("reviewThreads", data["query"])
             self.assertNotIn("mutation", data["query"])
-            return {"data": {"repository": {"pullRequest": self.discussion}}}
+            count = len(self.history) if self.history_count is None else self.history_count
+            return {"data": {"repository": {
+                "databaseId": sync.TARGET_ID, "pullRequests": {"totalCount": count},
+                "pullRequest": self.discussion,
+            }}}
         if method != "GET":
             self.writes.append((repo, path, data, method))
         if not path:
@@ -394,6 +399,17 @@ class SyncTests(unittest.TestCase):
                         self.run_sync()
         self.assertFalse(self.writes)
 
+    def test_unindexed_history_requires_independent_count_even_on_successful_reads(self):
+        self.existing = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        for size, count in ((100, 101), (101, 102), (1, 0), (1, "1"), (1, True)):
+            self.history = [self.pr] + [{"number": 100+i, "head": {"sha": OLD}} for i in range(size-1)]
+            self.history_count = count
+            with self.subTest(size=size, count=count), self.assertRaises(sync.SyncError):
+                self.run_sync()
+            self.dest = OLD
+        self.assertFalse(self.writes)
+
     def test_unindexed_review_rejects_duplicate_pages_or_a_changed_creation_time(self):
         self.existing = [self.pr]
         self.review["pull_requests"] = self.associated = []
@@ -434,6 +450,47 @@ class SyncTests(unittest.TestCase):
             with self.subTest(path=failed), patch.object(sync, "api", unavailable):
                 with self.assertRaisesRegex(sync.SyncError, "page unavailable"):
                     sync.reconcile(True)
+        self.assertFalse(self.writes)
+
+    def test_direct_link_still_checks_base_and_every_page_of_identity_events(self):
+        self.existing = [self.pr]
+        self.timeline = [{"event": "committed"}] * 100
+        for kind in ("closed", "reopened", "convert_to_draft", "ready_for_review", "base_ref_changed"):
+            for when in (None, self.review["started_at"], "2026-12-28T16:47:00Z"):
+                self.next_events = [{"event": kind, "created_at": when}]
+                with self.subTest(kind=kind, when=when), self.assertRaises(sync.SyncError):
+                    self.run_sync()
+                self.dest = OLD
+        self.next_events = [{"event": "reopened", "created_at": "2026-12-28T16:46:18Z"}]
+        with patch.dict(self.activity[0], timestamp=self.review["started_at"]), self.assertRaises(sync.SyncError):
+            self.run_sync()
+        self.assertFalse(self.writes)
+        self.run_sync()  # Direct association doesn't require a label.
+        self.assertEqual(self.dest, NEW)
+
+    def test_recheck_after_slow_queries_rejects_replaced_or_edited_results(self):
+        self.existing = self.history = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        for trigger, occurrence in (("timeline", 2), ("graphql", 1)):
+            for change in ({"id": 124}, {"status": "queued"}, {"conclusion": "failure"},
+                           {"output": {"text": "review changed"}},
+                           {"conclusion": "neutral", "output": {"text": MIRROR_REPORT}},
+                           {"completed_at": "2026-12-28T16:46:50Z"}):
+                seen = 0
+
+                def racing(repo, path="", *args):
+                    nonlocal seen
+                    if trigger in path:
+                        seen += 1
+                    if "/check-runs" in path and seen >= occurrence:
+                        return {"total_count": 1, "check_runs": [dict(self.review, **change)]}
+                    return self.api(repo, path, *args)
+
+                with self.subTest(trigger=trigger, change=change), patch.object(sync, "api", racing):
+                    with self.assertRaises(sync.SyncError):
+                        sync.reconcile(True)
+                    self.assertEqual(seen, occurrence)
+                self.dest = OLD
         self.assertFalse(self.writes)
 
     def test_rechecks_latest_review_before_fast_forward(self):
