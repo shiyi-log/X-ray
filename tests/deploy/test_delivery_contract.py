@@ -357,20 +357,16 @@ def test_local_gate_resolves_service_urls_from_registered_port_overrides():
     assert result.returncode == 0
 
 
-def test_ci_uses_dedicated_services_and_the_same_local_gate():
+def test_ci_checks_the_acceptance_matrix_without_integration_services():
     workflow = yaml.load(
         (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"),
         Loader=yaml.BaseLoader,
     )
     job = workflow["jobs"]["verify"]
-    assert set(job["services"]) == {"postgres", "redis"}
-    env = job["env"]
-    assert "/xray_test" in env["XRAY_TEST_DATABASE_URL"]
-    assert ":55432" in env["XRAY_TEST_DATABASE_URL"]
-    assert ":56379/0" in env["XRAY_REDIS_URL"]
-    assert env["XRAY_POSTGRES_TEST_IMAGE"] == job["services"]["postgres"]["image"]
+    assert "services" not in job
     commands = "\n".join(step.get("run", "") for step in job["steps"])
-    assert "./scripts/check-local.sh" in commands
+    assert "scripts/check-local.sh" not in commands
+    assert "scripts/check-boundary.sh" in commands
     assert "scripts/validate-acceptance.py" in commands
     lowered = str(workflow).lower()
     assert "aws_access_key" not in lowered

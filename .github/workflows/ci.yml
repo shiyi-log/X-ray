@@ -2,6 +2,7 @@ name: X-ray source checks
 
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -10,25 +11,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: xray-source-${{ github.workflow }}-${{ github.ref }}
+  group: xray-source-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
     name: Python source
+    if: github.repository == 'shiyi-work/X-ray' && github.repository_id == '1503366856'
     runs-on: ${{ (github.repository == 'shiyi-work/X-ray' && github.actor == 'shiyi-log' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_protected && github.ref_name == github.event.repository.default_branch && fromJSON('["self-hosted", "Linux", "X64", "cloud", "lightsail"]')) || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 20
     env:
       TZ: Asia/Shanghai
       UV_NO_PYTHON_DOWNLOADS: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.13"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6
         with:
           version: "0.11.28"
           enable-cache: true
@@ -36,7 +38,8 @@ jobs:
       - name: Check boundaries and Python syntax
         run: |
           bash scripts/check-boundary.sh
-          python -m compileall -q backend installer nodes scripts tests xray_service main.py
+          python -B scripts/validate-acceptance.py
+          PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python -m compileall -q backend installer nodes scripts tests xray_service main.py
       - name: Use an isolated Python environment
         run: |
           workspace=$(mktemp -d "$RUNNER_TEMP/xray-backend.XXXXXXXX")
@@ -56,25 +59,28 @@ jobs:
             -c "$RUNNER_TEMP/xray-source-pytest.ini" --rootdir=. \
             backend/tests/test_boundary.py backend/tests/test_logging.py \
             backend/tests/test_protocol_capabilities.py backend/tests/subscriptions/test_formats.py \
-            tests/deploy/test_runner_workflows.py
+            tests/deploy/test_runner_workflows.py tests/deploy/test_sync_main.py \
+            tests/deploy/test_release_github.py tests/installer/test_release_package.py \
+            tests/deploy/test_delivery_contract.py::test_ci_checks_the_acceptance_matrix_without_integration_services
       - name: Check Python lockfiles after validation
         run: git diff --exit-code -- uv.lock backend/uv.lock
 
   frontend:
     name: Vue source
+    if: github.repository == 'shiyi-work/X-ray' && github.repository_id == '1503366856'
     runs-on: ${{ (github.repository == 'shiyi-work/X-ray' && github.actor == 'shiyi-log' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_protected && github.ref_name == github.event.repository.default_branch && fromJSON('["self-hosted", "Linux", "X64", "cloud", "lightsail"]')) || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           node-version-file: frontend/.node-version
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  # v4
         with:
           version: "10.33.0"
       - name: Install locked frontend dependencies

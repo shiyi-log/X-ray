@@ -1,0 +1,75 @@
+name: X-ray main mirror
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # A reusable workflow inherits the caller context, including its dispatch event.
+    if: >-
+      github.repository == 'shiyi-work/X-ray' && github.repository_id == '1503366856' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      ((github.event_name == 'push' &&
+      github.workflow_ref == 'shiyi-work/X-ray/.github/workflows/sync-main.yml@refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.actor_id == '304774077' &&
+      github.triggering_actor == 'shiyi-log' &&
+      github.workflow_ref == 'shiyi-work/X-ray/.github/workflows/sync-main.yml@refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.actor_id == '304774077' &&
+      github.triggering_actor == 'shiyi-log' &&
+      github.workflow_ref == 'shiyi-work/X-ray/.github/workflows/release.yml@refs/heads/main') ||
+      (github.event_name == 'workflow_call' && github.actor_id == '304774077' &&
+      github.triggering_actor == 'shiyi-log' &&
+      github.workflow_ref == 'shiyi-work/X-ray/.github/workflows/release.yml@refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: xray-mirror
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check mirror configuration
+        id: config
+        env:
+          CLIENT: ${{ vars.XRAY_MIRROR_CLIENT_ID }}
+          HAS_KEY: ${{ secrets.XRAY_MIRROR_PRIVATE_KEY != '' }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          if [[ -n "$CLIENT" && "$HAS_KEY" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Mirror App is not configured. Read-only comparison only. See docs/release.md."
+          fi
+      - name: Authorize only the personal mirror
+        if: steps.config.outputs.ready == 'true'
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3
+        with:
+          client-id: ${{ vars.XRAY_MIRROR_CLIENT_ID }}
+          private-key: ${{ secrets.XRAY_MIRROR_PRIVATE_KEY }}
+          owner: shiyi-log
+          repositories: X-ray
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+          permission-checks: read
+      - name: Review and fast-forward or report drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          if [[ -n "$MIRROR_TOKEN" ]]; then
+            python3 scripts/sync_main.py --apply
+          else
+            python3 scripts/sync_main.py
+          fi

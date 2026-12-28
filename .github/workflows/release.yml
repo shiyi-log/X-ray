@@ -1,0 +1,44 @@
+name: X-ray release preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        description: Version tag including v
+        required: true
+      sha:
+        type: string
+        description: Exact 40-character release commit SHA
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  SHA: ${{ inputs.sha }}
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'shiyi-work/X-ray' && github.repository_id == '1503366856' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor_id == '304774077' && github.triggering_actor == 'shiyi-log'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the pinned version in read-only mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          python3 scripts/release_github.py plan --tag "$TAG" --sha "$SHA"

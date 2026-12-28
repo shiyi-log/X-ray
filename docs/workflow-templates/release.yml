@@ -1,0 +1,129 @@
+# Inactive template. Activation requires a policy change and a reviewed PR.
+name: X-ray installer release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Verify, publish and mirror, or retry a published version
+        options: [plan, publish, mirror]
+        default: plan
+        required: true
+      tag:
+        type: string
+        description: Version tag including v
+        required: true
+      sha:
+        type: string
+        description: Exact 40-character release commit SHA
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  SHA: ${{ inputs.sha }}
+  MODE: ${{ inputs.mode }}
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'shiyi-work/X-ray' && github.repository_id == '1503366856' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor_id == '304774077' && github.triggering_actor == 'shiyi-log'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require explicit authorization and successful main CI for a new release
+        env:
+          ENABLED: ${{ vars.XRAY_RELEASE_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          case "$MODE" in
+            plan|publish|mirror) ;;
+            *) exit 1 ;;
+          esac
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$MODE" != plan && "$ENABLED" != true ]]; then
+            echo "::error::Release writes are disabled. See docs/release.md."
+            exit 1
+          fi
+          if [[ "$MODE" == publish ]]; then
+            test "$SHA" = "$GITHUB_SHA"
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+            id=$(gh api "$runs?event=push&branch=main&head_sha=$SHA&per_page=1" |
+              jq -er --arg sha "$SHA" '.workflow_runs[0] | select(.head_sha==$sha and
+                .event=="push" and .head_branch=="main" and .conclusion=="success") | .id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" |
+              jq -e --arg sha "$SHA" '([.jobs[].name] | sort)==["Python source","Vue source"]
+                and all(.jobs[]; .head_sha==$sha and .conclusion=="success")'
+          fi
+          python3 scripts/release_github.py plan --tag "$TAG" --sha "$SHA"
+
+  publish:
+    needs: verify
+    if: inputs.mode == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: xray-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Publish one verified installer from the reviewed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_github.py publish --tag "$TAG" --sha "$SHA"
+
+  sync:
+    needs: [verify, publish]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' &&
+      (inputs.mode == 'mirror' || needs.publish.result == 'success')
+    uses: ./.github/workflows/sync-main.yml
+
+  mirror:
+    needs: [verify, sync]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' && needs.sync.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: xray-mirror
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Authorize only the personal release
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3
+        with:
+          client-id: ${{ vars.XRAY_MIRROR_CLIENT_ID }}
+          private-key: ${{ secrets.XRAY_MIRROR_PRIVATE_KEY }}
+          owner: shiyi-log
+          repositories: X-ray
+          permission-contents: write
+          permission-workflows: write
+      - name: Copy original tag and published files without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ steps.app.outputs.token }}
+        run: python3 scripts/release_github.py mirror --tag "$TAG" --sha "$SHA"
