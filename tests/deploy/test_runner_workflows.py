@@ -235,6 +235,20 @@ def test_no_mirror_or_release_credentials_in_source_jobs():
         assert "github.repository == 'shiyi-work/X-ray'" in _ci_workflow()["jobs"][key]["if"]
 
 
+def test_public_mirror_observer_has_no_app_credentials_or_write_path():
+    raw = (WORKFLOWS / "sync-main.yml").read_text()
+    sync = yaml.load(raw, Loader=yaml.BaseLoader)
+    assert sync["permissions"] == {"contents": "read"}
+    assert set(sync["jobs"]) == {"sync"}
+    job = sync["jobs"]["sync"]
+    assert not {"permissions", "environment", "services"} & job.keys()
+    assert all(s not in raw for s in ("secrets.", "create-github-app-token", "--apply", "--local", "write"))
+    checkout, observe = job["steps"]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert observe["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert observe["run"].strip() == "python3 scripts/sync_main.py --wait"
+
+
 def test_required_source_checks_match_the_organization_main_ruleset():
     jobs = _ci_workflow()["jobs"]
     assert {job["name"] for job in jobs.values()} == {"Python source", "Vue source"}
