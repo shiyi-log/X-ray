@@ -30,7 +30,7 @@ class SyncTests(unittest.TestCase):
         self.writes = []
         self.pr = {
             "number": 28, "state": "open", "draft": False, "mergeable_state": "clean",
-            "created_at": "2026-12-28T16:30:00Z",
+            "created_at": "2026-12-28T16:30:00Z", "commits": 1,
             "head": {"sha": NEW, "ref": "main", "repo": {"id": sync.SOURCE_ID}},
             "base": {"sha": OLD, "ref": "main", "repo": {"id": sync.TARGET_ID}},
         }
@@ -48,6 +48,8 @@ class SyncTests(unittest.TestCase):
             "completed_at": "2026-12-28T16:46:48Z",
         }
         self.associated = [self.pr]
+        self.history = []
+        self.commits = [{"sha": NEW}]
         self.activity = [{"ref": "refs/heads/main", "after": OLD, "timestamp": "2026-12-28T16:20:00Z"}]
         self.effort = {
             "event": "labeled", "actor": {"login": "shiyi-pr-agent[bot]", "id": 367158765},
@@ -77,7 +79,15 @@ class SyncTests(unittest.TestCase):
             return {"object": {"sha": self.source if repo == sync.SOURCE else self.dest}}
         if path.startswith("/compare/"):
             return {"status": self.status, "merge_base_commit": {"sha": OLD}}
-        if path.startswith("/pulls?"):
+        for prefix, rows in (
+            ("/pulls?state=all&sort=created&direction=asc&per_page=100&page=", self.history),
+            ("/pulls/28/commits?per_page=100&page=", self.commits),
+        ):
+            if path.startswith(prefix):
+                self.assertEqual((repo, method), (sync.TARGET, "GET"))
+                page = int(path.removeprefix(prefix))
+                return rows[(page - 1) * 100:page * 100]
+        if path.startswith("/pulls?state=open"):
             return self.existing
         if path in ("/pulls", "/pulls/28"):
             return self.pr
@@ -322,6 +332,109 @@ class SyncTests(unittest.TestCase):
         self.next_events = [self.effort]
         self.run_sync()
         self.assertEqual(self.dest, NEW)
+
+    def test_draft_transitions_at_or_after_review_invalidate_the_check(self):
+        self.review["pull_requests"] = []
+        self.existing = [self.pr]
+        for kind in ("convert_to_draft", "ready_for_review"):
+            for when in (self.review["started_at"], self.review["completed_at"], "2026-02-30T12:00:00Z"):
+                self.timeline = [self.effort, {"event": kind, "created_at": when}]
+                with self.subTest(kind=kind, when=when), self.assertRaises(sync.SyncError):
+                    self.run_sync()
+                self.dest = OLD
+        self.assertFalse(self.writes)
+
+    def test_only_identity_changes_strictly_before_review_are_historical(self):
+        self.existing = [self.pr]
+        self.review["pull_requests"] = []
+        for timestamp in (self.review["started_at"], self.review["completed_at"], None,
+                          "2026-12-28T16:46:1Z", "not-a-date"):
+            self.timeline = [self.effort, {"event": "reopened", "created_at": timestamp}]
+            with self.subTest(timestamp=timestamp), self.assertRaises(sync.SyncError):
+                self.run_sync()
+        self.assertFalse(self.writes)
+        self.timeline = [
+            {"event": "base_ref_changed", "created_at": "2026-12-28T16:46:16Z"},
+            {"event": "closed", "created_at": "2026-12-28T16:46:17Z"},
+            {"event": "reopened", "created_at": "2026-12-28T16:46:18Z"},
+            {"event": "committed"}, {"event": "reviewed"}, self.effort,
+        ]
+        self.run_sync()
+        self.assertEqual(self.dest, NEW)
+
+    def test_unindexed_open_fork_requires_unique_pr_and_complete_commit_pages(self):
+        self.existing = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        self.history = [{"number": i + 100, "head": {"sha": OLD}} for i in range(100)] + [self.pr]
+        self.commits = [{"sha": f"{i:040x}"} for i in range(249)] + [{"sha": NEW}]
+        self.pr["commits"] = 250
+        self.run_sync()
+        self.assertEqual(self.dest, NEW)
+
+    def test_empty_commit_lookup_never_overrides_conflicting_or_missing_evidence(self):
+        self.existing = self.history = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        for attribute, values in (
+            ("associated", [None, {}, [dict(self.pr, number=27)], [self.pr, self.pr]]),
+            ("history", [
+                [], [{}], [dict(self.pr, number=27)], [dict(self.pr, state="closed")],
+                [dict(self.pr, draft=True)], [dict(self.pr, head=dict(self.pr["head"], sha=OLD))],
+                [dict(self.pr, head=dict(self.pr["head"], repo={"id": 1}))],
+                [dict(self.pr, base=dict(self.pr["base"], sha=NEW))],
+                [dict(self.pr, base=dict(self.pr["base"], ref="other"))],
+                [self.pr] + [{"number": i + 100, "head": {"sha": OLD}} for i in range(99)] + [dict(self.pr, state="closed", number=27)],
+            ]),
+            ("commits", [[], [{}], [{"sha": OLD}], [{"sha": OLD}, {"sha": NEW}]]),
+            ("timeline", [[]]),
+            ("activity", [[]]),
+        ):
+            for index, value in enumerate(values):
+                with self.subTest(attribute=attribute, index=index), patch.object(self, attribute, value):
+                    with self.assertRaises(sync.SyncError):
+                        self.run_sync()
+        self.assertFalse(self.writes)
+
+    def test_unindexed_review_rejects_duplicate_pages_or_a_changed_creation_time(self):
+        self.existing = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        other = dict(self.pr, number=42, head={"sha": OLD})
+        for history in ([other, other, self.pr], [dict(self.pr, created_at=self.review["started_at"])]):
+            self.history = history
+            with self.assertRaises(sync.SyncError):
+                self.run_sync()
+        self.assertFalse(self.writes)
+
+    def test_unindexed_fork_refuses_partial_commit_history_or_incorrect_tip(self):
+        self.existing = self.history = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        self.commits = [{"sha": NEW}] + [{"sha": f"{i:040x}"} for i in range(100)]
+        self.pr["commits"] = len(self.commits)
+        with self.assertRaises(sync.SyncError):
+            self.run_sync()
+        self.commits = [{"sha": f"{i:040x}"} for i in range(249)] + [{"sha": NEW}]
+        for count in (None, 251):
+            self.pr["commits"] = count
+            with self.assertRaises(sync.SyncError):
+                self.run_sync()
+        self.assertFalse(self.writes)
+
+    def test_cross_fork_lookup_errors_are_not_empty_pages(self):
+        self.existing = [self.pr]
+        self.review["pull_requests"] = self.associated = []
+        self.history = [self.pr] + [{"number": i + 100, "head": {"sha": OLD}} for i in range(99)]
+        self.commits = [{"sha": f"{i:040x}"} for i in range(99)] + [{"sha": NEW}]
+        self.pr["commits"] = 100
+        for failed in (f"/commits/{NEW}/pulls?per_page=100", "/pulls?state=all&sort=created&direction=asc&per_page=100&page=2",
+                       "/pulls/28/commits?per_page=100&page=2"):
+            def unavailable(repo, path="", *args):
+                if path == failed:
+                    raise sync.SyncError("page unavailable")
+                return self.api(repo, path, *args)
+
+            with self.subTest(path=failed), patch.object(sync, "api", unavailable):
+                with self.assertRaisesRegex(sync.SyncError, "page unavailable"):
+                    sync.reconcile(True)
+        self.assertFalse(self.writes)
 
     def test_rechecks_latest_review_before_fast_forward(self):
         self.existing = [self.pr]

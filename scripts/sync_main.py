@@ -167,10 +167,14 @@ def verify_discussion(number, source, target):
 
 
 def event_time(item, field):
+    stamp = item.get(field)
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
     try:
-        return datetime.strptime(item.get(field), "%Y-%m-%dT%H:%M:%SZ")
+        when = datetime.strptime(stamp, fmt)
     except (TypeError, ValueError):
         raise SyncError("Missing or invalid mirror review timestamp") from None
+    require(when.strftime(fmt) == stamp, "Invalid mirror review timestamp format")
+    return when
 
 
 def matches_review(pr, number, source, target):
@@ -194,10 +198,14 @@ def verify_agent_activity(number, started, completed):
         require(isinstance(events, list) and len(events) <= 100, "Invalid mirror review timeline")
         for event in events:
             kind = event.get("event")
-            require(kind and kind not in {
-                "base_ref_changed", "reopened", "closed", "merged", "converted_to_draft",
+            require(kind, "Missing mirror review event")
+            if kind in {
+                "base_ref_changed", "reopened", "closed", "merged", "convert_to_draft", "converted_to_draft",
+                "ready_for_review",
                 "head_ref_force_pushed", "base_ref_force_pushed", "head_ref_deleted", "head_ref_restored",
-            }, "Mirror review history changed")
+            }:
+                require(event_time(event, "created_at") < started, "Mirror review history changed")
+                continue
             label = (event.get("label") or {}).get("name")
             if kind != "labeled" or not re.fullmatch(r"Review effort [1-5]/5", label or ""):
                 continue
@@ -214,6 +222,50 @@ def verify_agent_activity(number, started, completed):
     require(found, "Missing PR Agent activity for the current mirror review")
 
 
+def pull_items(path):
+    page = 1
+    separator = "&" if "?" in path else "?"
+    while True:
+        rows = api(TARGET, f"{path}{separator}per_page=100&page={page}")
+        require(isinstance(rows, list) and len(rows) <= 100 and all(isinstance(row, dict) for row in rows),
+                "Invalid mirror pull request page")
+        yield from rows
+        if len(rows) < 100:
+            return
+        page += 1
+
+
+def unindexed_review(pr, source):
+    # An open cross-fork PR can be missing from both of GitHub's commit indexes.
+    # Search closed PRs too, since reusing the same head would make the check ambiguous.
+    matches = []
+    seen = set()
+    for candidate in pull_items("/pulls?state=all&sort=created&direction=asc"):
+        number = candidate.get("number")
+        require(type(number) is int and number > 0 and number not in seen, "Invalid mirror review history")
+        seen.add(number)
+        ref = candidate.get("head")
+        sha = ref.get("sha") if isinstance(ref, dict) else None
+        require(isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha), "Missing pull request head")
+        if sha == source:
+            matches.append(candidate)
+    require(len(matches) == 1 and matches[0].get("number") == pr["number"]
+            and matches[0].get("created_at") == pr["created_at"]
+            and matches[0].get("state") == "open" and matches[0].get("draft") is False,
+            "No unique open review for the source commit")
+    # The PR commits endpoint returns at most 250 entries, even with pagination.
+    expected = pr.get("commits")
+    require(type(expected) is int and 0 < expected <= 250, "Cannot verify full mirror commit history")
+    commits = []
+    for item in pull_items(f"/pulls/{pr['number']}/commits"):
+        sha = item.get("sha")
+        require(len(commits) < expected and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha),
+                "Invalid mirror commit list")
+        commits.append(sha)
+    require(len(set(commits)) == expected and commits[-1] == source, "Incomplete or stale mirror commit list")
+    return matches
+
+
 def verify_review_origin(pr, review, source, target):
     number = pr["number"]
     started = event_time(review, "started_at")
@@ -223,6 +275,8 @@ def verify_review_origin(pr, review, source, target):
     cross_fork = linked == []
     if cross_fork:
         linked = api(TARGET, f"/commits/{source}/pulls?per_page=100")
+        if linked == []:
+            linked = unindexed_review(pr, source)
     require(isinstance(linked, list) and len(linked) == 1 and matches_review(linked[0], number, source, target),
             "PR Agent check does not uniquely identify this mirror review")
     if cross_fork:
