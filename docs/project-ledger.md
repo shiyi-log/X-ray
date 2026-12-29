@@ -10041,3 +10041,15 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 
 - 补全最后一次 GraphQL 讨论查询的分支名、仓库数字 ID、可见待提交审核数量与列表检查，手册补充核对旧评分、只移除历史工作量标签、重审及核实本次事件的方法。可见性取决于调用身份，不能代替正式审查或远端保护。已用相同评分的两轮真实记录核实操作过程。
 - python3.14 -B -m unittest discover -s tests/deploy -p test_sync_main.py 先运行 44 项出现 14 处失败（1），修复后 44 项通过（0）。125 项流程、147 项源码测试、actionlint、边界、矩阵、隔离编译、离线锁和三份锁文件差异、明文与增量脱敏、git diff --check、git status --short --branch 均为 0。实际主线更新与三端核验另查远程记录，未运行真实服务、数据库、生产或发布。
+
+### 2026-12-29T10:19:10+08:00 · X-ray 定时同步验收 / 01 任务与基线
+
+- run_id 为 xray-schedule-20261229，actor 为 Codex。用户授权排查五分钟任务、按全局 V2.0 走 PR 并实测自动快进。commit_or_tree 和 rollback_ref 均为 0de0cb75f3830c77b58586fb43a3ec1976ab2abf。项目仅改 docs/release.md、docs/project-ledger.md、docs/progress.md。手册补充验收依据和超时分类，两个记录文件只追加。禁止借验收改动保护、权限、生产资源或发版。若调度延误则保留告警，分叉停止，变更经修复或回退 PR 处理。
+- 01 / read / passed（0） · 通过 cat、sed、tail、rg 核对 AGENTS.md、skills/xray-manager/SKILL.md、docs/project-conventions.md 全文，台账字段和近期事件、进度末尾、docs/release.md 同步章节、.github/workflows/ci.yml 源码门禁、sync-main.yml、scripts/sync_main.py 的观察逻辑和 tests/deploy/test_runner_workflows.py 的边界。确认项目推送只读观察，不给项目分发共享凭据。未读取私钥，输出限项目规则与脱敏结果。
+- 02 / inventory / passed（0） · git status --short --branch、git diff --stat、git diff --cached --stat、git remote -v、git fetch --atomic --tags upstream 和 origin、git merge --ff-only upstream/main、gh api 仓库、主线和 Actions 元数据均已核对。组织是个人仓库的 Fork。主线三方原先一致，工作区干净，已按明确的 PR 要求从 upstream/main 创建隔离功能分支（0）。项目最近一次成功的个人镜像 #30 由配置推送后自动快进，不能作为定时验收。
+- 03 / decision / passed（0） · 定时入口已启用且开关正确，查询未见 X-ray 的原生定时事件。控制端经独立复核、PR Agent 和候选 CI 后调整为显式分钟列表，未改变项目权限和调度间隔。控制配置推送后的核验只读回原有相同提交。用本次手册 PR 合并后的实际更新验证调度。time_logic 依据系统时钟（Asia/Shanghai，+08:00）与 GitHub UTC 事件时间，每小时 02 分钟到 57 分钟相邻计划相隔五分钟，57 分钟到次小时 02 分钟亦同。计划时刻不等于实际投递时间，观察窗口约 20 分钟。无应用时间、数据库、依赖、版本或许可变化。
+
+### 2026-12-29T10:20:06+08:00 · X-ray 定时同步验收 / 04–05 验证与记录
+
+- 04 / modify / passed（0） · 沿用 xray-schedule-20261229 和上述基线。apply_patch 在 docs/release.md 增补定时运行、审核及引用核对步骤。shasum -a 256 的结果从 7cd02a2b83f48b127086b3fbeb802c71108fa146d171978f09ee7ea10cf8682e 变为 aa500d9709b7c51d476f048886ce1ebcc14193ae760466351fbc6714a646e058。cat 追加 docs/progress.md，从 bef3c3e45e57aa10770c4cc040a3d714023d537b940c152c258d1a7e97bb9407 变为 e531f90192beee37e54e25261026b7511e067fadfff3f43196666111ad3ed368。docs/project-ledger.md 仅追加，原摘要 f89b6627d097f598f0b5708506a567615a3e5a6a29c4d3cd6c0ddd375935aecc，最终对象以提交为准。
+- 05 / validate / passed（0） · 2026-12-29T10:19:24+08:00 至 2026-12-29T10:19:29+08:00 在手册工作树运行 git diff --check、actionlint、bash scripts/check-boundary.sh、python -B scripts/validate-acceptance.py、隔离 compileall、uv lock --check --offline（根和 backend）、三份锁文件差异、隔离 pytest 流程 125 项和源码 147 项、python3.14 -B -m unittest discover -s tests/deploy -p test_sync_main.py 共 44 项、gitleaks stdin 全脱敏扫描、git status --short --branch，退出码均为 0。仅文档流程改动。not-run · 正式发布、服务和数据库集成不在范围，真实定时快进须在本次组织合并后通过独立运行记录验收。
