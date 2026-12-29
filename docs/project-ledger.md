@@ -10061,3 +10061,21 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 07 / observe / blocked · 10:54（UTC+08:00）首次日历检查退出码为 0，派发返回的编号匹配 GitHub 首次 workflow_dispatch。gh api 和审查记录核实控制端创建个人镜像 #31，随后因审核意见停止（failure），个人端仍为 0de0cb7。工作流在 02:54:34 UTC 创建并启动，sync 作业于 02:54:35 创建、02:54:52 启动。仅看工作流时间会漏掉作业等待。分开记录原生计划与备用派发，不能从一次派发推断后续快进成功。
 - 08 / modify / passed（0） · python3.14 -B 修订 docs/release.md，SHA256 从 aa500d9709b7c51d476f048886ce1ebcc14193ae760466351fbc6714a646e058 变为 3976486f9678203362d04bdfe1f305193bc4eeabb98deb51b11af2107f15434d。cat 追加 docs/progress.md，从 e531f90192beee37e54e25261026b7511e067fadfff3f43196666111ad3ed368 变为 c62aee94e4e7d5d5196f49818960171f4f8ab20f6aba270ea65761d30a7377f0。本台账仅追加，原摘要 3094fccfb8f896749aab86f367163686af49dceef36608e856035fc9fd5a6ec8，最终对象以提交为准。
 - 09 / validate / passed（0） · 10:57:02 至 10:57:09（UTC+08:00）运行 git diff --check、python3.14 -B -m unittest discover -s tests/deploy -p test_sync_main.py（44 项）、actionlint、bash scripts/check-boundary.sh、python -B scripts/validate-acceptance.py、隔离 compileall、两个 uv lock --check --offline、三份锁文件差异、隔离 pytest 流程 125 项和源码 147 项、gitleaks stdin 全脱敏、git status --short --branch 均为 0。not-run · 数据库、真实服务、云端、生产及发布均不在范围。合并后的定时验收以新主线、个人审核和实际规则记录为准。
+
+### 2026-12-29T21:18:46+08:00 · xray-v0023-20261229 / 01 发布准备
+
+- actor 为 Codex。用户要求发布。按组织首发流程准备 GitHub 安装器 v0.0.23，commit_or_tree 为 5a7d33ddbc8208a987f94c07ce241acd2cdbd95c，rollback_ref 为 v0.0.22（043186ddd05846c6fcf7dff3fbd3693661ada374）。范围限版本元数据、安装器默认标签、说明和审核记录。未经本次所需授权和检查不写入发布。项目工作流保持只读。不含生产、云端、数据库、容器发布、SSH、公网服务探测或真实安装。
+- 01 / read / passed（0） · cat、sed、tail、rg 核对 AGENTS.md、skills/xray-manager/SKILL.md 及版本参考、docs/project-conventions.md、台账规则与 v0.0.22 及定时同步记录、进度与版本索引、发布手册和历史检查表、ci.yml、release.yml、未启用的模板、发布及打包脚本、边界和安装器测试。项目以 Latest 的 0.0.x 序列递增。使用系统时钟 Asia/Shanghai（UTC+08:00），矩阵只更新版本及文档生成时刻，不改历史验收。无应用计时、依赖、许可或数据库迁移变化。
+- 02 / inventory / passed（0） · git status --short --branch、git diff、git remote -v、git fetch --atomic --tags upstream 和 origin、git merge --ff-only upstream/main、git ls-remote 与 gh api 核对公开范围、Fork 关系、主线与两端发布。原三方一致，双方 42 个发布、无可见草稿，目标标签不存在。按全局 V2.0 版本 PR 约定从 upstream/main 创建独立功能分支（0）。可选路径 install.sh 查询未命中（2），核对实际入口 installer/one-click.sh。风险包括主线变动、标签或草稿冲突、授权及附件差异，遇到冲突停止并保留已发布历史。版本修正走 PR，不覆盖旧版本。
+
+### 2026-12-29T21:20:01+08:00 · xray-v0023-20261229 / 02 本次授权与交付边界
+
+- 用户明确允许本次由本机维护者发布 v0.0.23 并原样镜像，保留工作流只读。将一次性范围写入 docs/project-conventions.md 及 docs/release.md，随版本 PR 独立复核模板、读取权限、测试及实际手工流程。只用本机已登录的 GitHub CLI，禁止导出凭据或上传任何私钥。保留发布写入工作流的停用状态。仅允许从已验证的组织合并提交生成一套附件，组织完成后才同步个人仓库。
+
+### 2026-12-29T21:29:30+08:00 · xray-v0023-20261229 / 03 版本文件与本地验证
+
+- 03 / modify / passed（0） · python3.14 -B、cat 和 shasum -a 256 更新 VERSION、README.md、CHANGELOG.md，backend/pyproject.toml 与 backend/uv.lock 仅改自身版本，frontend/package.json 与 frontend/apps/web-antd/package.json 同步，installer/README.md 和 installer/one-click.sh 默认标签改为 v0.0.23，tests/acceptance/matrix.json 仅改版本和 generated_at。docs/project-conventions.md 和 docs/release.md 限定一次性本机发布。docs/version-record.md、docs/progress.md 及本台账仅追加。前后对象可从基准与版本 PR 树核对。未改应用逻辑、第三方许可、仓库权限、依赖或工作流。
+- 04 / toolchain / recovered · 21:18–21:29（UTC+08:00）使用隔离环境。gh api 取工具超时（1），改用上游正式附件并按公布摘要核验 actionlint、gitleaks、Python 3.13（0）。停掉本任务两个重复下载（143）。系统解释器受 Xcode 许可限制，初次 pytest 的打包子命令 69、套件 1，PATH 选择已安装的独立 Python 后 129 项流程及安装器测试、扩展 150 项均通过（0）。Python 3.13 离线安装缺少 PyYAML（1），按后端锁中版本补齐六项测试包（0）。未更改系统许可。未配置目录或可选工具的辅助查询未命中（1），不作为通过证据。
+- 05 / validate / passed（0） · 21:20:51–21:29:30（UTC+08:00）git diff --check、bash scripts/check-boundary.sh、python3.14 -B scripts/validate-acceptance.py、actionlint 三份工作流和停用模板、bash -n 入口与打包脚本、两项 uv lock --check --offline、隔离 compileall、版本及未变锁比对通过。python3.14 -B -m unittest discover -s tests/deploy -p test_release_github.py 共 40 项通过。Python 3.13.18 禁用插件自动加载运行 CI 的 pytest 源码集合加三项安装器静态检查共 150 项通过。gitleaks stdin --redact=100 检查上版以来提交、差异、13 个跟踪打包输入及本地私钥标记筛查均通过。测试包仅用于静态核验，不作正式附件。
+- 06 / frontend / passed（0） · 21:19:30–21:29:22（UTC+08:00）按 git ls-files 清单建立前端隔离副本。pnpm install --frozen-lockfile --offline 缺包（1），pnpm 10.33.0 install --frozen-lockfile --prefer-offline 成功（0）。pnpm lint、pnpm typecheck、pnpm build、pnpm test:unit --maxWorkers=3 均 0，223 项通过。cmp 和逐文件核对 989 个跟踪文件一致（0）。仅运行源码门禁，不使用既有数据库或服务。
+- 07 / review / passed（0） · 通过 gh api 对照组织主线保护、现有环境限定 main 和发布变量状态，未开启发布变量。工作流、模板、脚本和前端锁文件均按实际差异复核。最终写入前须核对授权范围、最新主线、正式 PR 审查、两端发布状态和实际产物。全套服务、部署和真实安装 not-run。回退点及停写条件同 01。
