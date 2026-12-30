@@ -1048,3 +1048,8 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 - passed · 复核控制仓库 Actions 的 `schedule` 事件及运行作业。X-ray 专用 `.github/workflows/xray.yml` 最近一次原生运行仍是 `52807105750`，创建于 `2026-12-30T17:53:52Z`，结果为 `failure`。该事件确实由原生计划触发，但 `sync` 作业排队 13 分 52 秒后在“Verify and synchronize the reviewed main commit”步骤失败，未完成同步。
 - passed · 控制仓库 `52827966555` 于 `2026-12-30T19:54:10Z` 创建，事件路径是 `.github/workflows/fleet-schedule.yml`。其作业为 fleet 扫描及 `hw-milaidi`、`jiedian`、`kefu` 审计，没有 X-ray 同步作业。因此它不能证明 X-ray 专用 `xray.yml` 的计划运行。前文“控制器仍无新的原生 schedule 事件”及“最后记录”均特指 X-ray 专用 workflow；未限定范围的写法不准确，现按追加记录更正。
 - failed · 截至 `2026-12-30T20:22:52Z` 的事件列表，`xray.yml` 在 `52807105750` 后没有新 `schedule` 运行；组织 PR #21 于 `2026-12-30T18:19:16Z` 合并后也没有新的 X-ray 原生同步。备用 `workflow_dispatch` `52824634471` 已成功，但不构成本项原生计划验收。
+
+## 2026-12-31T04:29:05+08:00 · 定时计划点数量追加更正
+
+- passed · PR Agent 对旧进度记录的复核指出：该句列出 `19:42`、`19:47`、`19:52`、`19:57 UTC` 四个计划点，却把数量写为“三个”。正确数量是四个，台账所列时间相同。保留历史原文，并在此追加更正。
+- failed · X-ray 专用 `xray.yml` 最近仍是 schedule run `52807105750`；控制仓库 `fleet-schedule.yml` 事件 `52827966555` 不代表 X-ray schedule。原生五分钟自动同步仍未通过本次验收。

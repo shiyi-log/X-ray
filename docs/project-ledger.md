@@ -10130,3 +10130,22 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - `evidence`: `ci-mirror-control` runs API、run `52807105750`、run `52827966555` 与其 jobs。
 - `rollback_ref`: 如文档更正有误，通过后续组织 PR 追加修订；保留历史记录。
 - `time_logic`: 使用 UTC aware run timestamps；本次观察窗口止于 `[2026-12-30T20:22:52Z]`。控制器 cron 为每小时 UTC 分钟 `02,07,12,...,57`；GitHub 事件延迟及 runner 排队不由本仓库保证。
+
+### 2026-12-31T04:29:05+08:00 · xray-storage-20261230 / 06 定时计划点数量追加更正
+
+- `event_id`: `xray-storage-20261230-06`.
+- `run_id`: `xray-storage-20261230`.
+- `timestamp`: `2026-12-31T04:29:05+08:00`（系统时钟 UTC `2026-12-30T20:29:05Z`，`Asia/Shanghai`，UTC+08:00）。
+- `actor`: Codex。
+- `event_type`: `read`、`decision`、`modify`、`validate`。
+- `path_scope`: 仅追加 `docs/progress.md` 和 `docs/project-ledger.md`；复核 PR #22 的 PR Agent 计数意见。
+- `operation`: 追加更正历史进度行中的计划点数量，历史原文保留。
+- `reason`: PR Agent 发现进度写“三个计划点”，但列出 19:42、19:47、19:52、19:57 UTC 四个时刻。
+- `authorization_and_boundary`: 属于用户要求的文档 PR 和 V2.0 审查处理。未改工作流、应用、依赖、权限、凭据或云资源。
+- `baseline`: PR #22 前一提交 `4a09053111ccc6d08e838f727417b4237ce61e35`；组织主线 `fc73e591214aa4d54c651e4d86dd68b4be52fe06`。
+- `command_or_tool`: 读取 PR #22 review thread `PRRT_kwDOWZuOyM7KnWuD` 及 progress/ledger 原文；GitHub API 返回成功，无 shell exit code。
+- `result`: 列出的计划点为四个，正确计数为“四个”。原生 schedule 验收结论维持 failed；控制器 `fleet-schedule.yml` 事件不作为 X-ray `xray.yml` 的证据。
+- `status`: 追加更正 `passed`；原生五分钟同步验收 `failed`。
+- `evidence`: PR #22 的计数 review thread；上条 `xray-storage-20261230-05` 记录的 X-ray 与 fleet workflow 路径和事件证据。
+- `rollback_ref`: 如更正有误，通过后续组织 PR 追加修订，不重写历史。
+- `time_logic`: 所列计划时刻沿用 UTC；本次观察时间为 UTC-aware `2026-12-30T20:29:05Z`。
