@@ -10079,3 +10079,15 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 05 / validate / passed（0） · 21:20:51–21:29:30（UTC+08:00）git diff --check、bash scripts/check-boundary.sh、python3.14 -B scripts/validate-acceptance.py、actionlint 三份工作流和停用模板、bash -n 入口与打包脚本、两项 uv lock --check --offline、隔离 compileall、版本及未变锁比对通过。python3.14 -B -m unittest discover -s tests/deploy -p test_release_github.py 共 40 项通过。Python 3.13.18 禁用插件自动加载运行 CI 的 pytest 源码集合加三项安装器静态检查共 150 项通过。gitleaks stdin --redact=100 检查上版以来提交、差异、13 个跟踪打包输入及本地私钥标记筛查均通过。测试包仅用于静态核验，不作正式附件。
 - 06 / frontend / passed（0） · 21:19:30–21:29:22（UTC+08:00）按 git ls-files 清单建立前端隔离副本。pnpm install --frozen-lockfile --offline 缺包（1），pnpm 10.33.0 install --frozen-lockfile --prefer-offline 成功（0）。pnpm lint、pnpm typecheck、pnpm build、pnpm test:unit --maxWorkers=3 均 0，223 项通过。cmp 和逐文件核对 989 个跟踪文件一致（0）。仅运行源码门禁，不使用既有数据库或服务。
 - 07 / review / passed（0） · 通过 gh api 对照组织主线保护、现有环境限定 main 和发布变量状态，未开启发布变量。工作流、模板、脚本和前端锁文件均按实际差异复核。最终写入前须核对授权范围、最新主线、正式 PR 审查、两端发布状态和实际产物。全套服务、部署和真实安装 not-run。回退点及停写条件同 01。
+
+### 2026-12-30T21:52:37+08:00 · xray-storage-20261230 / 01 范围与授权
+
+- actor 为 Codex。用户要求按全局 V2.0 走文档 PR 并验收 GitHub 原生五分钟同步。commit_or_tree 和 rollback_ref 均为 2a31ae06f51a7802408ead4efe1249091f8e1bde。仅依据存储通知补充项目约定、入口和备份边界，追加进度与本台账。通知不授予云操作权限。禁止探查桶、跨项目列举、上传、创建凭据、改权限或部署。无应用、依赖、许可、版本和工作流变更。文档回退走反向 PR，历史审计只追加更正。
+- 01 / read / passed（0） · 21:50:56–21:52:21，系统时钟 Asia/Shanghai（UTC+08:00），未修改时间逻辑。cat、sed、head、tail、rg 核对 AGENTS.md、skills/xray-manager/SKILL.md、docs 下的 project-conventions、project-ledger 规则与近期记录、progress、backup-recovery、cloud-test-authorization、architecture/cloud-capabilities、release、README.md、只读 CI 与同步工作流、边界脚本、Python 版本约束及控制器 X-ray 调度和备用入口。主要风险为将命名前缀误作访问隔离、将版本控制误作不可变备份，以及混淆备用派发与原生计划。合并后按发布手册核对事件、作业、审核、实际快进和三方引用，完成后恢复原有备用调度。
+- 02 / inventory / passed（0） · git status --short --branch、git diff、git diff --cached、git remote -v、git worktree list、GitHub 元数据、gh api、git fetch --atomic --tags upstream 和 origin、git merge --ff-only upstream/main、git rev-parse、git ls-remote、git switch --no-track -c codex/xray-lightsail-storage-policy upstream/main。核实两个公开仓库的实际 Fork 关系、主线保护和相同起点，工作树原先干净。uv python list --only-installed 为 0，系统 Python 探测报 69，使用独立解释器，不改系统许可。
+
+### 2026-12-30T21:53:49+08:00 · xray-storage-20261230 / 02 文档与本地验证
+
+- 03 / modify / passed（0） · apply_patch 更新 docs/project-conventions.md（Git 对象 d06dd35 → bfc163e）、README.md（ed33250 → b6c8d8b）及 docs/backup-recovery.md（8f57ce3 → 4cdb4f9），说明私有桶、共享容量、前缀、实例权限、禁传内容及与离机备份的区别。cat 追加 docs/progress.md 与本台账，历史从 c668933 与 ab3136f 保留，最终对象以本次提交为准。
+- 04 / test / passed（0） · 隔离目录下载并校验 Python 3.13.18、Gitleaks 8.30.1 的 SHA256。uv venv、uv pip install 按现有测试版本安装。21:53:02–21:53:13（UTC+08:00）执行 git diff --check、bash scripts/check-boundary.sh、python -B scripts/validate-acceptance.py、uv lock --check --offline 及 backend 同项、三份锁文件 git diff --exit-code、隔离 compileall。python -B -m pytest 禁用自动插件与缓存，按 ci.yml 源码测试集合加三项安装器静态用例，150 项通过。未运行数据库、前端本机构建、真实安装、云服务或生产操作。
+- 05 / validate / passed（0） · python3.14 -B 检查规范字段、前缀、链接、备份要求、历史只追加和私钥标记，git diff --check、gitleaks stdin --redact=100、git status --short --branch 通过。仅有本次文档，提交前对追加后的完整差异复核。远端审核、CI 和合并后的同步以 PR 及实际工作流记录为准。

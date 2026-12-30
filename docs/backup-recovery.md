@@ -33,6 +33,8 @@ deploy/backup/run-in-tools.sh --config /etc/xray/config.env backup \
 
 备份完成后必须把整个目录复制到独立账号/区域的不可变存储，并记录存储端对象版本或保留锁确认。本地目录存在不等于离机成功。
 
+[新加坡 Lightsail 共享桶](project-conventions.md#新加坡-lightsail-对象存储)的版本控制不能替代上述不可变存储。不得依据共享桶使用约定上传数据库备份、恢复私钥或安全事件账本。
+
 ## 校验与恢复演练
 
 恢复私钥只在审批后的隔离环境临时挂载：
