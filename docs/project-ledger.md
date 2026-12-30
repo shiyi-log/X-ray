@@ -10100,3 +10100,52 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 09 / modify · 仓库外复制 docs/project-ledger.md（5bc7682）与 docs/progress.md（1691172）并在副本末尾追加审查处理及验收结果。原记录完整保留。通过临时索引准备个人远程 PR 分支的提交对象，不在本地创建或切换分支。后续仍遵守项目默认分支限制。
 - 10 / test / passed（0） · 02:12:30–02:12:38，bash scripts/check-boundary.sh、python -B scripts/validate-acceptance.py、根目录与 backend 的 uv lock --check --offline、三份锁文件差异检查及隔离 python -B -m pytest 均通过。沿用 04 的 150 项源码及安装器静态测试。未运行数据库、前端本机构建、安装、云端操作、部署或发布。
 - 11 / validate / passed（0） · 2026-12-31T02:15:28+08:00，git read-tree、git hash-object、git update-index、git diff --cached --check、python3.14 -B 追加范围及链接检查、私钥标记检查、gitleaks stdin --redact=100、git status --short --branch 和 git worktree list 通过。仅两份文档有追加，提交前对最终差异重验。远端审核、候选检查和原生快进以各自的 GitHub 记录为准。
+
+### 2026-12-31T04:00:04+08:00 · xray-storage-20261230 / 04 最终同步及原生调度复核
+
+- 06 / decision · 本次补齐存储规范文档 PR 的最终记录，基准和回退点为组织 main fc73e591214aa4d54c651e4d86dd68b4be52fe06。复核组织 PR #21、个人镜像 PR #33、控制器两种事件和 Mac 备用恢复。保留既有审核和失败记录。仅追加台账和进度。不读写对象桶，不修改同步配置、应用或权限，不上传数据、凭据或密钥，不发布。
+- 07 / review / passed（0） · [组织 PR #21](https://github.com/shiyi-work/X-ray/pull/21) 来源 9e85db26dd5ce45000c8c3a493a780aca9605e71，独立审查通过，候选 49d6d92ff61a5d420878383bba5bed170302017a。PR Agent 检查 163472750346 为 success。Python source 163472721172、Vue source 163472720460 及候选 CI 52811087469 的两个作业均在候选 SHA 通过。2026-12-31 02:19:16（UTC+08:00）Squash 合并为 fc73e591214aa4d54c651e4d86dd68b4be52fe06，文件树与候选相同。本地 main 快进至该提交。PR #21 与原个人功能分支已清理。
+- 08 / validate / failed（1） · 合并后控制器仍无新的原生 schedule 事件。合并时刻 02:19:16 至 04:00:04（UTC+08:00），最近事件仍是 52807105750，创建于 01:53:52。计划表达式为每小时 02、07 至 57 分。此段超过五分钟，且在 19:42、19:47、19:52、19:57 UTC 计划点后仍无 schedule 运行。GitHub 托管调度未按期触发，本项原生五分钟快进验收失败。
+- 09 / validate / passed（0） · 已获授权的 Mac 备用于 03:34:29（UTC+08:00）创建 workflow_dispatch 52824634471。sync 作业 163518778498 在 03:36:04 开始，03:36:31 规则记录 shiyi-v2-target-1515306177[bot] 将个人 main 从 2a31ae06f51a7802408ead4efe1249091f8e1bde 快进到组织 SHA fc73e591214aa4d54c651e4d86dd68b4be52fe06。日志 apply main=updated、随后 audit main=equal，工作流 success。镜像 PR #33 随该快进关闭，讨论已解决，PR Agent 163474508081 在当前提交期间打分并报告未发现重大问题。该 workflow_dispatch 证明备用路径成功，不证明原生 schedule。
+- 10 / validate / passed（0） · 组织主线只读观察 52811588689 首次等待约 20 分钟超时，保留 attempt 1。已在三方一致后仅重跑失败的只读作业，attempt 2 于 03:39:30（UTC+08:00）success。核对组织、个人和本地 main 均为 fc73e591214aa4d54c651e4d86dd68b4be52fe06，PR #33 已关闭。Mac 备用服务已恢复为原计划，临时恢复保护已移除。项目根目录登记及本仓库 main 和两个已删除功能分支的本机记录已更新并读回。
+- 11 / validate / passed（0） · 本地执行 git fetch --atomic --tags upstream 与 origin 后，比较 show-ref 和两个远端 ls-remote。88 条 tag refs（含附注标签 peeled refs）逐项一致，44 个发布标签一致。组织 main、个人 main 和本地 main 均为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。
+- 12 / test / passed（0） · 2026-12-31T04:03:33+08:00，bash scripts/check-boundary.sh、python3.14 -B scripts/validate-acceptance.py、uv lock --check --offline（根目录及 backend）和隔离 Python 3.13.18 的 150 项源码及安装器静态测试全部通过。首次直接复跑因解释器路径选中要求接受 Xcode 许可的系统 Python，uv 退出 2、pytest 退出 1；未改系统许可。显式使用仓库外已校验的 Python 3.13.18 及临时 python3 入口后重跑通过。本轮最终追加差异扫描已通过。PR #22 独立审查和 PR Agent 门禁按最新提交继续跟进。最终标签检查结果见上文第 11 项。
+- 13 / inventory / passed（0） · 2026-12-31T04:08:38+08:00，按本机 resource-registration 和 local-port-management 指引读回登记。X-ray 根目录身份及项目归属正常，main 已登记为 checked_out，两个已删除 PR 分支保留历史记录。本次远程审计分支已登记为 active，SHA b89db512fd8254cb73a580f070549073c3aba746，工作树字段为空。
+
+### 2026-12-31T04:22:52+08:00 · xray-storage-20261230 / 05 X-ray 原生定时事件范围更正
+
+- `event_id`: `xray-storage-20261230-05`.
+- `run_id`: `xray-storage-20261230`.
+- `timestamp`: `2026-12-31T04:22:52+08:00`（系统时钟 UTC `2026-12-30T20:22:52Z`，转换至 `Asia/Shanghai`，UTC+08:00）。
+- `actor`: Codex。
+- `event_type`: `read`、`decision`、`validate`。
+- `path_scope`: 仅追加 `docs/progress.md` 与 `docs/project-ledger.md`；只读核对私有控制仓库 Actions 元数据与作业摘要，不读取或操作对象桶。
+- `operation`: 更正原生计划事件范围的审计描述，保留早期记录原文。
+- `reason`: 独立审查指出 `fleet-schedule.yml` 的其他项目事件与 X-ray 专用 schedule 表述未区分。
+- `authorization_and_boundary`: 用户要求补充存储使用文档、按 V2.0 走 PR 并实际验证 GitHub 原生五分钟同步。此次只写追加式审计更正，不改控制器、工作流、权限、凭据或云资源。
+- `baseline`: 组织 `main@fc73e591214aa4d54c651e4d86dd68b4be52fe06`；PR #22 head `2187ae2cd4ad2289062b17a3bf9f8575e4102b03`。
+- `command_or_tool`: GitHub Actions runs read (`event=schedule`) 和 workflow-run jobs read；只读 GET。API 返回成功，无本机 shell exit code。
+- `result`: `52807105750` 的路径为 `.github/workflows/xray.yml`，事件为 `schedule`，创建时间 `2026-12-30T17:53:52Z`，结论 `failure`。其 `sync` 作业创建于 17:53:53Z，直到 18:07:45Z 才启动，排队 13 分 52 秒，并在 reviewed-main 同步步骤失败。控制器 `52827966555` 于 `2026-12-30T19:54:10Z` 由 `.github/workflows/fleet-schedule.yml` 创建；jobs 为 `fleet / scan`、`fleet / Audit hw-milaidi`、`fleet / Audit jiedian` 和 `fleet / Audit kefu`，没有 X-ray sync job。到 `2026-12-30T20:22:52Z`，X-ray 专用 workflow 的最新 schedule 仍为 `52807105750`。
+- `status`: 证据范围更正 `passed`；本次 GitHub 原生五分钟 X-ray 同步验收 `failed`（合并 PR #21 后无新的 X-ray schedule 运行）。`workflow_dispatch` `52824634471` 只证明备用路径成功。
+- `evidence`: `ci-mirror-control` runs API、run `52807105750`、run `52827966555` 与其 jobs。
+- `rollback_ref`: 如文档更正有误，通过后续组织 PR 追加修订；保留历史记录。
+- `time_logic`: 使用 UTC aware run timestamps；本次观察窗口止于 `[2026-12-30T20:22:52Z]`。控制器 cron 为每小时 UTC 分钟 `02,07,12,...,57`；GitHub 事件延迟及 runner 排队不由本仓库保证。
+
+### 2026-12-31T04:29:05+08:00 · xray-storage-20261230 / 06 定时计划点数量追加更正
+
+- `event_id`: `xray-storage-20261230-06`.
+- `run_id`: `xray-storage-20261230`.
+- `timestamp`: `2026-12-31T04:29:05+08:00`（系统时钟 UTC `2026-12-30T20:29:05Z`，`Asia/Shanghai`，UTC+08:00）。
+- `actor`: Codex。
+- `event_type`: `read`、`decision`、`modify`、`validate`。
+- `path_scope`: 仅追加 `docs/progress.md` 和 `docs/project-ledger.md`；复核 PR #22 的 PR Agent 计数意见。
+- `operation`: 追加更正历史进度行中的计划点数量，历史原文保留。
+- `reason`: PR Agent 发现进度写“三个计划点”，但列出 19:42、19:47、19:52、19:57 UTC 四个时刻。
+- `authorization_and_boundary`: 属于用户要求的文档 PR 和 V2.0 审查处理。未改工作流、应用、依赖、权限、凭据或云资源。
+- `baseline`: PR #22 前一提交 `4a09053111ccc6d08e838f727417b4237ce61e35`；组织主线 `fc73e591214aa4d54c651e4d86dd68b4be52fe06`。
+- `command_or_tool`: 读取 PR #22 review thread `PRRT_kwDOWZuOyM7KnWuD` 及 progress/ledger 原文；GitHub API 返回成功，无 shell exit code。
+- `result`: 列出的计划点为四个，正确计数为“四个”。原生 schedule 验收结论维持 failed；控制器 `fleet-schedule.yml` 事件不作为 X-ray `xray.yml` 的证据。
+- `status`: 追加更正 `passed`；原生五分钟同步验收 `failed`。
+- `evidence`: PR #22 的计数 review thread；上条 `xray-storage-20261230-05` 记录的 X-ray 与 fleet workflow 路径和事件证据。
+- `rollback_ref`: 如更正有误，通过后续组织 PR 追加修订，不重写历史。
+- `time_logic`: 所列计划时刻沿用 UTC；本次观察时间为 UTC-aware `2026-12-30T20:29:05Z`。

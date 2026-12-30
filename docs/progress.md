@@ -1034,3 +1034,22 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 - passed · [组织 #20](https://github.com/shiyi-work/X-ray/pull/20) 的候选及主线 CI 均通过。2026-12-30 21:56:39（UTC+08:00）组织主线更新至 1ef93c5，已清理本次功能分支。
 - failed（1） · [只读观察](https://github.com/shiyi-work/X-ray/actions/runs/52764598652/attempts/1)等待超时。合并后首次原生定时运行于 12 月 31 日 01:53:52 创建，作业于 01:53:53 创建、02:07:45 获分配并启动。02:08:06 创建[个人审核 #33](https://github.com/shiyi-log/X-ray/pull/33)，因分支操作记录需要补充而停止，未执行快进。五分钟内同步未通过。
 - passed · 保留原始分支操作记录，在[台账](project-ledger.md)追加授权范围、偏差和清理结果。核对工作树及分支状态，源码边界、验收矩阵、锁文件和 150 项测试通过。镜像需等待修正提交通过新一轮审核并由原生任务快进。
+
+## 2026-12-31T04:00:04+08:00 · 存储规范与同步最终验收
+
+- passed · [组织 PR #21](https://github.com/shiyi-work/X-ray/pull/21) 已由独立审查通过，PR Agent 和 Python、Vue 候选 CI 通过。Squash 合并 SHA 为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。工作流文件保持只读。
+- passed · [个人镜像 PR #33](https://github.com/shiyi-log/X-ray/pull/33) 的旧分支审核意见已在台账中保留原记录并追加处理说明。新 PR Agent 审查通过，唯一讨论已解决。获授权的 Mac 备用触发 workflow_dispatch 52824634471，真实将个人 main 从 2a31ae0 快进至 fc73e59，随后 apply main=updated 与 audit main=equal 均成功。个人 PR #33 关闭。组织只读观察 attempt 2 成功。
+- failed · GitHub 原生 schedule 的最后记录仍是 52807105750，晚于组织 PR #20 合并，但早于本次 PR #21。至本记录时间，在 PR #21 合并后约 100 分钟没有新的原生 schedule 事件，19:42、19:47、19:52、19:57 UTC 三个计划点也未观察到运行。五分钟原生自动同步未通过。备用 workflow_dispatch 成功不能替代此门禁。
+- passed · 本地 main、组织 main 和个人 main 均为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。完整比较本地与两远端的 tag refs，88 条（包含附注标签 peeled refs）及 44 个发布标签全部一致。Mac 备用服务已恢复，临时保护已移除。
+- passed · 最终文档候选的边界检查、验收矩阵、两份 Python 锁检查和隔离 Python 3.13.18 的 150 项测试通过。第一次复跑误选系统 Python，分别退出 2 和 1，原因是 macOS Xcode 许可未同意；改用既有隔离解释器后全部通过，未修改系统设置。
+
+## 2026-12-31T04:22:52+08:00 · X-ray 原生定时事件范围更正
+
+- passed · 复核控制仓库 Actions 的 `schedule` 事件及运行作业。X-ray 专用 `.github/workflows/xray.yml` 最近一次原生运行仍是 `52807105750`，创建于 `2026-12-30T17:53:52Z`，结果为 `failure`。该事件确实由原生计划触发，但 `sync` 作业排队 13 分 52 秒后在“Verify and synchronize the reviewed main commit”步骤失败，未完成同步。
+- passed · 控制仓库 `52827966555` 于 `2026-12-30T19:54:10Z` 创建，事件路径是 `.github/workflows/fleet-schedule.yml`。其作业为 fleet 扫描及 `hw-milaidi`、`jiedian`、`kefu` 审计，没有 X-ray 同步作业。因此它不能证明 X-ray 专用 `xray.yml` 的计划运行。前文“控制器仍无新的原生 schedule 事件”及“最后记录”均特指 X-ray 专用 workflow；未限定范围的写法不准确，现按追加记录更正。
+- failed · 截至 `2026-12-30T20:22:52Z` 的事件列表，`xray.yml` 在 `52807105750` 后没有新 `schedule` 运行；组织 PR #21 于 `2026-12-30T18:19:16Z` 合并后也没有新的 X-ray 原生同步。备用 `workflow_dispatch` `52824634471` 已成功，但不构成本项原生计划验收。
+
+## 2026-12-31T04:29:05+08:00 · 定时计划点数量追加更正
+
+- passed · PR Agent 对旧进度记录的复核指出：该句列出 `19:42`、`19:47`、`19:52`、`19:57 UTC` 四个计划点，却把数量写为“三个”。正确数量是四个，台账所列时间相同。保留历史原文，并在此追加更正。
+- failed · X-ray 专用 `xray.yml` 最近仍是 schedule run `52807105750`；控制仓库 `fleet-schedule.yml` 事件 `52827966555` 不代表 X-ray schedule。原生五分钟自动同步仍未通过本次验收。
