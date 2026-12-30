@@ -1040,5 +1040,5 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 - passed · [组织 PR #21](https://github.com/shiyi-work/X-ray/pull/21) 已由独立审查通过，PR Agent 和 Python、Vue 候选 CI 通过。Squash 合并 SHA 为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。工作流文件保持只读。
 - passed · [个人镜像 PR #33](https://github.com/shiyi-log/X-ray/pull/33) 的旧分支审核意见已在台账中保留原记录并追加处理说明。新 PR Agent 审查通过，唯一讨论已解决。获授权的 Mac 备用触发 workflow_dispatch 52824634471，真实将个人 main 从 2a31ae0 快进至 fc73e59，随后 apply main=updated 与 audit main=equal 均成功。个人 PR #33 关闭。组织只读观察 attempt 2 成功。
 - failed · GitHub 原生 schedule 的最后记录仍是 52807105750，晚于组织 PR #20 合并，但早于本次 PR #21。至本记录时间，在 PR #21 合并后约 100 分钟没有新的原生 schedule 事件，19:42、19:47、19:52、19:57 UTC 三个计划点也未观察到运行。五分钟原生自动同步未通过。备用 workflow_dispatch 成功不能替代此门禁。
-- passed · 本地 main、组织 main 和个人 main 当前为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。最终标签及 PR 的门禁、合并 SHA 以本次最终审计 PR 与远端复核为准。Mac 备用服务已恢复，临时保护已移除。
+- passed · 本地 main、组织 main 和个人 main 均为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。完整比较本地与两远端的 tag refs，88 条（包含附注标签 peeled refs）及 44 个发布标签全部一致。Mac 备用服务已恢复，临时保护已移除。
 - passed · 最终文档候选的边界检查、验收矩阵、两份 Python 锁检查和隔离 Python 3.13.18 的 150 项测试通过。第一次复跑误选系统 Python，分别退出 2 和 1，原因是 macOS Xcode 许可未同意；改用既有隔离解释器后全部通过，未修改系统设置。
