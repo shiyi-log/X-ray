@@ -10111,3 +10111,22 @@ sh "$d/run" "$d/test_nine.py" tests/recovery/test_revocation_never_reactivates.p
 - 11 / validate / passed（0） · 本地执行 git fetch --atomic --tags upstream 与 origin 后，比较 show-ref 和两个远端 ls-remote。88 条 tag refs（含附注标签 peeled refs）逐项一致，44 个发布标签一致。组织 main、个人 main 和本地 main 均为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。
 - 12 / test / passed（0） · 2026-12-31T04:03:33+08:00，bash scripts/check-boundary.sh、python3.14 -B scripts/validate-acceptance.py、uv lock --check --offline（根目录及 backend）和隔离 Python 3.13.18 的 150 项源码及安装器静态测试全部通过。首次直接复跑因解释器路径选中要求接受 Xcode 许可的系统 Python，uv 退出 2、pytest 退出 1；未改系统许可。显式使用仓库外已校验的 Python 3.13.18 及临时 python3 入口后重跑通过。本轮最终追加差异扫描已通过。PR #22 独立审查和 PR Agent 门禁按最新提交继续跟进。最终标签检查结果见上文第 11 项。
 - 13 / inventory / passed（0） · 2026-12-31T04:08:38+08:00，按本机 resource-registration 和 local-port-management 指引读回登记。X-ray 根目录身份及项目归属正常，main 已登记为 checked_out，两个已删除 PR 分支保留历史记录。本次远程审计分支已登记为 active，SHA b89db512fd8254cb73a580f070549073c3aba746，工作树字段为空。
+
+### 2026-12-31T04:22:52+08:00 · xray-storage-20261230 / 05 X-ray 原生定时事件范围更正
+
+- `event_id`: `xray-storage-20261230-05`.
+- `run_id`: `xray-storage-20261230`.
+- `timestamp`: `2026-12-31T04:22:52+08:00`（系统时钟 UTC `2026-12-30T20:22:52Z`，转换至 `Asia/Shanghai`，UTC+08:00）。
+- `actor`: Codex。
+- `event_type`: `read`、`decision`、`validate`。
+- `path_scope`: 仅追加 `docs/progress.md` 与 `docs/project-ledger.md`；只读核对私有控制仓库 Actions 元数据与作业摘要，不读取或操作对象桶。
+- `operation`: 更正原生计划事件范围的审计描述，保留早期记录原文。
+- `reason`: 独立审查指出 `fleet-schedule.yml` 的其他项目事件与 X-ray 专用 schedule 表述未区分。
+- `authorization_and_boundary`: 用户要求补充存储使用文档、按 V2.0 走 PR 并实际验证 GitHub 原生五分钟同步。此次只写追加式审计更正，不改控制器、工作流、权限、凭据或云资源。
+- `baseline`: 组织 `main@fc73e591214aa4d54c651e4d86dd68b4be52fe06`；PR #22 head `2187ae2cd4ad2289062b17a3bf9f8575e4102b03`。
+- `command_or_tool`: GitHub Actions runs read (`event=schedule`) 和 workflow-run jobs read；只读 GET。API 返回成功，无本机 shell exit code。
+- `result`: `52807105750` 的路径为 `.github/workflows/xray.yml`，事件为 `schedule`，创建时间 `2026-12-30T17:53:52Z`，结论 `failure`。其 `sync` 作业创建于 17:53:53Z，直到 18:07:45Z 才启动，排队 13 分 52 秒，并在 reviewed-main 同步步骤失败。控制器 `52827966555` 于 `2026-12-30T19:54:10Z` 由 `.github/workflows/fleet-schedule.yml` 创建；jobs 为 `fleet / scan`、`fleet / Audit hw-milaidi`、`fleet / Audit jiedian` 和 `fleet / Audit kefu`，没有 X-ray sync job。到 `2026-12-30T20:22:52Z`，X-ray 专用 workflow 的最新 schedule 仍为 `52807105750`。
+- `status`: 证据范围更正 `passed`；本次 GitHub 原生五分钟 X-ray 同步验收 `failed`（合并 PR #21 后无新的 X-ray schedule 运行）。`workflow_dispatch` `52824634471` 只证明备用路径成功。
+- `evidence`: `ci-mirror-control` runs API、run `52807105750`、run `52827966555` 与其 jobs。
+- `rollback_ref`: 如文档更正有误，通过后续组织 PR 追加修订；保留历史记录。
+- `time_logic`: 使用 UTC aware run timestamps；本次观察窗口止于 `[2026-12-30T20:22:52Z]`。控制器 cron 为每小时 UTC 分钟 `02,07,12,...,57`；GitHub 事件延迟及 runner 排队不由本仓库保证。

@@ -1042,3 +1042,9 @@ P6 的最终统一门禁在源代码候选 `924cd3d9741bc66bfee2cd72ec89752f3d0e
 - failed · GitHub 原生 schedule 的最后记录仍是 52807105750，晚于组织 PR #20 合并，但早于本次 PR #21。至本记录时间，在 PR #21 合并后约 100 分钟没有新的原生 schedule 事件，19:42、19:47、19:52、19:57 UTC 三个计划点也未观察到运行。五分钟原生自动同步未通过。备用 workflow_dispatch 成功不能替代此门禁。
 - passed · 本地 main、组织 main 和个人 main 均为 fc73e591214aa4d54c651e4d86dd68b4be52fe06。完整比较本地与两远端的 tag refs，88 条（包含附注标签 peeled refs）及 44 个发布标签全部一致。Mac 备用服务已恢复，临时保护已移除。
 - passed · 最终文档候选的边界检查、验收矩阵、两份 Python 锁检查和隔离 Python 3.13.18 的 150 项测试通过。第一次复跑误选系统 Python，分别退出 2 和 1，原因是 macOS Xcode 许可未同意；改用既有隔离解释器后全部通过，未修改系统设置。
+
+## 2026-12-31T04:22:52+08:00 · X-ray 原生定时事件范围更正
+
+- passed · 复核控制仓库 Actions 的 `schedule` 事件及运行作业。X-ray 专用 `.github/workflows/xray.yml` 最近一次原生运行仍是 `52807105750`，创建于 `2026-12-30T17:53:52Z`，结果为 `failure`。该事件确实由原生计划触发，但 `sync` 作业排队 13 分 52 秒后在“Verify and synchronize the reviewed main commit”步骤失败，未完成同步。
+- passed · 控制仓库 `52827966555` 于 `2026-12-30T19:54:10Z` 创建，事件路径是 `.github/workflows/fleet-schedule.yml`。其作业为 fleet 扫描及 `hw-milaidi`、`jiedian`、`kefu` 审计，没有 X-ray 同步作业。因此它不能证明 X-ray 专用 `xray.yml` 的计划运行。前文“控制器仍无新的原生 schedule 事件”及“最后记录”均特指 X-ray 专用 workflow；未限定范围的写法不准确，现按追加记录更正。
+- failed · 截至 `2026-12-30T20:22:52Z` 的事件列表，`xray.yml` 在 `52807105750` 后没有新 `schedule` 运行；组织 PR #21 于 `2026-12-30T18:19:16Z` 合并后也没有新的 X-ray 原生同步。备用 `workflow_dispatch` `52824634471` 已成功，但不构成本项原生计划验收。
